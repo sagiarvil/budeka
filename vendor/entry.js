@@ -1,0 +1,33 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { MeshBVH, acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
+import { Evaluator, Brush, SUBTRACTION, ADDITION, INTERSECTION } from 'three-bvh-csg';
+import * as DxfKit from '@tarikjabiri/dxf';
+import DxfParser from 'dxf-parser';
+import { MaxRectsPacker } from 'maxrects-packer';
+import { jsPDF } from 'jspdf';
+import Flatten from '@flatten-js/core';
+import * as martinez from 'martinez-polygon-clipping';
+
+THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
+THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
+THREE.Mesh.prototype.raycast = acceleratedRaycast;
+
+window.THREE = THREE;
+window.OrbitControls = OrbitControls;
+window.TransformControls = TransformControls;
+window.RoomEnvironment = RoomEnvironment;
+window.ThreePost = { EffectComposer, RenderPass, OutputPass };
+window.ThreeMeshBVH = { MeshBVH };
+window.ThreeBVHCSG = { Evaluator, Brush, SUBTRACTION, ADDITION, INTERSECTION };
+window.DxfKit = DxfKit;
+window.DxfParser = DxfParser;
+window.MaxRectsPacker = MaxRectsPacker;
+window.jsPDF = jsPDF;
+window.Flatten = Flatten;
+window.Martinez = martinez;

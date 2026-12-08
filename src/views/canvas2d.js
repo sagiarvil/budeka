@@ -1,0 +1,1856 @@
+/**
+ * ADeko Studio — 2D Kuşbakışı CAD Plan & Duvar Cephe (Elevation) Etkileşimli Editörü
+ */
+(function (global) {
+  'use strict';
+
+  class ADekoCanvas2D {
+    constructor(canvas, store, mode) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.store = store;
+      this.mode = mode || 'plan'; // 'plan' | 'elevation'
+      this.cam = { x: 1800, y: 1400, scale: 0.16 }; // scale: px / mm
+      this.dragState = null;
+      this.wallDraft = null; // { x1, y1, x2, y2, typedDigits }
+      this.measureDraft = null;
+      this.marqueeRect = null;
+      this.multiSelectedIds = [];
+      this.activeSnapMarker = null;
+      this.alignGuides = [];
+      this.trackingGuides = [];
+      this.modNumericDraft = '';
+      this.hoverWorld = { x: 0, y: 0 };
+      this.hoverHit = null;
+      this._rafPending = false;
+      this._onContextMenu = null;
+
+      this._bindEvents();
+      this.fitView();
+    }
+
+    setMode(mode) {
+      this.mode = mode;
+      this.wallDraft = null;
+      this.measureDraft = null;
+      this.fitView();
+      this.requestDraw();
+    }
+
+    fitView() {
+      const rect = this.canvas.getBoundingClientRect();
+      const cw = Math.max(200, rect.width || this.canvas.width || 800);
+      const ch = Math.max(200, rect.height || this.canvas.height || 600);
+      if (this.mode === 'elevation') {
+        const wall = this._getElevationWall();
+        const len = wall ? global.ADekoGeometry.wallMetrics(wall).len : 3600;
+        const h = wall ? (wall.height || 2700) : 2700;
+        const sx = (cw - 140) / (len + 400);
+        const sy = (ch - 140) / (h + 400);
+        this.cam.scale = Math.max(0.05, Math.min(0.45, Math.min(sx, sy)));
+        this.cam.x = len / 2;
+        this.cam.y = h / 2;
+        return;
+      }
+
+      // Plan bounding box
+      const proj = this.store.project;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const w of proj.walls || []) {
+        minX = Math.min(minX, w.x1, w.x2);
+        minY = Math.min(minY, w.y1, w.y2);
+        maxX = Math.max(maxX, w.x1, w.x2);
+        maxY = Math.max(maxY, w.y1, w.y2);
+      }
+      for (const m of proj.modules || []) {
+        const bb = global.ADekoGeometry.getModuleAABB(m);
+        minX = Math.min(minX, bb.minX);
+        minY = Math.min(minY, bb.minY);
+        maxX = Math.max(maxX, bb.maxX);
+        maxY = Math.max(maxY, bb.maxY);
+      }
+      if (!isFinite(minX)) {
+        minX = 0; minY = 0; maxX = 3600; maxY = 2800;
+      }
+      const spanW = Math.max(1200, maxX - minX + 700);
+      const spanH = Math.max(1200, maxY - minY + 700);
+      this.cam.scale = Math.max(0.04, Math.min(0.35, Math.min((cw - 80) / spanW, (ch - 80) / spanH)));
+      this.cam.x = (minX + maxX) / 2;
+      this.cam.y = (minY + maxY) / 2;
+    }
+
+    _getElevationWall() {
+      const walls = this.store.project.walls || [];
+      return walls.find((w) => w.id === this.store.ui.elevationWallId) || walls[0] || null;
+    }
+
+    screenToWorld(sx, sy) {
+      const rect = this.canvas.getBoundingClientRect();
+      const cw = rect.width || this.canvas.width;
+      const ch = rect.height || this.canvas.height;
+      return {
+        x: (sx - cw / 2) / this.cam.scale + this.cam.x,
+        y: (sy - ch / 2) / this.cam.scale + this.cam.y
+      };
+    }
+
+    worldToScreen(wx, wy) {
+      const rect = this.canvas.getBoundingClientRect();
+      const cw = rect.width || this.canvas.width;
+      const ch = rect.height || this.canvas.height;
+      return {
+        x: (wx - this.cam.x) * this.cam.scale + cw / 2,
+        y: (wy - this.cam.y) * this.cam.scale + ch / 2
+      };
+    }
+
+    _snapPoint(wx, wy, anchor) {
+      const ui = this.store.ui;
+      let x = wx;
+      let y = wy;
+      if (anchor && ui.orthoEnabled) {
+        const dx = x - anchor.x;
+        const dy = y - anchor.y;
+        if (Math.abs(dx) > Math.abs(dy) * 1.8) {
+          y = anchor.y;
+        } else if (Math.abs(dy) > Math.abs(dx) * 1.8) {
+          x = anchor.x;
+        }
+      }
+      this.activeSnapMarker = null;
+      this.trackingGuides = [];
+      if (ui.snapEnabled) {
+        const snapR = Math.max(120, 14 / Math.max(0.05, this.cam.scale));
+        const trackTol = Math.max(45, 7 / Math.max(0.05, this.cam.scale));
+        const walls = this.store.project.walls || [];
+        const allPts = [];
+        // 1. Duvar uç noktaları & iç/dış köşe noktaları (Corner/Endpoint □)
+        for (const w of walls) {
+          const wm = global.ADekoGeometry.wallMetrics(w);
+          const ht = (w.thickness || 150) / 2;
+          const pts = [
+            { x: w.x1, y: w.y1, kind: 'endpoint' },
+            { x: w.x2, y: w.y2, kind: 'endpoint' },
+            { x: Math.round(w.x1 + wm.nx * ht), y: Math.round(w.y1 + wm.ny * ht), kind: 'endpoint' },
+            { x: Math.round(w.x1 - wm.nx * ht), y: Math.round(w.y1 - wm.ny * ht), kind: 'endpoint' },
+            { x: Math.round(w.x2 + wm.nx * ht), y: Math.round(w.y2 + wm.ny * ht), kind: 'endpoint' },
+            { x: Math.round(w.x2 - wm.nx * ht), y: Math.round(w.y2 - wm.ny * ht), kind: 'endpoint' }
+          ];
+          for (const pt of pts) {
+            allPts.push(pt);
+            if (Math.hypot(x - pt.x, y - pt.y) < snapR) {
+              this.activeSnapMarker = pt;
+              this.trackingGuides.push(
+                { x1: pt.x - 900, y1: pt.y, x2: pt.x + 900, y2: pt.y, ref: pt },
+                { x1: pt.x, y1: pt.y - 900, x2: pt.x, y2: pt.y + 900, ref: pt }
+              );
+              return { x: pt.x, y: pt.y };
+            }
+          }
+          const mx = Math.round((w.x1 + w.x2) / 2);
+          const my = Math.round((w.y1 + w.y2) / 2);
+          allPts.push({ x: mx, y: my, kind: 'midpoint' });
+          if (Math.hypot(x - mx, y - my) < snapR * 0.9) {
+            this.activeSnapMarker = { x: mx, y: my, kind: 'midpoint' };
+            this.trackingGuides.push(
+              { x1: mx - 900, y1: my, x2: mx + 900, y2: my },
+              { x1: mx, y1: my - 900, x2: mx, y2: my + 900 }
+            );
+            return { x: mx, y: my };
+          }
+        }
+        // 2. Modül, Kolon ve Ölçü Çizgisi köşe/uç noktaları
+        for (const m of this.store.project.modules || []) {
+          const poly = global.ADekoGeometry.getModuleFootprintPoly(m);
+          for (const pt of poly) {
+            const pxr = Math.round(pt.x);
+            const pyr = Math.round(pt.y);
+            allPts.push({ x: pxr, y: pyr, kind: 'endpoint' });
+            if (Math.hypot(x - pxr, y - pyr) < snapR * 0.85) {
+              this.activeSnapMarker = { x: pxr, y: pyr, kind: 'endpoint' };
+              this.trackingGuides.push(
+                { x1: pxr - 900, y1: pyr, x2: pxr + 900, y2: pyr },
+                { x1: pxr, y1: pyr - 900, x2: pxr, y2: pyr + 900 }
+              );
+              return { x: pxr, y: pyr };
+            }
+          }
+        }
+        for (const c of this.store.project.columns || []) {
+          const cpts = [
+            { x: c.x, y: c.y },
+            { x: c.x + c.w, y: c.y },
+            { x: c.x + c.w, y: c.y + c.d },
+            { x: c.x, y: c.y + c.d }
+          ];
+          for (const pt of cpts) {
+            const pxr = Math.round(pt.x);
+            const pyr = Math.round(pt.y);
+            allPts.push({ x: pxr, y: pyr, kind: 'endpoint' });
+            if (Math.hypot(x - pxr, y - pyr) < snapR * 0.85) {
+              this.activeSnapMarker = { x: pxr, y: pyr, kind: 'endpoint' };
+              return { x: pxr, y: pyr };
+            }
+          }
+        }
+        for (const dim of this.store.project.dimensions || []) {
+          const dpts = [
+            { x: Math.round(dim.x1), y: Math.round(dim.y1), kind: 'endpoint' },
+            { x: Math.round(dim.x2), y: Math.round(dim.y2), kind: 'endpoint' },
+            { x: Math.round((dim.x1 + dim.x2) / 2), y: Math.round((dim.y1 + dim.y2) / 2), kind: 'midpoint' }
+          ];
+          for (const pt of dpts) {
+            allPts.push(pt);
+            if (Math.hypot(x - pt.x, y - pt.y) < snapR * 0.9) {
+              this.activeSnapMarker = pt;
+              this.trackingGuides.push(
+                { x1: pt.x - 900, y1: pt.y, x2: pt.x + 900, y2: pt.y },
+                { x1: pt.x, y1: pt.y - 900, x2: pt.x, y2: pt.y + 900 }
+              );
+              return { x: pt.x, y: pt.y };
+            }
+          }
+        }
+        // 3. Flatten.js ile duvar kesişimleri (Intersection ×)
+        if (global.Flatten && walls.length >= 2 && walls.length <= 24) {
+          const { Segment, point } = global.Flatten;
+          for (let i = 0; i < walls.length; i++) {
+            const s1 = new Segment(point(walls[i].x1, walls[i].y1), point(walls[i].x2, walls[i].y2));
+            for (let j = i + 1; j < walls.length; j++) {
+              const s2 = new Segment(point(walls[j].x1, walls[j].y1), point(walls[j].x2, walls[j].y2));
+              const pts = s1.intersect(s2);
+              for (const ip of pts) {
+                if (Math.hypot(x - ip.x, y - ip.y) < snapR * 0.9) {
+                  this.activeSnapMarker = { x: Math.round(ip.x), y: Math.round(ip.y), kind: 'intersection' };
+                  return { x: Math.round(ip.x), y: Math.round(ip.y) };
+                }
+              }
+            }
+          }
+        }
+        // 4. Yapışkan Hizalama Kılavuz Çizgileri (Object Snap Tracking X/Y)
+        if (anchor) allPts.unshift({ x: anchor.x, y: anchor.y, kind: 'anchor' });
+        let lockedX = false;
+        let lockedY = false;
+        for (const pt of allPts) {
+          if (!lockedX && Math.abs(x - pt.x) <= trackTol) {
+            x = pt.x;
+            lockedX = true;
+            this.trackingGuides.push({ x1: pt.x, y1: pt.y, x2: pt.x, y2: y, ref: pt });
+          }
+          if (!lockedY && Math.abs(y - pt.y) <= trackTol) {
+            y = pt.y;
+            lockedY = true;
+            this.trackingGuides.push({ x1: pt.x, y1: pt.y, x2: x, y2: pt.y, ref: pt });
+          }
+          if (lockedX && lockedY) break;
+        }
+        if (!lockedX) x = Math.round(x / 50) * 50;
+        if (!lockedY) y = Math.round(y / 50) * 50;
+      }
+      return { x, y };
+    }
+
+    _hitTestPlan(wx, wy) {
+      const proj = this.store.project;
+      // 1. Önce üst/alt/boy modülleri (en küçük alan veya üstte olan öncelikli)
+      const mods = [...(proj.modules || [])].sort((a, b) => (b.z || 0) - (a.z || 0));
+      for (const m of mods) {
+        const loc = global.ADekoGeometry.worldToModuleLocal(m, wx, wy);
+        if (loc.u >= -m.w / 2 && loc.u <= m.w / 2 && loc.v >= 0 && loc.v <= m.d) {
+          return { type: 'module', entity: m };
+        }
+      }
+      // 2. Kolonlar
+      for (const c of proj.columns || []) {
+        if (wx >= c.x && wx <= c.x + c.w && wy >= c.y && wy <= c.y + c.d) {
+          return { type: 'column', entity: c };
+        }
+      }
+      // 3. Kapı/Pencere açıklıkları
+      for (const op of proj.openings || []) {
+        const wall = (proj.walls || []).find((w) => w.id === op.wallId);
+        if (!wall) continue;
+        const wm = global.ADekoGeometry.wallMetrics(wall);
+        const halfT = (wall.thickness || 150) / 2;
+        const ix1 = wall.x1 + wm.nx * halfT;
+        const iy1 = wall.y1 + wm.ny * halfT;
+        const sx = ix1 + wm.tx * (op.offsetMm + op.widthMm / 2);
+        const sy = iy1 + wm.ty * (op.offsetMm + op.widthMm / 2);
+        if (Math.hypot(wx - sx, wy - sy) <= Math.max(op.widthMm / 2, 200)) {
+          const dWall = global.ADekoGeometry.pointToSegmentDist(wx, wy, wall.x1, wall.y1, wall.x2, wall.y2).dist;
+          if (dWall < (wall.thickness || 150) + 120) {
+            return { type: 'opening', entity: op };
+          }
+        }
+      }
+      // 3.5 Ölçü Çizgileri ve Uç Noktaları (Tutma / Uzatma / Taşıma)
+      const dimHitR = Math.max(85, 14 / Math.max(0.05, this.cam.scale));
+      for (const dim of proj.dimensions || []) {
+        if (Math.hypot(wx - dim.x1, wy - dim.y1) <= dimHitR) {
+          return { type: 'dim_grip_1', selectType: 'dimension', entity: dim };
+        }
+        if (Math.hypot(wx - dim.x2, wy - dim.y2) <= dimHitR) {
+          return { type: 'dim_grip_2', selectType: 'dimension', entity: dim };
+        }
+        const dRes = global.ADekoGeometry.pointToSegmentDist(wx, wy, dim.x1, dim.y1, dim.x2, dim.y2);
+        if (dRes.dist <= dimHitR) {
+          return { type: 'dimension', selectType: 'dimension', entity: dim };
+        }
+      }
+      // 4. Duvarlar ve Uç Noktaları
+      for (const w of proj.walls || []) {
+        if (Math.hypot(wx - w.x1, wy - w.y1) <= dimHitR) {
+          return { type: 'wall_grip_1', selectType: 'wall', entity: w };
+        }
+        if (Math.hypot(wx - w.x2, wy - w.y2) <= dimHitR) {
+          return { type: 'wall_grip_2', selectType: 'wall', entity: w };
+        }
+        const res = global.ADekoGeometry.pointToSegmentDist(wx, wy, w.x1, w.y1, w.x2, w.y2);
+        if (res.dist <= (w.thickness || 150) / 2 + 80) {
+          return { type: 'wall', selectType: 'wall', entity: w };
+        }
+      }
+      return null;
+    }
+
+    _hitTestElevation(wx, wy) {
+      // Cephe modunda wx = duvar boyunca (0..len), wy = dikey kot (z = height - wy, çünkü ekran Y aşağı!)
+      const wall = this._getElevationWall();
+      if (!wall) return null;
+      const wm = global.ADekoGeometry.wallMetrics(wall);
+      const halfT = (wall.thickness || 150) / 2;
+      const ix1 = wall.x1 + wm.nx * halfT;
+      const iy1 = wall.y1 + wm.ny * halfT;
+      const zClick = (wall.height || 2700) - wy;
+      const mods = (this.store.project.modules || []).filter((m) => m.wallId === wall.id);
+      for (const m of mods) {
+        const along = (m.x - ix1) * wm.tx + (m.y - iy1) * wm.ty;
+        if (wx >= along - m.w / 2 && wx <= along + m.w / 2 && zClick >= (m.z || 0) && zClick <= (m.z || 0) + m.h) {
+          return { type: 'module', entity: m, along };
+        }
+      }
+      return null;
+    }
+
+    _bindEvents() {
+      const c = this.canvas;
+      c.addEventListener('pointerdown', (e) => this._onPointerDown(e));
+      window.addEventListener('pointermove', (e) => this._onPointerMove(e));
+      window.addEventListener('pointerup', (e) => this._onPointerUp(e));
+      c.addEventListener('pointercancel', (e) => this._onPointerUp(e));
+      window.addEventListener('blur', () => this._onPointerUp());
+      c.addEventListener('wheel', (e) => this._onWheel(e), { passive: false });
+      c.addEventListener('dblclick', (e) => this._onDblClick(e));
+      c.addEventListener('contextmenu', (e) => this._onRightClick(e));
+
+      // Katalogtan Sürükle-Bırak
+      c.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        const rect = c.getBoundingClientRect();
+        this.hoverWorld = this.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+        this.requestDraw();
+      });
+      c.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const catalogId = e.dataTransfer && e.dataTransfer.getData('text/adeko-module');
+        if (!catalogId) return;
+        const rect = c.getBoundingClientRect();
+        const wp = this.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+        if (this.mode === 'plan') {
+          this.store.addModuleFromCatalog(catalogId, wp.x, wp.y);
+        } else {
+          const wall = this._getElevationWall();
+          if (wall) {
+            const wm = global.ADekoGeometry.wallMetrics(wall);
+            const halfT = (wall.thickness || 150) / 2;
+            const ix1 = wall.x1 + wm.nx * halfT;
+            const iy1 = wall.y1 + wm.ny * halfT;
+            const along = Math.max(250, Math.min(wm.len - 250, wp.x));
+            this.store.addModuleFromCatalog(catalogId, ix1 + wm.tx * along, iy1 + wm.ty * along);
+          }
+        }
+      });
+    }
+
+    _applyTypedDraftLength(draft, lenMm) {
+      if (!draft || !lenMm || lenMm < 1) return;
+      const dx = draft.x2 - draft.x1;
+      const dy = draft.y2 - draft.y1;
+      const curLen = Math.hypot(dx, dy);
+      const tx = curLen > 1 ? dx / curLen : 1;
+      const ty = curLen > 1 ? dy / curLen : 0;
+      draft.x2 = Math.round(draft.x1 + tx * lenMm);
+      draft.y2 = Math.round(draft.y1 + ty * lenMm);
+    }
+
+    handleKeyDown(e) {
+      // Duvar çiziminde sayısal ölçü girişi (örn. 3200 + Enter)
+      if (this.wallDraft && this.mode === 'plan') {
+        if (/^[0-9]$/.test(e.key)) {
+          this.wallDraft.typedDigits = (this.wallDraft.typedDigits || '') + e.key;
+          this._applyTypedDraftLength(this.wallDraft, parseInt(this.wallDraft.typedDigits, 10));
+          this.requestDraw();
+          return true;
+        }
+        if (e.key === 'Backspace' && this.wallDraft.typedDigits) {
+          this.wallDraft.typedDigits = this.wallDraft.typedDigits.slice(0, -1);
+          if (this.wallDraft.typedDigits) {
+            this._applyTypedDraftLength(this.wallDraft, parseInt(this.wallDraft.typedDigits, 10));
+          }
+          this.requestDraw();
+          return true;
+        }
+        if (e.key === 'Enter' && this.wallDraft.typedDigits) {
+          const lenMm = Math.max(300, parseInt(this.wallDraft.typedDigits, 10));
+          this._applyTypedDraftLength(this.wallDraft, lenMm);
+          const nx2 = this.wallDraft.x2;
+          const ny2 = this.wallDraft.y2;
+          this._commitWall(this.wallDraft.x1, this.wallDraft.y1, nx2, ny2);
+          this.wallDraft = { x1: nx2, y1: ny2, x2: nx2, y2: ny2, typedDigits: '' };
+          this.requestDraw();
+          return true;
+        }
+        if (e.key === 'Escape') {
+          this.wallDraft = null;
+          this.store.setUI({ activeTool: 'select' });
+          this.requestDraw();
+          return true;
+        }
+      }
+
+      // Ölçü çiziminde referans noktasından itibaren sayısal ölçü girişi (örn. 1250 + Enter)
+      if (this.measureDraft && this.mode === 'plan') {
+        if (/^[0-9]$/.test(e.key)) {
+          this.measureDraft.typedDigits = (this.measureDraft.typedDigits || '') + e.key;
+          this._applyTypedDraftLength(this.measureDraft, parseInt(this.measureDraft.typedDigits, 10));
+          this.requestDraw();
+          return true;
+        }
+        if (e.key === 'Backspace' && this.measureDraft.typedDigits) {
+          this.measureDraft.typedDigits = this.measureDraft.typedDigits.slice(0, -1);
+          if (this.measureDraft.typedDigits) {
+            this._applyTypedDraftLength(this.measureDraft, parseInt(this.measureDraft.typedDigits, 10));
+          }
+          this.requestDraw();
+          return true;
+        }
+        if (e.key === 'Enter' && this.measureDraft.typedDigits) {
+          const lenMm = Math.max(10, parseInt(this.measureDraft.typedDigits, 10));
+          this._applyTypedDraftLength(this.measureDraft, lenMm);
+          this.store.mutate((proj) => {
+            proj.dimensions = proj.dimensions || [];
+            proj.dimensions.push({
+              id: global.ADekoWizards.uid('dim'),
+              x1: this.measureDraft.x1,
+              y1: this.measureDraft.y1,
+              x2: this.measureDraft.x2,
+              y2: this.measureDraft.y2
+            });
+          }, { reason: 'dimension_added' });
+          this.measureDraft = null;
+          this.store.setUI({ activeTool: 'select' });
+          this.requestDraw();
+          return true;
+        }
+        if (e.key === 'Escape') {
+          this.measureDraft = null;
+          this.store.setUI({ activeTool: 'select' });
+          this.requestDraw();
+          return true;
+        }
+      }
+
+      // Seçili modül veya duvar varken klavyeden doğrudan sayısal ölçü / kaydırma girişi
+      const selType = this.store.ui.selectedType;
+      const selId = this.store.ui.selectedId;
+      if (this.mode === 'plan' && selId && (selType === 'module' || selType === 'wall')) {
+        if (/^[0-9wW+\-]$/.test(e.key)) {
+          this.modNumericDraft = (this.modNumericDraft || '') + e.key.toLowerCase();
+          this.requestDraw();
+          return true;
+        }
+        if (e.key === 'Backspace' && this.modNumericDraft) {
+          this.modNumericDraft = this.modNumericDraft.slice(0, -1);
+          this.requestDraw();
+          return true;
+        }
+        if (e.key === 'Enter' && this.modNumericDraft) {
+          const raw = this.modNumericDraft;
+          this.modNumericDraft = '';
+          this.store.mutate((proj) => {
+            if (selType === 'module') {
+              const m = proj.modules.find((x) => x.id === selId);
+              if (!m) return;
+              if (raw.startsWith('w')) {
+                const nw = Math.max(150, Math.min(2400, parseInt(raw.slice(1), 10) || m.w));
+                m.w = nw;
+              } else {
+                const delta = parseInt(raw, 10);
+                if (!Number.isNaN(delta)) {
+                  const rad = (m.rotDeg || 0) * Math.PI / 180;
+                  m.x = Math.round(m.x + Math.cos(rad) * delta);
+                  m.y = Math.round(m.y + Math.sin(rad) * delta);
+                  if (this.store.ui.snapEnabled) global.ADekoGeometry.snapModule(m, proj);
+                }
+              }
+            } else if (selType === 'wall') {
+              const w = proj.walls.find((x) => x.id === selId);
+              const newLen = Math.max(300, parseInt(raw, 10) || 0);
+              if (w && newLen >= 300) {
+                const wm = global.ADekoGeometry.wallMetrics(w);
+                w.x2 = Math.round(w.x1 + wm.tx * newLen);
+                w.y2 = Math.round(w.y1 + wm.ty * newLen);
+              }
+            }
+          }, { reason: 'numeric_direct_edit' });
+          this.requestDraw();
+          return true;
+        }
+        if (selType === 'module' && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+          const step = e.shiftKey ? 10 : 50;
+          const dx = e.key === 'ArrowLeft' ? -step : (e.key === 'ArrowRight' ? step : 0);
+          const dy = e.key === 'ArrowUp' ? -step : (e.key === 'ArrowDown' ? step : 0);
+          this.store.mutate((proj) => {
+            const m = proj.modules.find((x) => x.id === selId);
+            if (!m) return;
+            m.x += dx;
+            m.y += dy;
+          }, { reason: 'arrow_nudge' });
+          this.requestDraw();
+          return true;
+        }
+      }
+
+      if (e.key === 'Escape') {
+        this.wallDraft = null;
+        this.measureDraft = null;
+        this.modNumericDraft = '';
+        this.alignGuides = [];
+        this.store.setUI({ activeTool: 'select' });
+        this.requestDraw();
+        return true;
+      }
+      return false;
+    }
+
+    _commitWall(x1, y1, x2, y2) {
+      if (Math.hypot(x2 - x1, y2 - y1) < 200) return;
+      this.store.mutate((proj) => {
+        const idx = proj.walls.length + 1;
+        proj.walls.push({
+          id: global.ADekoWizards.uid('wall'),
+          name: 'D' + idx + ' Duvarı',
+          x1: Math.round(x1),
+          y1: Math.round(y1),
+          x2: Math.round(x2),
+          y2: Math.round(y2),
+          thickness: 150,
+          height: 2700
+        });
+      }, { reason: 'wall_added' });
+    }
+
+    _onPointerDown(e) {
+      if (document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+      const rect = this.canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const wp = this.screenToWorld(sx, sy);
+
+      // Orta tuş veya Alt/Option + Sürükle ile Pan
+      if (e.button === 1 || e.altKey) {
+        e.preventDefault();
+        try { this.canvas.setPointerCapture(e.pointerId); } catch (_e) {}
+        this.dragState = { kind: 'pan', sx: e.clientX, sy: e.clientY, camX: this.cam.x, camY: this.cam.y };
+        return;
+      }
+      if (e.button !== 0) return;
+      try { this.canvas.setPointerCapture(e.pointerId); } catch (_e) {}
+
+      const tool = this.store.ui.activeTool;
+
+      if (this.mode === 'plan') {
+        if (tool === 'wall') {
+          const sp = this._snapPoint(wp.x, wp.y, this.wallDraft ? { x: this.wallDraft.x1, y: this.wallDraft.y1 } : null);
+          if (!this.wallDraft) {
+            this.wallDraft = { x1: sp.x, y1: sp.y, x2: sp.x, y2: sp.y, typedDigits: '' };
+          } else {
+            this._commitWall(this.wallDraft.x1, this.wallDraft.y1, sp.x, sp.y);
+            this.wallDraft = { x1: sp.x, y1: sp.y, x2: sp.x, y2: sp.y, typedDigits: '' };
+          }
+          this.requestDraw();
+          return;
+        }
+
+        if (tool === 'door' || tool === 'window') {
+          const snapW = this._findClosestWallPoint(wp.x, wp.y);
+          if (snapW) {
+            this.store.mutate((proj) => {
+              const widthMm = tool === 'door' ? 900 : 1200;
+              const off = Math.max(100, Math.min(snapW.len - widthMm - 100, Math.round(snapW.along - widthMm / 2)));
+              proj.openings.push({
+                id: global.ADekoWizards.uid('op'),
+                wallId: snapW.wall.id,
+                type: tool,
+                offsetMm: off,
+                widthMm,
+                heightMm: tool === 'door' ? 2100 : 1300,
+                sillMm: tool === 'door' ? 0 : 950,
+                label: tool === 'door' ? 'Kapı' : 'Pencere'
+              });
+            }, { reason: 'opening_added' });
+            this.store.setUI({ activeTool: 'select' });
+          }
+          return;
+        }
+
+        if (tool === 'mep_water' || tool === 'mep_gas' || tool === 'mep_socket') {
+          const snapW = this._findClosestWallPoint(wp.x, wp.y);
+          if (snapW) {
+            const typeMap = { mep_water: 'water', mep_gas: 'gas', mep_socket: 'socket' };
+            const labelMap = { mep_water: 'Su & Gider', mep_gas: 'Doğalgaz', mep_socket: 'Elektrik Prizi' };
+            const zMap = { mep_water: 520, mep_gas: 620, mep_socket: 1150 };
+            this.store.mutate((proj) => {
+              proj.mepPoints = proj.mepPoints || [];
+              proj.mepPoints.push({
+                id: global.ADekoWizards.uid('mep'),
+                wallId: snapW.wall.id,
+                type: typeMap[tool],
+                offsetMm: Math.max(50, Math.min(snapW.len - 50, Math.round(snapW.along))),
+                zMm: zMap[tool],
+                label: labelMap[tool]
+              });
+            }, { reason: 'mep_added' });
+            this.store.setUI({ activeTool: 'select' });
+          }
+          return;
+        }
+
+        if (tool === 'column') {
+          const sp = this._snapPoint(wp.x, wp.y, null);
+          let colId = null;
+          this.store.mutate((proj) => {
+            colId = global.ADekoWizards.uid('col');
+            proj.columns.push({
+              id: colId,
+              x: Math.round(sp.x - 175),
+              y: Math.round(sp.y - 175),
+              w: 350,
+              d: 350,
+              h: 2700,
+              elevationMm: 0,
+              label: 'K' + (proj.columns.length + 1) + ' Kolon'
+            });
+          }, { reason: 'column_added' });
+          this.store.select('column', colId);
+          this.store.setUI({ activeTool: 'select' });
+          return;
+        }
+
+        if (tool === 'measure') {
+          const sp = this._snapPoint(wp.x, wp.y, this.measureDraft);
+          if (!this.measureDraft) {
+            this.measureDraft = { x1: sp.x, y1: sp.y, x2: sp.x, y2: sp.y, typedDigits: '' };
+          } else {
+            this.store.mutate((proj) => {
+              proj.dimensions = proj.dimensions || [];
+              proj.dimensions.push({
+                id: global.ADekoWizards.uid('dim'),
+                x1: this.measureDraft.x1,
+                y1: this.measureDraft.y1,
+                x2: this.measureDraft.typedDigits ? this.measureDraft.x2 : sp.x,
+                y2: this.measureDraft.typedDigits ? this.measureDraft.y2 : sp.y
+              });
+            }, { reason: 'dimension_added' });
+            this.measureDraft = null;
+            this.store.setUI({ activeTool: 'select' });
+          }
+          this.requestDraw();
+          return;
+        }
+
+        // Select / Move / Marquee
+        if (e.button === 1 || e.altKey) {
+          this.dragState = { kind: 'pan', sx: e.clientX, sy: e.clientY, camX: this.cam.x, camY: this.cam.y };
+          return;
+        }
+        const hit = this._hitTestPlan(wp.x, wp.y);
+        if (hit) {
+          this.multiSelectedIds = [];
+          this.store.select(hit.selectType || hit.type, hit.entity.id);
+          this.store.pushHistory();
+          this.dragState = {
+            kind: 'move_' + hit.type,
+            entityId: hit.entity.id,
+            startWorld: wp,
+            origX: hit.entity.x || 0,
+            origY: hit.entity.y || 0,
+            origOffset: hit.entity.offsetMm || 0,
+            origWall: (hit.selectType === 'wall' || hit.type === 'wall') ? Object.assign({}, hit.entity) : null,
+            origDim: (hit.selectType === 'dimension' || hit.type === 'dimension') ? Object.assign({}, hit.entity) : null,
+            moved: false
+          };
+        } else {
+          this.store.select(null, null);
+          this.multiSelectedIds = [];
+          this.marqueeRect = { x1: wp.x, y1: wp.y, x2: wp.x, y2: wp.y };
+          this.dragState = { kind: 'marquee', startWorld: wp, moved: false };
+        }
+      } else {
+        // Elevation modu
+        const hit = this._hitTestElevation(wp.x, wp.y);
+        if (hit) {
+          this.store.select('module', hit.entity.id);
+          this.store.pushHistory();
+          this.dragState = {
+            kind: 'move_elev_module',
+            entityId: hit.entity.id,
+            startWorld: wp,
+            origAlong: hit.along,
+            origZ: hit.entity.z || 0,
+            moved: false
+          };
+        } else {
+          this.dragState = { kind: 'pan', sx: e.clientX, sy: e.clientY, camX: this.cam.x, camY: this.cam.y };
+        }
+      }
+    }
+
+    _onPointerMove(e) {
+      const rect = this.canvas.getBoundingClientRect();
+      if (rect.width === 0) return;
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const wp = this.screenToWorld(sx, sy);
+      this.hoverWorld = wp;
+
+      if (sx >= 0 && sx <= rect.width && sy >= 0 && sy <= rect.height) {
+        this.store.ui.cursorWorld = { x: Math.round(wp.x), y: Math.round(wp.y) };
+        const coordEl = document.getElementById('status-coords');
+        if (coordEl) {
+          coordEl.textContent = `X: ${Math.round(wp.x)} mm · Y: ${Math.round(wp.y)} mm`;
+        }
+      }
+
+      if (this.wallDraft && this.mode === 'plan') {
+        const sp = this._snapPoint(wp.x, wp.y, { x: this.wallDraft.x1, y: this.wallDraft.y1 });
+        this.wallDraft.x2 = sp.x;
+        this.wallDraft.y2 = sp.y;
+        if (this.wallDraft.typedDigits) {
+          this._applyTypedDraftLength(this.wallDraft, parseInt(this.wallDraft.typedDigits, 10));
+        }
+        this.requestDraw();
+      } else if (this.measureDraft && this.mode === 'plan') {
+        const sp = this._snapPoint(wp.x, wp.y, { x: this.measureDraft.x1, y: this.measureDraft.y1 });
+        if (this.measureDraft.typedDigits) {
+          const dx = (sp.x !== this.measureDraft.x1 || sp.y !== this.measureDraft.y1) ? (sp.x - this.measureDraft.x1) : (wp.x - this.measureDraft.x1);
+          const dy = (sp.x !== this.measureDraft.x1 || sp.y !== this.measureDraft.y1) ? (sp.y - this.measureDraft.y1) : (wp.y - this.measureDraft.y1);
+          this.measureDraft.x2 = this.measureDraft.x1 + dx;
+          this.measureDraft.y2 = this.measureDraft.y1 + dy;
+          this._applyTypedDraftLength(this.measureDraft, parseInt(this.measureDraft.typedDigits, 10));
+        } else {
+          this.measureDraft.x2 = sp.x;
+          this.measureDraft.y2 = sp.y;
+        }
+        this.requestDraw();
+      } else if (this.mode === 'plan' && this.store.ui.activeTool !== 'select') {
+        this._snapPoint(wp.x, wp.y, null);
+        this.requestDraw();
+      }
+
+      if (!this.dragState) {
+        if (this.mode === 'plan') {
+          this.hoverHit = this._hitTestPlan(wp.x, wp.y);
+          this.canvas.style.cursor = this.store.ui.activeTool !== 'select'
+            ? 'crosshair'
+            : (this.hoverHit ? 'move' : 'default');
+        }
+        if (this.store.ui.activeTool === 'door' || this.store.ui.activeTool === 'window' || this.store.ui.activeTool === 'column') {
+          this.requestDraw();
+        }
+        return;
+      }
+
+      if (this.dragState.kind === 'pan') {
+        const dx = e.clientX - this.dragState.sx;
+        const dy = e.clientY - this.dragState.sy;
+        this.cam.x = this.dragState.camX - dx / this.cam.scale;
+        this.cam.y = this.dragState.camY - dy / this.cam.scale;
+        this.requestDraw();
+        return;
+      }
+
+      if (this.dragState.kind === 'marquee') {
+        this.marqueeRect = {
+          x1: this.dragState.startWorld.x,
+          y1: this.dragState.startWorld.y,
+          x2: wp.x,
+          y2: wp.y
+        };
+        if (Math.hypot(wp.x - this.dragState.startWorld.x, wp.y - this.dragState.startWorld.y) > 8) {
+          this.dragState.moved = true;
+        }
+        this.requestDraw();
+        return;
+      }
+
+      const dxW = wp.x - this.dragState.startWorld.x;
+      const dyW = wp.y - this.dragState.startWorld.y;
+      if (Math.hypot(dxW, dyW) > 3) this.dragState.moved = true;
+
+      if (this.dragState.kind === 'move_module') {
+        const guides = [];
+        this.store.mutate((proj) => {
+          const mod = proj.modules.find((m) => m.id === this.dragState.entityId);
+          if (!mod) return;
+          mod.x = Math.round(this.dragState.origX + dxW);
+          mod.y = Math.round(this.dragState.origY + dyW);
+          if (this.store.ui.snapEnabled) {
+            global.ADekoGeometry.snapModule(mod, proj);
+            // Modülün 4 köşesini ölçü çizgisi baş/bitiş noktalarına ve duvar köşelerine mıknatısla
+            const snapR = Math.max(95, 12 / Math.max(0.05, this.cam.scale));
+            const targets = [];
+            for (const dim of proj.dimensions || []) {
+              targets.push({ x: Math.round(dim.x1), y: Math.round(dim.y1) });
+              targets.push({ x: Math.round(dim.x2), y: Math.round(dim.y2) });
+            }
+            for (const w of proj.walls || []) {
+              const wm = global.ADekoGeometry.wallMetrics(w);
+              const ht = (w.thickness || 150) / 2;
+              targets.push(
+                { x: Math.round(w.x1 + wm.nx * ht), y: Math.round(w.y1 + wm.ny * ht) },
+                { x: Math.round(w.x2 + wm.nx * ht), y: Math.round(w.y2 + wm.ny * ht) },
+                { x: w.x1, y: w.y1 },
+                { x: w.x2, y: w.y2 }
+              );
+            }
+            const poly = [
+              ...global.ADekoGeometry.getModuleFootprintPoly(mod),
+              { x: mod.x, y: mod.y }
+            ];
+            let bestDist = snapR;
+            let bestDx = 0;
+            let bestDy = 0;
+            let bestPt = null;
+            for (const corner of poly) {
+              for (const pt of targets) {
+                const d = Math.hypot(pt.x - corner.x, pt.y - corner.y);
+                if (d < bestDist) {
+                  bestDist = d;
+                  bestDx = Math.round(pt.x - corner.x);
+                  bestDy = Math.round(pt.y - corner.y);
+                  bestPt = pt;
+                }
+              }
+            }
+            if (bestPt) {
+              mod.x += bestDx;
+              mod.y += bestDy;
+              this.activeSnapMarker = { x: bestPt.x, y: bestPt.y, kind: 'endpoint' };
+              this.trackingGuides = [
+                { x1: bestPt.x - 1000, y1: bestPt.y, x2: bestPt.x + 1000, y2: bestPt.y, ref: bestPt },
+                { x1: bestPt.x, y1: bestPt.y - 1000, x2: bestPt.x, y2: bestPt.y + 1000, ref: bestPt }
+              ];
+            } else {
+              this.activeSnapMarker = null;
+              this.trackingGuides = [];
+            }
+          }
+          const myBB = global.ADekoGeometry.getModuleAABB(mod);
+          for (const other of proj.modules || []) {
+            if (other.id === mod.id || other.isDecor) continue;
+            const ob = global.ADekoGeometry.getModuleAABB(other);
+            if (Math.abs(myBB.minX - ob.minX) <= 22) {
+              mod.x += Math.round(ob.minX - myBB.minX);
+              guides.push({ x1: ob.minX, y1: Math.min(myBB.minY, ob.minY) - 120, x2: ob.minX, y2: Math.max(myBB.maxY, ob.maxY) + 120 });
+            } else if (Math.abs(myBB.maxX - ob.maxX) <= 22) {
+              mod.x += Math.round(ob.maxX - myBB.maxX);
+              guides.push({ x1: ob.maxX, y1: Math.min(myBB.minY, ob.minY) - 120, x2: ob.maxX, y2: Math.max(myBB.maxY, ob.maxY) + 120 });
+            }
+            if (Math.abs(myBB.minY - ob.minY) <= 22) {
+              mod.y += Math.round(ob.minY - myBB.minY);
+              guides.push({ x1: Math.min(myBB.minX, ob.minX) - 120, y1: ob.minY, x2: Math.max(myBB.maxX, ob.maxX) + 120, y2: ob.minY });
+            } else if (Math.abs(myBB.maxY - ob.maxY) <= 22) {
+              mod.y += Math.round(ob.maxY - myBB.maxY);
+              guides.push({ x1: Math.min(myBB.minX, ob.minX) - 120, y1: ob.maxY, x2: Math.max(myBB.maxX, ob.maxX) + 120, y2: ob.maxY });
+            }
+          }
+          // Ölçü çizgisi başlangıç/bitiş noktası snap vurgusu
+          this.activeSnapMarker = null;
+          const mPoly = global.ADekoGeometry.getModuleFootprintPoly(mod);
+          for (const dim of proj.dimensions || []) {
+            for (const pt of [{ x: dim.x1, y: dim.y1 }, { x: dim.x2, y: dim.y2 }]) {
+              if (mPoly.some((c) => Math.hypot(c.x - pt.x, c.y - pt.y) <= 18)) {
+                this.activeSnapMarker = { x: Math.round(pt.x), y: Math.round(pt.y), kind: 'endpoint' };
+                guides.push({ x1: pt.x - 600, y1: pt.y, x2: pt.x + 600, y2: pt.y });
+                guides.push({ x1: pt.x, y1: pt.y - 600, x2: pt.x, y2: pt.y + 600 });
+              }
+            }
+          }
+        }, { history: false, reason: 'drag_module' });
+        this.alignGuides = guides;
+      } else if (this.dragState.kind === 'move_column') {
+        this.store.mutate((proj) => {
+          const col = proj.columns.find((c) => c.id === this.dragState.entityId);
+          if (!col) return;
+          col.x = Math.round((this.dragState.origX + dxW) / 25) * 25;
+          col.y = Math.round((this.dragState.origY + dyW) / 25) * 25;
+        }, { history: false, reason: 'drag_column' });
+      } else if (this.dragState.kind === 'move_opening') {
+        this.store.mutate((proj) => {
+          const op = proj.openings.find((o) => o.id === this.dragState.entityId);
+          if (!op) return;
+          const wall = proj.walls.find((w) => w.id === op.wallId);
+          if (!wall) return;
+          const wm = global.ADekoGeometry.wallMetrics(wall);
+          const projAlong = dxW * wm.tx + dyW * wm.ty;
+          op.offsetMm = Math.max(50, Math.min(wm.len - op.widthMm - 50, Math.round((this.dragState.origOffset + projAlong) / 25) * 25));
+        }, { history: false, reason: 'drag_opening' });
+      } else if (this.dragState.kind === 'move_wall' && this.dragState.origWall) {
+        const ow = this.dragState.origWall;
+        const sx = Math.round(dxW / 25) * 25;
+        const sy = Math.round(dyW / 25) * 25;
+        this.store.mutate((proj) => {
+          const w = proj.walls.find((x) => x.id === this.dragState.entityId);
+          if (!w) return;
+          w.x1 = ow.x1 + sx;
+          w.y1 = ow.y1 + sy;
+          w.x2 = ow.x2 + sx;
+          w.y2 = ow.y2 + sy;
+        }, { history: false, reason: 'drag_wall' });
+      } else if ((this.dragState.kind === 'move_wall_grip_1' || this.dragState.kind === 'move_wall_grip_2') && this.dragState.origWall) {
+        const ow = this.dragState.origWall;
+        const isFirst = this.dragState.kind === 'move_wall_grip_1';
+        const anchor = isFirst ? { x: ow.x2, y: ow.y2 } : { x: ow.x1, y: ow.y1 };
+        const sp = this._snapPoint(wp.x, wp.y, anchor);
+        this.store.mutate((proj) => {
+          const w = proj.walls.find((x) => x.id === this.dragState.entityId);
+          if (!w) return;
+          if (isFirst) { w.x1 = sp.x; w.y1 = sp.y; }
+          else { w.x2 = sp.x; w.y2 = sp.y; }
+        }, { history: false, reason: 'drag_wall_grip' });
+      } else if (this.dragState.kind === 'move_dimension' && this.dragState.origDim) {
+        const od = this.dragState.origDim;
+        const sx = Math.round(dxW / 25) * 25;
+        const sy = Math.round(dyW / 25) * 25;
+        this.store.mutate((proj) => {
+          const dim = (proj.dimensions || []).find((x) => x.id === this.dragState.entityId);
+          if (!dim) return;
+          dim.x1 = od.x1 + sx;
+          dim.y1 = od.y1 + sy;
+          dim.x2 = od.x2 + sx;
+          dim.y2 = od.y2 + sy;
+        }, { history: false, reason: 'drag_dim' });
+      } else if ((this.dragState.kind === 'move_dim_grip_1' || this.dragState.kind === 'move_dim_grip_2') && this.dragState.origDim) {
+        const od = this.dragState.origDim;
+        const isFirst = this.dragState.kind === 'move_dim_grip_1';
+        const anchor = isFirst ? { x: od.x2, y: od.y2 } : { x: od.x1, y: od.y1 };
+        const sp = this._snapPoint(wp.x, wp.y, anchor);
+        this.store.mutate((proj) => {
+          const dim = (proj.dimensions || []).find((x) => x.id === this.dragState.entityId);
+          if (!dim) return;
+          if (isFirst) { dim.x1 = sp.x; dim.y1 = sp.y; }
+          else { dim.x2 = sp.x; dim.y2 = sp.y; }
+        }, { history: false, reason: 'drag_dim_grip' });
+      } else if (this.dragState.kind === 'move_elev_module') {
+        this.store.mutate((proj) => {
+          const mod = proj.modules.find((m) => m.id === this.dragState.entityId);
+          const wall = this._getElevationWall();
+          if (!mod || !wall) return;
+          const wm = global.ADekoGeometry.wallMetrics(wall);
+          const halfT = (wall.thickness || 150) / 2;
+          const ix1 = wall.x1 + wm.nx * halfT;
+          const iy1 = wall.y1 + wm.ny * halfT;
+          const nextAlong = Math.max(mod.w / 2, Math.min(wm.len - mod.w / 2, Math.round((this.dragState.origAlong + dxW) / 10) * 10));
+          mod.x = Math.round(ix1 + wm.tx * nextAlong);
+          mod.y = Math.round(iy1 + wm.ty * nextAlong);
+          mod.z = Math.max(0, Math.min((wall.height || 2700) - mod.h, Math.round((this.dragState.origZ - dyW) / 10) * 10));
+        }, { history: false, reason: 'drag_elev' });
+      }
+    }
+
+    _onPointerUp(e) {
+      if (e && e.pointerId != null) {
+        try { this.canvas.releasePointerCapture(e.pointerId); } catch (_e) {}
+      }
+      if (this.dragState && this.dragState.kind === 'marquee' && this.marqueeRect) {
+        const minX = Math.min(this.marqueeRect.x1, this.marqueeRect.x2);
+        const maxX = Math.max(this.marqueeRect.x1, this.marqueeRect.x2);
+        const minY = Math.min(this.marqueeRect.y1, this.marqueeRect.y2);
+        const maxY = Math.max(this.marqueeRect.y1, this.marqueeRect.y2);
+        if (this.dragState.moved) {
+          const hits = (this.store.project.modules || []).filter((m) => {
+            const bb = global.ADekoGeometry.getModuleAABB(m);
+            return bb.maxX >= minX && bb.minX <= maxX && bb.maxY >= minY && bb.minY <= maxY;
+          });
+          this.multiSelectedIds = hits.map((m) => m.id);
+          if (hits.length === 1) {
+            this.store.select('module', hits[0].id);
+          } else if (hits.length > 1) {
+            this.store.select('module', hits[0].id);
+            const hint = document.getElementById('status-hint');
+            if (hint) hint.textContent = `${hits.length} modül pencere seçimiyle seçildi (Del ile toplu silebilirsiniz).`;
+          }
+        }
+        this.marqueeRect = null;
+        this.requestDraw();
+      }
+      if (this.dragState && this.dragState.kind.startsWith('move_') && !this.dragState.moved) {
+        // Sürükleme yapılmadıysa boşuna eklenen history'yi geri al
+        this.store.undoStack.pop();
+      }
+      this.alignGuides = [];
+      this.trackingGuides = [];
+      this.activeSnapMarker = null;
+      this.dragState = null;
+      this.requestDraw();
+    }
+
+    _onWheel(e) {
+      e.preventDefault();
+      const rect = this.canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const before = this.screenToWorld(sx, sy);
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      this.cam.scale = Math.max(0.03, Math.min(1.5, this.cam.scale * factor));
+      const after = this.screenToWorld(sx, sy);
+      this.cam.x += before.x - after.x;
+      this.cam.y += before.y - after.y;
+      this.requestDraw();
+    }
+
+    _onDblClick(e) {
+      const rect = this.canvas.getBoundingClientRect();
+      const wp = this.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+      const hit = this.mode === 'plan' ? this._hitTestPlan(wp.x, wp.y) : this._hitTestElevation(wp.x, wp.y);
+      if (hit && hit.type === 'module') {
+        this.store.mutate((proj) => {
+          const m = proj.modules.find((x) => x.id === hit.entity.id);
+          if (m) m.openAngle = (m.openAngle || 0) > 10 ? 0 : 65;
+        }, { history: false, reason: 'dblclick_open' });
+      } else if (hit && hit.type === 'wall' && this.mode === 'plan') {
+        const wm = global.ADekoGeometry.wallMetrics(hit.entity);
+        const val = window.prompt(`${hit.entity.name || 'Duvar'} uzunluğunu (mm) girin:`, String(Math.round(wm.len)));
+        const newLen = Number(val);
+        if (val !== null && newLen >= 300) {
+          this.store.mutate((proj) => {
+            const w = proj.walls.find((x) => x.id === hit.entity.id);
+            if (!w) return;
+            w.x2 = Math.round(w.x1 + wm.tx * newLen);
+            w.y2 = Math.round(w.y1 + wm.ty * newLen);
+          }, { reason: 'wall_inline_len' });
+        }
+      }
+    }
+
+    _onRightClick(e) {
+      e.preventDefault();
+      if (this.wallDraft) {
+        this.wallDraft = null;
+        this.store.setUI({ activeTool: 'select' });
+        this.requestDraw();
+        return;
+      }
+      const rect = this.canvas.getBoundingClientRect();
+      const wp = this.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+      const hit = this.mode === 'plan' ? this._hitTestPlan(wp.x, wp.y) : this._hitTestElevation(wp.x, wp.y);
+      if (hit && hit.type === 'module') {
+        this.store.select('module', hit.entity.id);
+        if (this._onContextMenu) {
+          this._onContextMenu(e.clientX, e.clientY, hit.entity);
+        }
+      }
+    }
+
+    setContextMenuHandler(fn) {
+      this._onContextMenu = fn;
+    }
+
+    _findClosestWallPoint(wx, wy) {
+      let best = null;
+      let bestDist = 750;
+      for (const wall of this.store.project.walls || []) {
+        const wm = global.ADekoGeometry.wallMetrics(wall);
+        const res = global.ADekoGeometry.pointToSegmentDist(wx, wy, wall.x1, wall.y1, wall.x2, wall.y2);
+        if (res.dist < bestDist) {
+          bestDist = res.dist;
+          best = { wall, wm, along: res.t * wm.len, len: wm.len };
+        }
+      }
+      return best;
+    }
+
+    requestDraw() {
+      if (this._rafPending) return;
+      this._rafPending = true;
+      requestAnimationFrame(() => {
+        this._rafPending = false;
+        this.draw();
+      });
+    }
+
+    draw() {
+      const c = this.canvas;
+      const rect = c.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(100, Math.floor(rect.width));
+      const h = Math.max(100, Math.floor(rect.height));
+      if (c.width !== w * dpr || c.height !== h * dpr) {
+        c.width = w * dpr;
+        c.height = h * dpr;
+      }
+      const ctx = this.ctx;
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.translate(w / 2, h / 2);
+      ctx.scale(this.cam.scale, this.cam.scale);
+      ctx.translate(-this.cam.x, -this.cam.y);
+
+      if (this.store.ui.showGrid) {
+        this._drawGrid(ctx, w, h);
+      }
+      if (this.mode === 'elevation') {
+        this._drawElevation(ctx);
+      } else {
+        this._drawPlan(ctx);
+      }
+      ctx.restore();
+    }
+
+    _drawGrid(ctx, cw, ch) {
+      const halfW = (cw / 2) / this.cam.scale;
+      const halfH = (ch / 2) / this.cam.scale;
+      const x0 = Math.floor((this.cam.x - halfW) / 500) * 500;
+      const x1 = Math.ceil((this.cam.x + halfW) / 500) * 500;
+      const y0 = Math.floor((this.cam.y - halfH) / 500) * 500;
+      const y1 = Math.ceil((this.cam.y + halfH) / 500) * 500;
+
+      // ADeko 17 Pro Noktalı CAD Izgarası (Dot Grid)
+      const step = this.cam.scale > 0.11 ? 250 : 500;
+      const dotSize = 1.6 / this.cam.scale;
+      ctx.fillStyle = '#CBD5E1';
+      for (let x = x0; x <= x1; x += step) {
+        for (let y = y0; y <= y1; y += step) {
+          ctx.fillRect(x - dotSize / 2, y - dotSize / 2, dotSize, dotSize);
+        }
+      }
+
+      // Orijin artısı
+      ctx.strokeStyle = '#94A3B8';
+      ctx.lineWidth = 1.2 / this.cam.scale;
+      ctx.beginPath();
+      ctx.moveTo(-140, 0); ctx.lineTo(140, 0);
+      ctx.moveTo(0, -140); ctx.lineTo(0, 140);
+      ctx.stroke();
+    }
+
+    _drawPlan(ctx) {
+      const proj = this.store.project;
+      const ui = this.store.ui;
+      const px = 1 / this.cam.scale;
+
+      // 1. Zemin Oda Alanı (hafif sıcak dolgu)
+      if (proj.walls && proj.walls.length >= 2) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const w of proj.walls) {
+          minX = Math.min(minX, w.x1, w.x2);
+          minY = Math.min(minY, w.y1, w.y2);
+          maxX = Math.max(maxX, w.x1, w.x2);
+          maxY = Math.max(maxY, w.y1, w.y2);
+        }
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(minX, minY, maxX - minX, maxY - minY);
+      }
+
+      // 2. Duvarlar (Düz veya Yay Kavisli)
+      for (const baseWall of proj.walls || []) {
+        const isSel = ui.selectedType === 'wall' && ui.selectedId === baseWall.id;
+        const segs = global.ADekoGeometry.getWallSegments(baseWall);
+        for (const wall of segs) {
+          const wm = global.ADekoGeometry.wallMetrics(wall);
+          const halfT = (wall.thickness || 150) / 2;
+
+          ctx.save();
+          ctx.translate(wall.x1, wall.y1);
+          ctx.rotate(Math.atan2(wm.dy, wm.dx));
+          ctx.fillStyle = isSel ? '#1D4ED8' : '#334155';
+          ctx.strokeStyle = isSel ? '#60A5FA' : '#0F172A';
+          ctx.lineWidth = 1.5 * px;
+          ctx.fillRect(0, -halfT, wm.len, wall.thickness || 150);
+          ctx.strokeRect(0, -halfT, wm.len, wall.thickness || 150);
+          ctx.restore();
+        }
+
+        if (ui.showDimensions) {
+          const wm = global.ADekoGeometry.wallMetrics(baseWall);
+          const halfT = (baseWall.thickness || 150) / 2;
+          ctx.save();
+          ctx.translate(baseWall.x1, baseWall.y1);
+          ctx.rotate(Math.atan2(wm.dy, wm.dx));
+          ctx.translate(wm.len / 2, -halfT - 12 * px);
+          const ang = Math.atan2(wm.dy, wm.dx);
+          if (ang > Math.PI / 2 || ang < -Math.PI / 2) {
+            ctx.rotate(Math.PI);
+            ctx.translate(0, 8 * px);
+          }
+          ctx.fillStyle = '#1E293B';
+          ctx.font = `600 ${Math.max(10, 11 * px)}px sans-serif`;
+          ctx.textAlign = 'center';
+          const slopeTxt = (baseWall.heightStartMm && baseWall.heightEndMm && baseWall.heightStartMm !== baseWall.heightEndMm)
+            ? ` · Eğim ${baseWall.heightStartMm}→${baseWall.heightEndMm}`
+            : '';
+          ctx.fillText(`${baseWall.name || 'Duvar'} (${Math.round(wm.len)} mm${slopeTxt})`, 0, 0);
+          ctx.restore();
+        }
+      }
+
+      // 3. Kapı & Pencere Açıklıkları
+      for (const op of proj.openings || []) {
+        const wall = (proj.walls || []).find((w) => w.id === op.wallId);
+        if (!wall) continue;
+        const wm = global.ADekoGeometry.wallMetrics(wall);
+        const halfT = (wall.thickness || 150) / 2;
+        const isSel = ui.selectedType === 'opening' && ui.selectedId === op.id;
+
+        ctx.save();
+        ctx.translate(wall.x1, wall.y1);
+        ctx.rotate(Math.atan2(wm.dy, wm.dx));
+        // Duvar boşluğu
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(op.offsetMm, -halfT - 2, op.widthMm, (wall.thickness || 150) + 4);
+        ctx.strokeStyle = isSel ? '#2563EB' : '#0284C7';
+        ctx.lineWidth = (isSel ? 2.5 : 1.5) * px;
+
+        if (op.type === 'door') {
+          // Kapı kanadı + açılım yayı (içeri doğru)
+          ctx.strokeRect(op.offsetMm, -halfT, 45, op.widthMm);
+          ctx.beginPath();
+          ctx.setLineDash([6 * px, 4 * px]);
+          ctx.arc(op.offsetMm, halfT, op.widthMm, 0, Math.PI / 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(op.offsetMm, halfT);
+          ctx.lineTo(op.offsetMm, halfT + op.widthMm);
+          ctx.stroke();
+        } else {
+          // Pencere çift cam çizgisi
+          ctx.fillStyle = '#E0F2FE';
+          ctx.fillRect(op.offsetMm, -halfT + 20, op.widthMm, (wall.thickness || 150) - 40);
+          ctx.strokeRect(op.offsetMm, -halfT + 20, op.widthMm, (wall.thickness || 150) - 40);
+          ctx.beginPath();
+          ctx.moveTo(op.offsetMm, 0);
+          ctx.lineTo(op.offsetMm + op.widthMm, 0);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 4. Kolonlar
+      for (const col of proj.columns || []) {
+        const isSel = ui.selectedType === 'column' && ui.selectedId === col.id;
+        ctx.save();
+        ctx.fillStyle = isSel ? '#BFDBFE' : '#CBD5E1';
+        ctx.strokeStyle = isSel ? '#1D4ED8' : '#334155';
+        ctx.lineWidth = 2 * px;
+        ctx.fillRect(col.x, col.y, col.w, col.d);
+        ctx.strokeRect(col.x, col.y, col.w, col.d);
+        // Çapraz tarama çizgisi
+        ctx.beginPath();
+        ctx.moveTo(col.x, col.y); ctx.lineTo(col.x + col.w, col.y + col.d);
+        ctx.moveTo(col.x + col.w, col.y); ctx.lineTo(col.x, col.y + col.d);
+        ctx.stroke();
+        ctx.fillStyle = '#0F172A';
+        ctx.font = `700 ${11 * px}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(col.label || 'KOLON', col.x + col.w / 2, col.y + col.d / 2 + 4 * px);
+        ctx.restore();
+      }
+
+      // 5. Alt & Boy Modüller (Z < 1000)
+      const lowerMods = (proj.modules || []).filter((m) => (m.z || 0) < 1000);
+      const upperMods = (proj.modules || []).filter((m) => (m.z || 0) >= 1000);
+
+      for (const m of lowerMods) {
+        this._drawModulePlan(ctx, m, false);
+      }
+
+      // 6. Otomatik Tezgah Çerçevesi + Gönye Ek Yerleri
+      if (proj.globalStyle && proj.globalStyle.autoCountertop !== false) {
+        for (const ct of this.store.assemblies.countertops || []) {
+          ctx.save();
+          ctx.translate(ct.x, ct.y);
+          ctx.rotate((ct.rotDeg || 0) * Math.PI / 180);
+          ctx.strokeStyle = 'rgba(14, 116, 144, 0.55)';
+          ctx.lineWidth = 1.5 * px;
+          ctx.strokeRect(-ct.w / 2, 0, ct.w, ct.d);
+          ctx.restore();
+        }
+        for (const seam of this.store.assemblies.miterSeams || []) {
+          ctx.save();
+          ctx.strokeStyle = '#0E7490';
+          ctx.lineWidth = 1.6 * px;
+          ctx.setLineDash([6 * px, 4 * px]);
+          ctx.beginPath();
+          ctx.moveTo(seam.x1, seam.y1);
+          ctx.lineTo(seam.x2, seam.y2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 7. Üst Modüller (kesikli CAD hattı ve yarı saydam dolgu)
+      for (const m of upperMods) {
+        this._drawModulePlan(ctx, m, true);
+      }
+
+      // 7b. Tesisat & Elektrik Priz Sembolleri (MEP)
+      for (const mp of proj.mepPoints || []) {
+        const wall = (proj.walls || []).find((w) => w.id === mp.wallId);
+        if (!wall) continue;
+        const wm = global.ADekoGeometry.wallMetrics(wall);
+        const halfT = (wall.thickness || 150) / 2;
+        const mx = wall.x1 + wm.nx * (halfT + 42) + wm.tx * mp.offsetMm;
+        const my = wall.y1 + wm.ny * (halfT + 42) + wm.ty * mp.offsetMm;
+        ctx.save();
+        ctx.fillStyle = mp.type === 'water' ? '#0284C7' : (mp.type === 'gas' ? '#EA580C' : '#16A34A');
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.5 * px;
+        ctx.beginPath();
+        ctx.arc(mx, my, 44, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `800 ${7.5 * px}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(mp.type === 'water' ? 'SU' : (mp.type === 'gas' ? 'GAZ' : 'PRZ'), mx, my);
+        ctx.restore();
+      }
+
+      // 8. Otomatik Modül Ölçü Zincirleri (Duvar boyunca)
+      if (ui.showDimensions) {
+        this._drawAutoDimensions(ctx);
+      }
+
+      // 9. Kullanıcı Ölçü Çizgileri
+      for (const dim of proj.dimensions || []) {
+        this._drawDimLine(ctx, dim.x1, dim.y1, dim.x2, dim.y2, '#DC2626');
+      }
+
+      // 10. Aktif Araç Hayalet Önizleme
+      if (this.wallDraft) {
+        const len = Math.round(Math.hypot(this.wallDraft.x2 - this.wallDraft.x1, this.wallDraft.y2 - this.wallDraft.y1));
+        ctx.save();
+        ctx.strokeStyle = '#2563EB';
+        ctx.lineWidth = 6 * px;
+        ctx.setLineDash([8 * px, 4 * px]);
+        ctx.beginPath();
+        ctx.moveTo(this.wallDraft.x1, this.wallDraft.y1);
+        ctx.lineTo(this.wallDraft.x2, this.wallDraft.y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const label = this.wallDraft.typedDigits ? `${this.wallDraft.typedDigits} mm (Enter)` : `${len} mm`;
+        const mx = (this.wallDraft.x1 + this.wallDraft.x2) / 2;
+        const my = (this.wallDraft.y1 + this.wallDraft.y2) / 2 - 18 * px;
+        ctx.fillStyle = '#1D4ED8';
+        ctx.font = `700 ${12 * px}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(label, mx, my);
+        ctx.restore();
+      } else if (this.marqueeRect) {
+        const rx = Math.min(this.marqueeRect.x1, this.marqueeRect.x2);
+        const ry = Math.min(this.marqueeRect.y1, this.marqueeRect.y2);
+        const rw = Math.abs(this.marqueeRect.x2 - this.marqueeRect.x1);
+        const rh = Math.abs(this.marqueeRect.y2 - this.marqueeRect.y1);
+        const cross = this.marqueeRect.x2 < this.marqueeRect.x1;
+        ctx.save();
+        ctx.fillStyle = cross ? 'rgba(22, 163, 74, 0.12)' : 'rgba(37, 99, 235, 0.12)';
+        ctx.strokeStyle = cross ? '#16A34A' : '#2563EB';
+        ctx.lineWidth = 1.5 * px;
+        if (cross) ctx.setLineDash([6 * px, 4 * px]);
+        ctx.fillRect(rx, ry, rw, rh);
+        ctx.strokeRect(rx, ry, rw, rh);
+        ctx.restore();
+      } else if (this.measureDraft) {
+        this._drawDimLine(ctx, this.measureDraft.x1, this.measureDraft.y1, this.measureDraft.x2, this.measureDraft.y2, '#2563EB');
+        if (this.measureDraft.typedDigits) {
+          const mx = (this.measureDraft.x1 + this.measureDraft.x2) / 2;
+          const my = (this.measureDraft.y1 + this.measureDraft.y2) / 2 - 22 * px;
+          ctx.save();
+          ctx.fillStyle = '#1D4ED8';
+          ctx.fillRect(mx - 85 * px, my - 12 * px, 170 * px, 22 * px);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `700 ${11 * px}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${this.measureDraft.typedDigits} mm (Enter)`, mx, my - 1 * px);
+          ctx.restore();
+        }
+      } else if ((ui.activeTool === 'door' || ui.activeTool === 'window') && this.hoverWorld) {
+        const snapW = this._findClosestWallPoint(this.hoverWorld.x, this.hoverWorld.y);
+        if (snapW) {
+          const widthMm = ui.activeTool === 'door' ? 900 : 1200;
+          const off = Math.max(100, Math.min(snapW.len - widthMm - 100, Math.round(snapW.along - widthMm / 2)));
+          ctx.save();
+          ctx.translate(snapW.wall.x1, snapW.wall.y1);
+          ctx.rotate(Math.atan2(snapW.wm.dy, snapW.wm.dx));
+          ctx.fillStyle = 'rgba(37, 99, 235, 0.25)';
+          ctx.strokeStyle = '#2563EB';
+          ctx.lineWidth = 2 * px;
+          ctx.fillRect(off, -85, widthMm, 170);
+          ctx.strokeRect(off, -85, widthMm, 170);
+          ctx.restore();
+        }
+      }
+
+      // 11. Yapışkan Kılavuz Çizgileri (Object Snap Tracking), Akıllı Hizalama, OSnap ve Sayısal Ölçü HUD'ı
+      if (this.trackingGuides && this.trackingGuides.length) {
+        ctx.save();
+        ctx.strokeStyle = '#16A34A';
+        ctx.lineWidth = 1.3 * px;
+        ctx.setLineDash([7 * px, 4 * px]);
+        for (const tg of this.trackingGuides) {
+          ctx.beginPath();
+          ctx.moveTo(tg.x1, tg.y1);
+          ctx.lineTo(tg.x2, tg.y2);
+          ctx.stroke();
+          if (tg.ref) {
+            ctx.fillStyle = '#16A34A';
+            ctx.fillRect(tg.ref.x - 3 * px, tg.ref.y - 3 * px, 6 * px, 6 * px);
+          }
+        }
+        ctx.restore();
+      }
+      if (this.alignGuides && this.alignGuides.length) {
+        ctx.save();
+        ctx.strokeStyle = '#EC4899';
+        ctx.lineWidth = 1.4 * px;
+        ctx.setLineDash([6 * px, 4 * px]);
+        for (const g of this.alignGuides) {
+          ctx.beginPath();
+          ctx.moveTo(g.x1, g.y1);
+          ctx.lineTo(g.x2, g.y2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if (this.activeSnapMarker) {
+        const sm = this.activeSnapMarker;
+        const r = 9 * px;
+        ctx.save();
+        ctx.fillStyle = 'rgba(234, 88, 12, 0.18)';
+        ctx.beginPath();
+        ctx.arc(sm.x, sm.y, r * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 2.4 * px;
+        const tag = sm.kind === 'endpoint' ? 'KÖŞE' : (sm.kind === 'midpoint' ? 'ORTA' : 'KESİŞİM');
+        if (sm.kind === 'endpoint') {
+          ctx.strokeStyle = '#EA580C';
+          ctx.strokeRect(sm.x - r, sm.y - r, r * 2, r * 2);
+        } else if (sm.kind === 'midpoint') {
+          ctx.strokeStyle = '#0891B2';
+          ctx.beginPath();
+          ctx.moveTo(sm.x, sm.y - r);
+          ctx.lineTo(sm.x - r, sm.y + r);
+          ctx.lineTo(sm.x + r, sm.y + r);
+          ctx.closePath();
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = '#DC2626';
+          ctx.beginPath();
+          ctx.moveTo(sm.x - r, sm.y - r);
+          ctx.lineTo(sm.x + r, sm.y + r);
+          ctx.moveTo(sm.x + r, sm.y - r);
+          ctx.lineTo(sm.x - r, sm.y + r);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(sm.x + r + 4 * px, sm.y - r - 8 * px, 48 * px, 15 * px);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `700 ${8.5 * px}px sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tag, sm.x + r + 8 * px, sm.y - r - 0.5 * px);
+        ctx.restore();
+      }
+      if (this.modNumericDraft && this.store.ui.selectedId) {
+        const selM = (proj.modules || []).find((m) => m.id === this.store.ui.selectedId);
+        const bx = selM ? selM.x : this.hoverWorld.x;
+        const by = selM ? selM.y - 180 : this.hoverWorld.y - 180;
+        ctx.save();
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(bx - 160 * px, by - 22 * px, 320 * px, 28 * px);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `700 ${11 * px}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`Ölçü/Kaydır: ${this.modNumericDraft} mm (Enter)`, bx, by - 8 * px);
+        ctx.restore();
+      }
+    }
+
+    _drawModulePlan(ctx, m, isUpper) {
+      const ui = this.store.ui;
+      const px = 1 / this.cam.scale;
+      const isSel = ui.selectedType === 'module' && ui.selectedId === m.id;
+      const hasNotch = m.notches && m.notches.length > 0;
+      const hasCollision = this.store.issues.some((iss) => iss.type === 'collision' && iss.moduleIds.includes(m.id));
+
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.rotate((m.rotDeg || 0) * Math.PI / 180);
+
+      const hw = m.w / 2;
+      // Gövde poligonu (L köşe veya dikdörtgen)
+      ctx.beginPath();
+      if (m.corner === 'L' && m.armDepth) {
+        const a = Math.min(m.armDepth, m.w - 150, m.d - 150);
+        ctx.moveTo(-hw, 0);
+        ctx.lineTo(hw, 0);
+        ctx.lineTo(hw, a);
+        ctx.lineTo(-hw + a, a);
+        ctx.lineTo(-hw + a, m.d);
+        ctx.lineTo(-hw, m.d);
+        ctx.closePath();
+      } else {
+        ctx.rect(-hw, 0, m.w, m.d);
+      }
+
+      if (isUpper) {
+        ctx.fillStyle = isSel ? 'rgba(59, 130, 246, 0.20)' : 'rgba(241, 245, 249, 0.55)';
+        ctx.strokeStyle = isSel ? '#2563EB' : '#475569';
+        ctx.setLineDash([7 * px, 4 * px]);
+      } else {
+        ctx.fillStyle = isSel ? '#DBEAFE' : (hasCollision ? '#FEE2E2' : (m.isStandaloneAppliance ? '#E2E8F0' : '#FFFFFF'));
+        ctx.strokeStyle = isSel ? '#1D4ED8' : (hasCollision ? '#DC2626' : '#0F172A');
+      }
+      ctx.lineWidth = (isSel ? 2.4 : 1.4) * px;
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Kapak çizgisi + Açık kapak sembolü
+      if (m.doorCount > 0 && !m.isStandaloneAppliance && !m.corner) {
+        ctx.strokeStyle = isSel ? '#1D4ED8' : '#64748B';
+        ctx.lineWidth = 1.2 * px;
+        ctx.beginPath();
+        ctx.moveTo(-hw, m.d - 20);
+        ctx.lineTo(hw, m.d - 20);
+        ctx.stroke();
+        if ((m.openAngle || 0) > 5 && !m.sliding && !m.liftDoor) {
+          const dw = m.w / m.doorCount;
+          for (let i = 0; i < m.doorCount; i++) {
+            const hx = m.doorCount === 1
+              ? (m.hingeSide === 'R' ? hw : -hw)
+              : (i === 0 ? -hw : hw);
+            const dir = hx < 0 ? 1 : -1;
+            const ang = ((m.openAngle || 65) * Math.PI / 180) * (dir > 0 ? 1 : -1);
+            ctx.beginPath();
+            ctx.moveTo(hx, m.d);
+            ctx.lineTo(hx + Math.cos(ang) * dw * dir, m.d + Math.sin(Math.abs(ang)) * dw);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Evye / Ocak / Buzdolabı sembolleri
+      if (m.appliance === 'sink') {
+        ctx.strokeStyle = '#0369A1';
+        ctx.lineWidth = 1.4 * px;
+        const sw = Math.min(m.w - 140, 720);
+        ctx.strokeRect(-sw / 2, 70, sw, m.d - 140);
+        ctx.strokeRect(-sw / 2 + 25, 95, sw * 0.55, m.d - 190);
+        ctx.beginPath();
+        ctx.arc(0, 85, 18, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (m.appliance === 'oven_hob') {
+        ctx.strokeStyle = '#B91C1C';
+        ctx.lineWidth = 1.4 * px;
+        ctx.strokeRect(-260, 60, 520, m.d - 120);
+        const burners = [[-130, 180], [130, 180], [-130, m.d - 160], [130, m.d - 160]];
+        for (const [bx, by] of burners) {
+          ctx.beginPath();
+          ctx.arc(bx, by, 72, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      // Kolon Kertmesi Vurgusu
+      if (hasNotch) {
+        for (const n of m.notches) {
+          ctx.fillStyle = 'rgba(245, 158, 11, 0.35)';
+          ctx.strokeStyle = '#D97706';
+          ctx.lineWidth = 1.8 * px;
+          ctx.fillRect(n.u0, n.v0, n.widthMm, n.depthMm);
+          ctx.strokeRect(n.u0, n.v0, n.widthMm, n.depthMm);
+        }
+      }
+
+      // Modül kodu & genişlik etiketi
+      ctx.fillStyle = isUpper ? '#1E40AF' : '#0F172A';
+      ctx.font = `700 ${Math.max(8, 10 * px)}px sans-serif`;
+      ctx.textAlign = 'center';
+      const labelY = isUpper ? m.d * 0.45 : m.d * 0.58;
+      ctx.fillText(`${m.code} (${m.w})`, 0, labelY);
+      if (hasNotch) {
+        ctx.fillStyle = '#B45309';
+        ctx.font = `700 ${Math.max(7, 8.5 * px)}px sans-serif`;
+        ctx.fillText('KERTME', 0, labelY + 13 * px);
+      }
+
+      ctx.restore();
+    }
+
+    _drawAutoDimensions(ctx) {
+      const proj = this.store.project;
+      const px = 1 / this.cam.scale;
+      for (const wall of proj.walls || []) {
+        const mods = (proj.modules || []).filter((m) => m.wallId === wall.id && (m.z || 0) < 1000);
+        if (!mods.length) continue;
+        const wm = global.ADekoGeometry.wallMetrics(wall);
+        const halfT = (wall.thickness || 150) / 2;
+        const ix1 = wall.x1 + wm.nx * halfT;
+        const iy1 = wall.y1 + wm.ny * halfT;
+        const sorted = mods.map((m) => {
+          const along = (m.x - ix1) * wm.tx + (m.y - iy1) * wm.ty;
+          return { s: along - m.w / 2, e: along + m.w / 2, w: m.w };
+        }).sort((a, b) => a.s - b.s);
+
+        // Ölçü hattını modüllerin 760mm önüne çek
+        const off = 820;
+        ctx.save();
+        ctx.strokeStyle = '#64748B';
+        ctx.fillStyle = '#334155';
+        ctx.lineWidth = 1 * px;
+        ctx.font = `600 ${9.5 * px}px sans-serif`;
+        ctx.textAlign = 'center';
+
+        for (const it of sorted) {
+          const p1x = ix1 + wm.tx * it.s + wm.nx * off;
+          const p1y = iy1 + wm.ty * it.s + wm.ny * off;
+          const p2x = ix1 + wm.tx * it.e + wm.nx * off;
+          const p2y = iy1 + wm.ty * it.e + wm.ny * off;
+          ctx.beginPath();
+          ctx.moveTo(p1x, p1y);
+          ctx.lineTo(p2x, p2y);
+          ctx.moveTo(p1x - wm.nx * 35, p1y - wm.ny * 35);
+          ctx.lineTo(p1x + wm.nx * 35, p1y + wm.ny * 35);
+          ctx.moveTo(p2x - wm.nx * 35, p2y - wm.ny * 35);
+          ctx.lineTo(p2x + wm.nx * 35, p2y + wm.ny * 35);
+          ctx.stroke();
+
+          ctx.save();
+          ctx.translate((p1x + p2x) / 2 + wm.nx * 14 * px, (p1y + p2y) / 2 + wm.ny * 14 * px);
+          let rot = Math.atan2(wm.dy, wm.dx);
+          if (rot > Math.PI / 2 || rot < -Math.PI / 2) rot += Math.PI;
+          ctx.rotate(rot);
+          ctx.fillText(`${Math.round(it.w)}`, 0, 0);
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+    }
+
+    _drawDimLine(ctx, x1, y1, x2, y2, color) {
+      const px = 1 / this.cam.scale;
+      const len = Math.round(Math.hypot(x2 - x1, y2 - y1));
+      ctx.save();
+      ctx.strokeStyle = color || '#DC2626';
+      ctx.fillStyle = color || '#DC2626';
+      ctx.lineWidth = 1.6 * px;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      for (const pt of [{ x: x1, y: y1 }, { x: x2, y: y2 }]) {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 4.5 * px, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1 * px;
+        ctx.stroke();
+        ctx.strokeStyle = color || '#DC2626';
+        ctx.lineWidth = 1.6 * px;
+      }
+      ctx.font = `700 ${11 * px}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(`${len} mm`, (x1 + x2) / 2, (y1 + y2) / 2 - 10 * px);
+      ctx.restore();
+    }
+
+    _drawElevation(ctx) {
+      const wall = this._getElevationWall();
+      if (!wall) return;
+      const proj = this.store.project;
+      const ui = this.store.ui;
+      const wm = global.ADekoGeometry.wallMetrics(wall);
+      const halfT = (wall.thickness || 150) / 2;
+      const ix1 = wall.x1 + wm.nx * halfT;
+      const iy1 = wall.y1 + wm.ny * halfT;
+      const hStart = wall.heightStartMm != null ? wall.heightStartMm : (wall.height || 2700);
+      const hEnd = wall.heightEndMm != null ? wall.heightEndMm : (wall.height || 2700);
+      const H = Math.max(hStart, hEnd, wall.height || 2700);
+      const px = 1 / this.cam.scale;
+
+      // 1. Duvar Arka Plan Poligonu (Eğimli Çatı Desteği Dahil)
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 2 * px;
+      ctx.beginPath();
+      ctx.moveTo(0, H);
+      ctx.lineTo(0, H - hStart);
+      ctx.lineTo(wm.len, H - hEnd);
+      ctx.lineTo(wm.len, H);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Zemin çizgisi
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 3 * px;
+      ctx.beginPath();
+      ctx.moveTo(-250, H);
+      ctx.lineTo(wm.len + 250, H);
+      ctx.stroke();
+
+      // Duvar başlığı
+      ctx.fillStyle = '#0F172A';
+      ctx.font = `700 ${13 * px}px sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.fillText(`CEPHESEL GÖRÜNÜŞ: ${wall.name || wall.id} — Uzunluk: ${Math.round(wm.len)} mm · Yükseklik: ${H} mm`, 0, -24 * px);
+
+      // Kot çizgileri (+0, +100, +858, +1450, +2170, +2700)
+      const kots = [0, 100, 858, 1450, 2170, H];
+      ctx.save();
+      ctx.font = `600 ${9.5 * px}px sans-serif`;
+      ctx.textAlign = 'right';
+      for (const kz of kots) {
+        const y = H - kz;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+        ctx.lineWidth = 1 * px;
+        ctx.setLineDash([5 * px, 5 * px]);
+        ctx.beginPath();
+        ctx.moveTo(-120, y);
+        ctx.lineTo(wm.len + 40, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#475569';
+        ctx.fillText(`+${kz}`, -18 * px, y + 4 * px);
+      }
+      ctx.restore();
+
+      // 2. Pencere & Kapılar
+      for (const op of proj.openings || []) {
+        if (op.wallId !== wall.id) continue;
+        const oy = H - (op.sillMm || 0) - op.heightMm;
+        ctx.fillStyle = op.type === 'window' ? '#E0F2FE' : '#F1F5F9';
+        ctx.strokeStyle = '#0284C7';
+        ctx.lineWidth = 2 * px;
+        ctx.fillRect(op.offsetMm, oy, op.widthMm, op.heightMm);
+        ctx.strokeRect(op.offsetMm, oy, op.widthMm, op.heightMm);
+      }
+
+      // 3. Tezgahlar (Bu duvardaki)
+      const matCT = global.ADekoMaterials.byId(global.ADekoMaterials.COUNTERTOP_MATERIALS, proj.globalStyle.countertopMaterialId);
+      for (const ct of this.store.assemblies.countertops || []) {
+        if (ct.wallId !== wall.id) continue;
+        const along = (ct.x - ix1) * wm.tx + (ct.y - iy1) * wm.ty;
+        const cy = H - ct.z - ct.h;
+        ctx.fillStyle = matCT.color;
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.5 * px;
+        ctx.fillRect(along - ct.w / 2, cy, ct.w, ct.h);
+        ctx.strokeRect(along - ct.w / 2, cy, ct.w, ct.h);
+      }
+
+      // 4. Modüller (Çatı Eğim Kesimi Desteği ile)
+      const wallMods = (proj.modules || []).filter((m) => m.wallId === wall.id && !m.isDecor);
+      const matDoor = global.ADekoMaterials.byId(global.ADekoMaterials.DOOR_COLORS, proj.globalStyle.doorColorId);
+      for (const m of wallMods) {
+        const along = (m.x - ix1) * wm.tx + (m.y - iy1) * wm.ty;
+        const x0 = along - m.w / 2;
+        const yBot = H - (m.z || 0);
+        const hLeft = m.slopeCut ? Math.min(m.h, m.slopeCut.leftMaxH) : m.h;
+        const hRight = m.slopeCut ? Math.min(m.h, m.slopeCut.rightMaxH) : m.h;
+        const y0 = yBot - Math.max(hLeft, hRight);
+        const isSel = ui.selectedType === 'module' && ui.selectedId === m.id;
+
+        ctx.fillStyle = m.glass ? '#CBD5E1' : (m.isStandaloneAppliance ? '#D1D5DB' : matDoor.color);
+        ctx.strokeStyle = isSel ? '#2563EB' : '#1E293B';
+        ctx.lineWidth = (isSel ? 2.8 : 1.4) * px;
+        ctx.beginPath();
+        ctx.moveTo(x0, yBot);
+        ctx.lineTo(x0, yBot - hLeft);
+        ctx.lineTo(x0 + m.w, yBot - hRight);
+        ctx.lineTo(x0 + m.w, yBot);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Kapak / Çekmece bölüntüleri
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1 * px;
+        if (m.drawerCount > 0 && !m.doorCount) {
+          const dh = m.h / m.drawerCount;
+          for (let i = 1; i < m.drawerCount; i++) {
+            ctx.beginPath();
+            ctx.moveTo(x0, y0 + i * dh);
+            ctx.lineTo(x0 + m.w, y0 + i * dh);
+            ctx.stroke();
+          }
+        } else if (m.doorCount === 2 && !m.liftDoor) {
+          ctx.beginPath();
+          ctx.moveTo(x0 + m.w / 2, yBot);
+          ctx.lineTo(x0 + m.w / 2, yBot - (hLeft + hRight) / 2);
+          ctx.stroke();
+        } else if (m.liftDoor) {
+          ctx.beginPath();
+          ctx.moveTo(x0, y0 + m.h / 2);
+          ctx.lineTo(x0 + m.w, y0 + m.h / 2);
+          ctx.stroke();
+        }
+
+        // Baza çizimi
+        if (m.hasPlinth && (m.z || 0) > 0) {
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(x0, H - (m.z || 100), m.w, m.z || 100);
+        }
+
+        ctx.fillStyle = '#0F172A';
+        ctx.font = `700 ${9.5 * px}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(`${m.code} (${m.w}×${m.h})`, x0 + m.w / 2, yBot - Math.min(hLeft, hRight) / 2);
+        if (m.slopeCut) {
+          ctx.fillStyle = '#B45309';
+          ctx.font = `700 ${8 * px}px sans-serif`;
+          ctx.fillText('EĞİM KESİM', x0 + m.w / 2, yBot - Math.min(hLeft, hRight) / 2 + 14 * px);
+        }
+      }
+
+      // 5. MEP Tesisat & Priz Noktaları
+      for (const mp of proj.mepPoints || []) {
+        if (mp.wallId !== wall.id) continue;
+        const my = H - (mp.zMm || 520);
+        ctx.fillStyle = mp.type === 'water' ? '#0284C7' : (mp.type === 'gas' ? '#EA580C' : '#16A34A');
+        ctx.beginPath();
+        ctx.arc(mp.offsetMm, my, 40, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.font = `700 ${7 * px}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(mp.type === 'water' ? 'SU' : (mp.type === 'gas' ? 'GAZ' : 'PRZ'), mp.offsetMm, my);
+      }
+    }
+  }
+
+  global.ADekoCanvas2D = ADekoCanvas2D;
+})(window);

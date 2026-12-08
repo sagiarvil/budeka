@@ -1,0 +1,242 @@
+/**
+ * BUDEKA CAD/CAM — AdekoCAM CNC Delik, Arkalık Kanalı, MPR/CIX/G-Code Post-Processor, Kesim Sırası & Fire Stoğu
+ */
+(function (global) {
+  'use strict';
+
+  const REMNANT_KEY = 'BUDEKA_REMNANTS_V1';
+
+  /**
+   * Bir kesim parçası için gerçek CNC delik (minifiks, kavelye, System-32 raf, 35mm tas menteşe, kulp) ve kanal verisi üretir.
+   */
+  function generateBoardCNC(part) {
+    const L = part.lengthMm;
+    const W = part.widthMm;
+    const T = part.thickness || 18;
+    const holes = [];
+    const grooves = [];
+
+    const name = (part.partName || '').toLowerCase();
+
+    if (part.group === 'body' && (name.includes('dikme') || name.includes('bölme'))) {
+      // System-32 Raf Pimi Delikleri (Ø5 x 12 mm, önden ve arkadan 37 mm)
+      const step = 32;
+      const startX = Math.max(96, Math.round(L * 0.22));
+      const endX = Math.min(L - 96, Math.round(L * 0.78));
+      for (let x = startX; x <= endX; x += step) {
+        holes.push({ x, y: 37, d: 5, depth: 12, face: 'TOP', kind: 'Raf Pimi (Sys-32)' });
+        holes.push({ x, y: Math.max(80, W - 55), d: 5, depth: 12, face: 'TOP', kind: 'Raf Pimi (Sys-32)' });
+      }
+      // Alt/Üst Minifiks + Kavelye (Ø15 x 13 mm ve Ø8 x 12 mm)
+      const yPts = [Math.min(60, Math.round(W * 0.16)), Math.round(W / 2), Math.max(W - 60, Math.round(W * 0.84))];
+      for (const y of yPts) {
+        holes.push({ x: 34, y, d: 15, depth: 13.5, face: 'TOP', kind: 'Minifiks Eksantrik' });
+        holes.push({ x: L - 34, y, d: 15, depth: 13.5, face: 'TOP', kind: 'Minifiks Eksantrik' });
+        holes.push({ x: 9, y, d: 8, depth: 12, face: 'TOP', kind: 'Kavelye' });
+        holes.push({ x: L - 9, y, d: 8, depth: 12, face: 'TOP', kind: 'Kavelye' });
+      }
+      // 8mm Arkalık Kanalı (arka kenardan 18mm içeride, 9mm genişlik, 8mm derinlik)
+      if (!name.includes('çekmece')) {
+        grooves.push({ x1: 0, y1: 18, x2: L, y2: 18, width: 9, depth: 8, kind: 'Arkalık Freze Kanalı' });
+      }
+    } else if (part.group === 'body' && name.includes('tabla')) {
+      // Yatay kenar kavelye & minifiks saplama delikleri (X=0 ve X=L kenar kalınlığında)
+      const yPts = [Math.min(60, Math.round(W * 0.16)), Math.round(W / 2), Math.max(W - 60, Math.round(W * 0.84))];
+      for (const y of yPts) {
+        holes.push({ x: 0, y, z: T / 2, d: 8, depth: 24, face: 'EDGE_L', kind: 'Yatay Kavelye/Saplama' });
+        holes.push({ x: L, y, z: T / 2, d: 8, depth: 24, face: 'EDGE_R', kind: 'Yatay Kavelye/Saplama' });
+      }
+    } else if (part.group === 'door') {
+      // 35 mm Tas Menteşe Yuvaları (kenardan 21.5 mm)
+      if (!name.includes('çekmece') && !name.includes('sürgü') && !name.includes('kalkar')) {
+        const hingeCount = L > 1400 ? 4 : (L > 850 ? 3 : 2);
+        for (let i = 0; i < hingeCount; i++) {
+          const hx = hingeCount === 1
+            ? L / 2
+            : Math.round(95 + (i / (hingeCount - 1)) * (L - 190));
+          holes.push({ x: hx, y: 21.5, d: 35, depth: 12.5, face: 'TOP', kind: '35mm Tas Menteşe' });
+          holes.push({ x: hx - 22.5, y: 31, d: 3, depth: 10, face: 'TOP', kind: 'Menteşe Vidası' });
+          holes.push({ x: hx + 22.5, y: 31, d: 3, depth: 10, face: 'TOP', kind: 'Menteşe Vidası' });
+        }
+        // Kulp vidaları (karşı kenardan 35 mm)
+        const handleCenterX = L > 1000 ? Math.round(L * 0.5) : Math.max(120, L - 140);
+        holes.push({ x: handleCenterX - 80, y: Math.max(35, W - 35), d: 5, depth: T, face: 'TOP', kind: 'Kulp Deliği (160mm)' });
+        holes.push({ x: handleCenterX + 80, y: Math.max(35, W - 35), d: 5, depth: T, face: 'TOP', kind: 'Kulp Deliği (160mm)' });
+      } else if (name.includes('çekmece')) {
+        // Çekmece önü kulp + ray/kasa bağlantısı
+        holes.push({ x: Math.round(L / 2), y: Math.max(25, W / 2 - 80), d: 5, depth: T, face: 'TOP', kind: 'Çekmece Kulp Deliği' });
+        holes.push({ x: Math.round(L / 2), y: Math.min(W - 25, W / 2 + 80), d: 5, depth: T, face: 'TOP', kind: 'Çekmece Kulp Deliği' });
+      }
+    }
+
+    return {
+      partKey: `${part.moduleCode}_${part.partName}_${L}x${W}`,
+      lengthMm: L,
+      widthMm: W,
+      thickness: T,
+      holes,
+      grooves
+    };
+  }
+
+  /**
+   * Homag WoodWOP (.mpr) CNC Programı Üretici
+   */
+  function exportHomagMPR(part) {
+    const cnc = generateBoardCNC(part);
+    const lines = [
+      '[H',
+      'VERSION="4.0 Alpha"',
+      `OP="0"`,
+      `BSX=${cnc.lengthMm}`,
+      `BSY=${cnc.widthMm}`,
+      `BSZ=${cnc.thickness}`,
+      'KM="BUDEKA AdekoCAM Otomatik Cikti"',
+      ''
+    ];
+    for (const h of cnc.holes) {
+      if (h.face === 'TOP') {
+        lines.push('<102 \\BohrVert\\', `XA="${h.x.toFixed(1)}"`, `YA="${h.y.toFixed(1)}"`, `BM="LS"`, `TI="${h.depth.toFixed(1)}"`, `DU="${h.d.toFixed(1)}"`, '');
+      } else {
+        lines.push('<103 \\BohrHoriz\\', `XA="${h.x.toFixed(1)}"`, `YA="${h.y.toFixed(1)}"`, `ZA="${(h.z || 9).toFixed(1)}"`, `TI="${h.depth.toFixed(1)}"`, `DU="${h.d.toFixed(1)}"`, `BM="${h.face === 'EDGE_L' ? 'XP' : 'XM'}"`, '');
+      }
+    }
+    for (const g of cnc.grooves) {
+      lines.push('<109 \\Nuten\\', `XA="${g.x1}"`, `YA="${g.y1}"`, `XE="${g.x2}"`, `YE="${g.y2}"`, `NB="${g.width}"`, `TI="${g.depth}"`, '');
+    }
+    lines.push('!');
+    return lines.join('\r\n');
+  }
+
+  /**
+   * Biesse Works (.cix) CNC Programı Üretici
+   */
+  function exportBiesseCIX(part) {
+    const cnc = generateBoardCNC(part);
+    const out = [
+      'BEGIN ID CID3',
+      '  REL= 5.0',
+      'END ID',
+      '',
+      'BEGIN MAINDATA',
+      `  LPX=${cnc.lengthMm.toFixed(2)}`,
+      `  LPY=${cnc.widthMm.toFixed(2)}`,
+      `  LPZ=${cnc.thickness.toFixed(2)}`,
+      '  ORLST="1"',
+      'END MAINDATA',
+      ''
+    ];
+    cnc.holes.filter((h) => h.face === 'TOP').forEach((h, i) => {
+      out.push(`BEGIN MACRO`, `  NAME=BG`, `  PARAM,NAME=ID,VALUE="H${i + 1}"`, `  PARAM,NAME=SIDE,VALUE=0`, `  PARAM,NAME=X,VALUE=${h.x.toFixed(2)}`, `  PARAM,NAME=Y,VALUE=${h.y.toFixed(2)}`, `  PARAM,NAME=DP,VALUE=${h.depth.toFixed(2)}`, `  PARAM,NAME=DIA,VALUE=${h.d.toFixed(2)}`, `END MACRO`, '');
+    });
+    cnc.grooves.forEach((g, i) => {
+      out.push(`BEGIN MACRO`, `  NAME=CUT_G`, `  PARAM,NAME=ID,VALUE="G${i + 1}"`, `  PARAM,NAME=X,VALUE=${g.x1}`, `  PARAM,NAME=Y,VALUE=${g.y1}`, `  PARAM,NAME=XE,VALUE=${g.x2}`, `  PARAM,NAME=YE,VALUE=${g.y2}`, `  PARAM,NAME=DP,VALUE=${g.depth}`, `  PARAM,NAME=T,VALUE=${g.width}`, `END MACRO`, '');
+    });
+    return out.join('\r\n');
+  }
+
+  /**
+   * Standart ISO G-Code (.nc) Router Kesim + Delik Programı
+   */
+  function exportISOGCode(part) {
+    const cnc = generateBoardCNC(part);
+    const out = [
+      `%`,
+      `(BUDEKA CNC - ${part.moduleCode} ${part.partName} ${cnc.lengthMm}x${cnc.widthMm}x${cnc.thickness}mm)`,
+      `G21 G90 G17`,
+      `T1 M06 (5MM / SYSTEM-32 & DELIK)`,
+      `S18000 M03`,
+      `G00 Z25.0`
+    ];
+    for (const h of cnc.holes.filter((x) => x.face === 'TOP')) {
+      out.push(`( ${h.kind} D${h.d}mm )`);
+      out.push(`G00 X${h.x.toFixed(2)} Y${h.y.toFixed(2)}`);
+      out.push(`G01 Z-${h.depth.toFixed(2)} F900`);
+      out.push(`G00 Z15.0`);
+    }
+    for (const g of cnc.grooves) {
+      out.push(`( ${g.kind} )`);
+      out.push(`G00 X${g.x1.toFixed(2)} Y${g.y1.toFixed(2)}`);
+      out.push(`G01 Z-${g.depth.toFixed(2)} F1200`);
+      out.push(`G01 X${g.x2.toFixed(2)} Y${g.y2.toFixed(2)} F2600`);
+      out.push(`G00 Z25.0`);
+    }
+    out.push(`(CEVRE KONTUR KESIMI)`, `G00 X0.00 Y0.00`, `G01 Z-${cnc.thickness.toFixed(2)} F1400`, `G01 X${cnc.lengthMm.toFixed(2)} Y0.00 F3200`, `G01 X${cnc.lengthMm.toFixed(2)} Y${cnc.widthMm.toFixed(2)}`, `G01 X0.00 Y${cnc.widthMm.toFixed(2)}`, `G01 X0.00 Y0.00`, `G00 Z35.0`, `M05`, `M30`, `%`);
+    return out.join('\n');
+  }
+
+  /**
+   * 2D Plaka için Operatör Giyotin Kesim Sırası
+   */
+  function buildGuillotineSteps(plate) {
+    const steps = [];
+    let stepNo = 1;
+    for (const sh of plate.shelves || []) {
+      const yEnd = sh.y + sh.height;
+      steps.push(`Adım ${stepNo++}: Yatay Y = ${Math.round(yEnd)} mm şerit ayır (Yükseklik ${Math.round(sh.height)} mm)`);
+      const rowRects = (plate.rects || []).filter((r) => Math.abs(r.y - sh.y) < 2);
+      for (const r of rowRects) {
+        steps.push(`Adım ${stepNo++}: Şerit içi dikey X = ${Math.round(r.x + r.w)} mm → ${r.code} (${r.w}×${r.h} mm)`);
+      }
+    }
+    return steps;
+  }
+
+  /**
+   * Artık Parça (Fire Stoğu) Çıkarma & Kalıcı Kayıt
+   */
+  function extractRemnantsFromPlates(plates) {
+    const remnants = [];
+    for (const pl of plates) {
+      const usedH = (pl.shelves || []).reduce((s, sh) => s + sh.height + 4, 0);
+      const tailH = Math.round(pl.height - usedH);
+      if (tailH >= 300) {
+        remnants.push({
+          id: `rem_${pl.plateNo}_tail`,
+          materialName: pl.materialName,
+          widthMm: pl.width,
+          heightMm: tailH,
+          areaM2: Math.round((pl.width * tailH) / 10000) / 100,
+          sourcePlate: pl.plateNo
+        });
+      }
+      for (const sh of pl.shelves || []) {
+        if (sh.remW >= 300 && sh.height >= 300) {
+          remnants.push({
+            id: `rem_${pl.plateNo}_s${Math.round(sh.y)}`,
+            materialName: pl.materialName,
+            widthMm: Math.round(sh.remW),
+            heightMm: Math.round(sh.height),
+            areaM2: Math.round((sh.remW * sh.height) / 10000) / 100,
+            sourcePlate: pl.plateNo
+          });
+        }
+      }
+    }
+    return remnants;
+  }
+
+  function loadSavedRemnants() {
+    try {
+      const raw = global.localStorage.getItem(REMNANT_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch (_e) { return []; }
+  }
+
+  function saveRemnantsToStock(remnants) {
+    try {
+      global.localStorage.setItem(REMNANT_KEY, JSON.stringify(remnants));
+    } catch (_e) {}
+  }
+
+  global.BUDEKA_CNC = {
+    generateBoardCNC,
+    exportHomagMPR,
+    exportBiesseCIX,
+    exportISOGCode,
+    buildGuillotineSteps,
+    extractRemnantsFromPlates,
+    loadSavedRemnants,
+    saveRemnantsToStock
+  };
+})(window);

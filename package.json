@@ -1,0 +1,25 @@
+{
+  "name": "budeka-cad-cam",
+  "version": "2.0.0",
+  "description": "BUDEKA — 2D/3D Parametrik Mutfak, Gardırop, Banyo & CNC Üretim CAD/CAM Sistemi",
+  "private": true,
+  "scripts": {
+    "build:vendor": "./node_modules/.bin/esbuild vendor/entry.js --bundle --minify --format=iife --outfile=vendor/three-bundle.js",
+    "serve": "python3 serve_budeka.py",
+    "test": "python3 tests/verify_budeka.py"
+  },
+  "dependencies": {
+    "@flatten-js/core": "^1.7.1",
+    "@tarikjabiri/dxf": "^2.9.0",
+    "dxf-parser": "^1.1.2",
+    "jspdf": "^4.2.1",
+    "martinez-polygon-clipping": "^0.9.1",
+    "maxrects-packer": "^3.0.0",
+    "three": "^0.187.0",
+    "three-bvh-csg": "^0.0.18",
+    "three-mesh-bvh": "^0.9.9"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

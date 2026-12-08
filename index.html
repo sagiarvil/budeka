@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>BUDEKA Pro — [Çizim1] · 2D/3D Parametrik Mutfak &amp; CNC CAD/CAM</title>
+  <link rel="stylesheet" href="src/ui/styles.css?v=202612082000" />
+</head>
+<body>
+  <div class="adeko-shell">
+    <!-- 1. PENCERE BAŞLIK ÇUBUĞU -->
+    <div class="win-titlebar">
+      <div class="win-title-left">
+        <span class="budeka-icon-17">B17</span>
+        <span>BUDEKA Pro -</span>
+        <input id="project-title-input" class="project-title-input" type="text" value="Çizim1 — Modern L-Tipi Mutfak" aria-label="Proje Adı" />
+      </div>
+      <div class="win-title-right">
+        <select id="preset-select" class="tool-select" aria-label="Hazır Şablon Seç"></select>
+        <button class="btn-primary-cad" type="button" onclick="window.BUDEKAAppInstance.runMagicAutoKitchen()" title="Seçili odaya otomatik mutfak kur">Sihirli Yerleşim</button>
+        <button class="btn-sec mobile-drawer-btn" id="btn-toggle-right" type="button" onclick="window.BUDEKAAppInstance.toggleRightPanel()">Özellikler</button>
+      </div>
+    </div>
+
+    <!-- 2. KLASİK ADeko 17 PRO MENÜ ÇUBUĞU -->
+    <nav class="menu-bar" id="main-menu-bar" aria-label="Ana Menü">
+      <button class="menu-trigger" data-menu="dosya" type="button">Dosya</button>
+      <button class="menu-trigger" data-menu="duzen" type="button">Düzen</button>
+      <button class="menu-trigger" data-menu="gorunum" type="button">Görünüm</button>
+      <button class="menu-trigger" data-menu="cizim" type="button">Çizim</button>
+      <button class="menu-trigger" data-menu="yerlestir" type="button">Yerleştir</button>
+      <button class="menu-trigger" data-menu="degistir" type="button">Değiştir</button>
+      <button class="menu-trigger" data-menu="olcu" type="button">Ölçü</button>
+      <button class="menu-trigger" data-menu="gosterim" type="button">Gösterim</button>
+      <button class="menu-trigger" data-menu="ayarlar" type="button">Ayarlar</button>
+      <button class="menu-trigger" data-menu="sorgu" type="button">Sorgu</button>
+      <button class="menu-trigger" data-menu="pencere" type="button">Pencere</button>
+      <button class="menu-trigger" data-menu="yardim" type="button">Yardım</button>
+      <input id="open-project-input" type="file" accept=".json,.bdk.json,.adk.json" class="hidden" />
+      <input id="import-dxf-input" type="file" accept=".dxf" class="hidden" />
+    </nav>
+
+    <!-- 3. ÜST İKON ARAÇ ÇUBUĞU (ADeko 4 İkon Grubu) -->
+    <div class="top-icon-toolbar">
+      <!-- Grup 1: Dosya & Geçmiş -->
+      <div class="tb-group">
+        <button class="tb-icon-btn" type="button" onclick="window.BUDEKAAppInstance.openRoomWizard()" title="Yeni Oda / Çizim">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+        </button>
+        <label class="tb-icon-btn" for="open-project-input" title="Proje Aç (.bdk.json)" style="cursor:pointer">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#D97706" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        </label>
+        <button class="tb-icon-btn" type="button" onclick="window.BUDEKAAppInstance.saveProjectJSON()" title="Kaydet (.bdk.json)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0284C7" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+        </button>
+        <button class="tb-icon-btn" type="button" onclick="window.print()" title="Yazdır / PDF">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        </button>
+        <button class="tb-icon-btn" type="button" onclick="window.BUDEKAAppInstance.store.undo()" title="Geri Al (Ctrl+Z)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2.2"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+        </button>
+        <button class="tb-icon-btn" type="button" onclick="window.BUDEKAAppInstance.store.redo()" title="Yinele (Ctrl+Y)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2.2"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+        </button>
+      </div>
+
+      <!-- Grup 2: Kamera & Görünümler -->
+      <div class="tb-group">
+        <button class="tb-icon-btn active" data-tool="select" type="button" onclick="window.BUDEKAAppInstance.setActiveTool('select')" title="Seç / Taşı">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="2"><path d="M4 4l7 16 2.5-6.5L20 11z"/></svg>
+          <span>Seç</span>
+        </button>
+        <button class="tb-icon-btn" data-view="split" type="button" onclick="window.BUDEKAAppInstance.setViewMode('split')" title="2D + 3D Bölünmüş">2D+3D</button>
+        <button class="tb-icon-btn" data-view="2d" type="button" onclick="window.BUDEKAAppInstance.setViewMode('2d')" title="2D Plan">2D Plan</button>
+        <button class="tb-icon-btn" data-view="elevation" type="button" onclick="window.BUDEKAAppInstance.setViewMode('elevation')" title="Duvar Cephesi">Cephe</button>
+        <select id="elevation-wall-select" class="tool-select hidden" onchange="window.BUDEKAAppInstance.store.setUI({elevationWallId:this.value}); window.BUDEKAAppInstance.canvas2d.fitView();"></select>
+        <button class="tb-icon-btn" data-view="3d" type="button" onclick="window.BUDEKAAppInstance.setViewMode('3d')" title="3D Perspektif">3D</button>
+        <button class="tb-icon-btn" type="button" onclick="window.BUDEKAAppInstance.canvas2d.fitView(); window.BUDEKAAppInstance.canvas2d.requestDraw(); window.BUDEKAAppInstance.scene3d && window.BUDEKAAppInstance.scene3d.setCameraPreset('iso')" title="Ekrana Sığdır">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0F766E" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+        </button>
+      </div>
+
+      <!-- Grup 3: Gösterim & Foto-Render -->
+      <div class="tb-group">
+        <button class="tb-icon-btn active" data-render="shaded" type="button" onclick="window.BUDEKAAppInstance.setRenderMode('shaded')" title="Katı Gösterim (Shaded)">Katı</button>
+        <button class="tb-icon-btn" data-render="wireframe" type="button" onclick="window.BUDEKAAppInstance.setRenderMode('wireframe')" title="Tel Kafes">Tel Kafes</button>
+        <button class="tb-icon-btn" data-render="inside" type="button" onclick="window.BUDEKAAppInstance.setRenderMode('inside')" title="İç Görünüm (Kapaksız)">İç Görünüm</button>
+        <button class="tb-icon-btn" data-render="render" type="button" onclick="window.BUDEKAAppInstance.setRenderMode('render')" title="Foto-Render Stüdyo">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          <span>Render</span>
+        </button>
+        <button class="tb-icon-btn" id="btn-toggle-doors" type="button" onclick="window.BUDEKAAppInstance.store.toggleDoorsGlobal()" title="Kapakları Aç / Kapat">Kapak Aç</button>
+        <button class="tb-icon-btn" type="button" onclick="window.BUDEKAAppInstance.downloadRenderPNG()" title="Render Fotoğrafı İndir (PNG)">PNG</button>
+      </div>
+
+      <!-- Grup 4: Sorgu, BTOOL & CNC CAM -->
+      <div class="tb-group">
+        <button class="tb-icon-btn" data-view="cutlist" type="button" onclick="window.BUDEKAAppInstance.openBTOOL('cutlist')" title="BTOOL Kesim &amp; Maliyet Listesi">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+          <span>BTOOL Kesim</span>
+        </button>
+        <button class="tb-icon-btn" type="button" onclick="window.BUDEKAAppInstance.openBTOOL('plates')" title="2D Plaka Optimizasyonu">Plaka Opt.</button>
+        <button class="tb-icon-btn" type="button" onclick="window.BUDEKAAppInstance.openBTOOL('cnc')" title="CNC Delik &amp; MPR/CIX/G-Code">CNC / G-Code</button>
+        <button class="tb-icon-btn" type="button" onclick="window.BUDEKAAppInstance.exportDXF()" title="AutoCAD DXF İhracı">DXF</button>
+      </div>
+    </div>
+
+    <!-- 4. ANA ÇALIŞMA ALANI -->
+    <main class="workspace-body">
+      <!-- SOL DİKEY İKON & ADEKO ARŞİV PANELİ (Daraltılabilir: 178px / 40px) -->
+      <aside class="rail-toolbar rail-left" id="left-rail" aria-label="Sol Araç Çubuğu ve ADeko Modül Arşivi">
+        <div class="rail-head">
+          <span class="rail-head-title">ADeko Arşivi</span>
+          <button class="rail-collapse-btn" type="button" onclick="window.BUDEKAAppInstance.toggleLeftRail()" title="Sol Paneli Daralt / Genişlet">◀</button>
+        </div>
+        <div class="rail-sec-label">MİMARİ ÇİZİM</div>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.openRoomWizard()" title="Dikdörtgen 4 duvar çizer (Oda Sihirbazı)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2"><rect x="4" y="4" width="16" height="16"/></svg>
+          <span class="rail-label">4 Duvar (Oda)</span>
+        </button>
+        <button class="rail-btn" data-tool="wall" type="button" onclick="window.BUDEKAAppInstance.setActiveTool('wall')" title="Genel duvar çizer">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2.2"><path d="M4 18V6h10l6 6"/></svg>
+          <span class="rail-label">Duvar Çiz</span>
+        </button>
+        <button class="rail-btn" data-tool="column" type="button" onclick="window.BUDEKAAppInstance.setActiveTool('column')" title="Kolon ekler (Otomatik Kertme)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2"><rect x="6" y="6" width="12" height="12" fill="#CBD5E1"/><path d="M6 6l12 12M18 6L6 18"/></svg>
+          <span class="rail-label">Kolon (Kertme)</span>
+        </button>
+        <button class="rail-btn" data-tool="door" type="button" onclick="window.BUDEKAAppInstance.setActiveTool('door')" title="Kapı yerleştirir">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0284C7" stroke-width="2"><path d="M5 20V4h10v16"/><path d="M5 20a10 10 0 0 1 10-10" stroke-dasharray="2 2"/></svg>
+          <span class="rail-label">Kapı Ekle</span>
+        </button>
+        <button class="rail-btn" data-tool="window" type="button" onclick="window.BUDEKAAppInstance.setActiveTool('window')" title="Pencere yerleştirir">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0284C7" stroke-width="2"><rect x="3" y="6" width="18" height="12" fill="#E0F2FE"/><path d="M12 6v12M3 12h18"/></svg>
+          <span class="rail-label">Pencere Ekle</span>
+        </button>
+        <button class="rail-btn" data-tool="mep_water" type="button" onclick="window.BUDEKAAppInstance.setActiveTool('mep_water')" title="Su &amp; Gider Tesisatı">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0284C7" stroke-width="2"><path d="M12 3s6 7 6 11a6 6 0 1 1-12 0c0-4 6-11 6-11z"/></svg>
+          <span class="rail-label">Su Tesisatı</span>
+        </button>
+        <button class="rail-btn" data-tool="mep_socket" type="button" onclick="window.BUDEKAAppInstance.setActiveTool('mep_socket')" title="Elektrik Prizi">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="9.5" cy="12" r="1"/><circle cx="14.5" cy="12" r="1"/></svg>
+          <span class="rail-label">Elektrik Prizi</span>
+        </button>
+        <button class="rail-btn" data-tool="measure" type="button" onclick="window.BUDEKAAppInstance.setActiveTool('measure')" title="Ölçü Çizgisi">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2"><path d="M4 12h16M4 9v6M20 9v6"/></svg>
+          <span class="rail-label">Ölçü Çiz</span>
+        </button>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.deleteSelectedOrMulti()" title="Seçili Öğeyi Sil (Del)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          <span class="rail-label">Seçiliyi Sil</span>
+        </button>
+
+        <div class="rail-sep"></div>
+        <div class="rail-sec-label">MODÜL GRUPLARI</div>
+
+        <!-- ADeko Modül Grupları (Tıklayınca Modül Listesi Penceresi Açılır!) -->
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.openModuleDialog('base')" title="Alt Dolap Listesi">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B45309" stroke-width="1.8"><rect x="4" y="6" width="16" height="14" fill="#FEF3C7"/><path d="M12 6v14M4 18h16"/></svg>
+          <span class="rail-label">Alt Dolaplar</span>
+        </button>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.openModuleDialog('wall')" title="Üst Dolap Listesi">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#92400E" stroke-width="1.8"><rect x="4" y="3" width="16" height="11" fill="#FDE68A"/><path d="M12 3v11"/></svg>
+          <span class="rail-label">Üst Dolaplar</span>
+        </button>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.openModuleDialog('tall')" title="Boy &amp; Kiler Dolapları">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#78350F" stroke-width="1.8"><rect x="6" y="2" width="12" height="20" fill="#FCD34D"/><path d="M6 12h12"/></svg>
+          <span class="rail-label">Boy &amp; Kiler</span>
+        </button>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.openModuleDialog('appliance')" title="Ankastre &amp; Beyaz Eşya">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" fill="#E2E8F0"/><rect x="7" y="9" width="10" height="8" fill="#334155"/></svg>
+          <span class="rail-label">Ankastre &amp; Evye</span>
+        </button>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.openModuleDialog('island')" title="Ada &amp; Bar Modülleri">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0F766E" stroke-width="1.8"><rect x="3" y="8" width="18" height="10" fill="#CCFBF1"/><path d="M3 10h18"/></svg>
+          <span class="rail-label">Ada &amp; Bar</span>
+        </button>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.openModuleDialog('wardrobe')" title="Gardırop &amp; Ray Dolap">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" fill="#DBEAFE"/><path d="M12 3v18"/></svg>
+          <span class="rail-label">Gardırop &amp; Ray</span>
+        </button>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.openModuleDialog('bath')" title="Banyo &amp; TV Üniteleri">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0369A1" stroke-width="1.8"><rect x="4" y="10" width="16" height="8" fill="#BAE6FD"/><path d="M8 10V6h8v4"/></svg>
+          <span class="rail-label">Banyo &amp; TV</span>
+        </button>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.openModuleDialog('decor')" title="Dekor &amp; Aydınlatma Objeleri">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="1.8"><circle cx="12" cy="12" r="6" fill="#DCFCE7"/></svg>
+          <span class="rail-label">Dekor &amp; Işık</span>
+        </button>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.openModuleBuilder()" title="Yeni Özel Modül Tanımla">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8v8M8 12h8"/></svg>
+          <span class="rail-label">+ Özel Modül</span>
+        </button>
+
+        <div class="rail-sep"></div>
+        <div class="rail-sec-row">
+          <span class="rail-sec-label">HIZLI MODÜLLER</span>
+          <button class="rail-mini-add" type="button" onclick="window.BUDEKAAppInstance.openModuleDialog('all')" title="Arşivden Hızlı Modül Ekle">+ Ekle</button>
+        </div>
+        <div id="pinned-modules-list" class="pinned-modules-list"></div>
+      </aside>
+
+      <!-- ORTA ÇİZİM & 3D & CAM ALANI -->
+      <section class="center-stage">
+        <div class="split-container" id="split-container">
+          <div class="pane-2d" id="pane-2d">
+            <span id="pane-2d-label" class="hidden">2D CAD PLAN (MM)</span>
+            <canvas id="cad-canvas-2d" class="cad-canvas"></canvas>
+          </div>
+          <div class="pane-3d hidden" id="pane-3d">
+            <div class="pane-label">3D GERÇEK ZAMANLI SAHNE</div>
+            <div class="pane-floating-tools">
+              <button class="mini-float-btn" type="button" onclick="window.BUDEKAAppInstance.scene3d && window.BUDEKAAppInstance.scene3d.setCameraPreset('iso')">İzo</button>
+              <button class="mini-float-btn" type="button" onclick="window.BUDEKAAppInstance.scene3d && window.BUDEKAAppInstance.scene3d.setCameraPreset('eye')">Göz Hizası</button>
+              <button class="mini-float-btn" type="button" onclick="window.BUDEKAAppInstance.scene3d && window.BUDEKAAppInstance.scene3d.setCameraPreset('front')">Karşı</button>
+              <button class="mini-float-btn" type="button" onclick="window.BUDEKAAppInstance.scene3d && window.BUDEKAAppInstance.scene3d.setCameraPreset('top')">Üst</button>
+            </div>
+            <div id="scene-3d-mount" class="scene3d-mount"></div>
+          </div>
+        </div>
+
+        <div id="cam-workspace" class="cam-workspace hidden"></div>
+
+        <!-- ADeko Model | Layout - Pafta Sekme Şeridi -->
+        <div class="sheet-tab-strip">
+          <button class="sheet-tab active" data-view="2d" type="button" onclick="window.BUDEKAAppInstance.setViewMode('2d')">Model</button>
+          <button class="sheet-tab" data-view="layout" type="button" onclick="window.BUDEKAAppInstance.openLayoutPafta()">Layout - Pafta</button>
+          <button class="sheet-tab" data-view="split" type="button" onclick="window.BUDEKAAppInstance.setViewMode('split')">2D + 3D</button>
+          <button class="sheet-tab" data-view="elevation" type="button" onclick="window.BUDEKAAppInstance.setViewMode('elevation')">Duvar Cephesi</button>
+          <button class="sheet-tab" data-view="3d" type="button" onclick="window.BUDEKAAppInstance.setViewMode('3d')">3D Perspektif</button>
+          <button class="sheet-tab" data-view="cutlist" type="button" onclick="window.BUDEKAAppInstance.openBTOOL('cutlist')">BTOOL Kesim &amp; CNC</button>
+        </div>
+      </section>
+
+      <!-- SAĞ DOCKABLE ÖZELLİKLER & GİYDİRME PANELİ (Varsayılan kapalı — sağ araç çubuğundan açılır) -->
+      <aside class="right-panel collapsed" id="right-panel">
+        <div class="inspector-tabs">
+          <button class="insp-tab active" data-insp="properties" type="button" onclick="window.BUDEKAAppInstance.setRightTab('properties')">Özellikler</button>
+          <button class="insp-tab" data-insp="style" type="button" onclick="window.BUDEKAAppInstance.setRightTab('style')">Giydirme &amp; Malzeme</button>
+        </div>
+        <div class="inspector-body" id="inspector-body"></div>
+      </aside>
+
+      <!-- SAĞ DİKEY İKON ARAÇ ÇUBUĞU (ADeko Sağ Araç Çubuğu) -->
+      <aside class="rail-toolbar rail-right" aria-label="Sağ Araç Çubuğu">
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.toggleGlobalFlag('autoCountertop')" title="Otomatik Tezgah Aç/Kapat">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0E7490" stroke-width="2"><path d="M3 10h18v4H3z"/></svg>
+        </button>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.toggleGlobalFlag('autoPlinth')" title="Otomatik Baza Aç/Kapat">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2"><path d="M4 17h16v3H4z"/></svg>
+        </button>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.toggleGlobalFlag('autoCrown')" title="Otomatik Taç Aç/Kapat">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#92400E" stroke-width="2"><path d="M4 5h16v3H4z"/></svg>
+        </button>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.toggleGlobalFlag('autoBacksplash')" title="Tezgah Arası Seramik Aç/Kapat">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0284C7" stroke-width="2"><rect x="4" y="6" width="16" height="12"/><path d="M4 12h16M12 6v6M8 12v6M16 12v6"/></svg>
+        </button>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.toggleGlobalFlag('underCabinetLed')" title="Dolap Altı LED Aç/Kapat">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#EAB308" stroke-width="2"><circle cx="12" cy="10" r="5" fill="#FEF9C3"/><path d="M10 18h4"/></svg>
+        </button>
+        <div class="rail-sep"></div>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.toggleRightPanel('properties')" title="Özellikler Panelini Aç/Kapat">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/></svg>
+        </button>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.toggleRightPanel('style')" title="Tek Tuşla Giydirme &amp; Renk Paleti">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.5" fill="#DC2626"/><circle cx="14" cy="9" r="1.5" fill="#16A34A"/><circle cx="15" cy="14" r="1.5" fill="#2563EB"/></svg>
+        </button>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.openBTOOL('cutlist')" title="BTOOL Kesim &amp; Maliyet Penceresi">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2"><rect x="3" y="3" width="18" height="18"/><path d="M3 9h18M9 21V9"/></svg>
+        </button>
+      </aside>
+    </main>
+
+    <!-- 5. ADeko KOMUT SATIRI (':') -->
+    <div class="cmd-console">
+      <div class="cmd-log-line" id="cmd-log-line">Yükleme tamamlandı.</div>
+      <div class="cmd-prompt-row">
+        <span class="cmd-colon">:</span>
+        <input id="cmd-input" class="cmd-input" type="text" placeholder="Komut girin (ör: duvar, oda, alt, ust, btool, cnc, render, dxf)…" autocomplete="off" />
+      </div>
+    </div>
+
+    <!-- 6. ADeko DURUM ÇUBUĞU -->
+    <footer class="status-bar">
+      <div class="status-group">
+        <span id="status-hint" style="font-weight:600">Hazır</span>
+        <span id="status-counts" style="color:#4B5563"></span>
+      </div>
+      <div class="status-group">
+        <span id="status-coords" class="status-coords-box">0, 0, 0</span>
+        <button id="pill-grid" class="status-pill on" type="button" onclick="window.BUDEKAAppInstance.store.setUI({showGrid:!window.BUDEKAAppInstance.store.ui.showGrid})">IZGARA</button>
+        <button id="pill-ortho" class="status-pill on" type="button" onclick="window.BUDEKAAppInstance.store.setUI({orthoEnabled:!window.BUDEKAAppInstance.store.ui.orthoEnabled})">DİK</button>
+        <button id="pill-snap" class="status-pill on" type="button" onclick="window.BUDEKAAppInstance.store.setUI({snapEnabled:!window.BUDEKAAppInstance.store.ui.snapEnabled})">NYAKALA</button>
+        <button id="pill-dims" class="status-pill on" type="button" onclick="window.BUDEKAAppInstance.store.setUI({showDimensions:!window.BUDEKAAppInstance.store.ui.showDimensions})">ÖLÇÜ</button>
+        <span class="status-pill on">MODEL</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ADeko YÜZEN MODÜL SEÇİM PENCERESİ (Modül Listesi) -->
+  <div id="module-dialog-modal" class="modal-backdrop hidden">
+    <div class="modal-card adeko-module-dialog">
+      <div class="modal-head">
+        <span id="mod-dlg-title">Modül Listesi</span>
+        <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.closeModuleDialog()">✕</button>
+      </div>
+      <div class="modal-body">
+        <input id="catalog-search-input" type="search" placeholder="Modül kodu veya adı ara (ör: A60, EV80, K90, GD…)" style="padding:5px 8px;border:1px solid #C8CDD5;border-radius:3px;background:#fff" />
+        <div class="adeko-dialog-grid">
+          <div class="adeko-mod-thumbs" id="catalog-list"></div>
+          <div class="adeko-mod-side">
+            <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.closeModuleDialog(); window.BUDEKAAppInstance.openModuleBuilder();">Tanımla (Özel Modül)</button>
+            <button class="btn-sec" id="mod-dlg-pin-btn" type="button" onclick="window.BUDEKAAppInstance.pinSelectedCatalogModule()">Sol Panele Ekle (+)</button>
+            <button class="btn-sec" id="mod-dlg-delete-btn" type="button" onclick="window.BUDEKAAppInstance.deleteSelectedCatalogModule()">Sil</button>
+            <button class="btn-primary-cad" id="mod-dlg-place-btn" type="button">Yerleştir</button>
+            <div style="font-size:11px;font-weight:700;color:#374151;margin-top:4px">Modül Grupları:</div>
+            <div class="adeko-group-list" id="catalog-cats"></div>
+            <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.closeModuleDialog()">Çıkış</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AÇILIR MENÜ KONTEYNERİ -->
+  <div id="menu-dropdown" class="menu-dropdown hidden"></div>
+
+  <!-- SAĞ TIK BAĞLAM MENÜSÜ -->
+  <div id="context-menu" class="ctx-menu hidden">
+    <button class="ctx-item" type="button" onclick="window.BUDEKAAppInstance.contextAction('snap')">Duvara Otomatik Yasla</button>
+    <button class="ctx-item" type="button" onclick="window.BUDEKAAppInstance.contextAction('rotate')">90° Döndür (R)</button>
+    <button class="ctx-item" type="button" onclick="window.BUDEKAAppInstance.contextAction('mirror')">Menteşe Yönünü Çevir</button>
+    <button class="ctx-item" type="button" onclick="window.BUDEKAAppInstance.contextAction('toggle_door')">Kapağı Aç / Kapat</button>
+    <button class="ctx-item" type="button" onclick="window.BUDEKAAppInstance.contextAction('duplicate')">Modülü Çoğalt</button>
+    <button class="ctx-item danger" type="button" onclick="window.BUDEKAAppInstance.contextAction('delete')">Modülü Sil (Del)</button>
+  </div>
+
+  <!-- ODA SİHİRBAZI MODALI -->
+  <div id="room-wizard-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>BUDEKA Oda &amp; 4 Duvar Çizim Sihirbazı</span>
+        <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.closeRoomWizard()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="prop-field">
+          <label>Oda / Duvar Yerleşim Tipi</label>
+          <select id="wiz-shape">
+            <option value="L" selected>L-Tipi Oda / Mutfak (4 Duvar Kapalı Oda, L Yerleşim)</option>
+            <option value="U">U-Tipi Oda / Mutfak (+ Ada Opsiyonlu)</option>
+            <option value="I">I-Tipi Düz Duvar</option>
+            <option value="O">Boş 4 Duvarlı Kapalı Oda</option>
+          </select>
+        </div>
+        <div class="prop-row">
+          <div class="prop-field"><label>Ana Duvar Genişliği (mm)</label><input id="wiz-w" type="number" step="100" min="1800" max="9000" value="3800" /></div>
+          <div class="prop-field"><label>Yan Duvar Derinliği (mm)</label><input id="wiz-d" type="number" step="100" min="1800" max="9000" value="3000" /></div>
+        </div>
+        <div class="prop-field"><label>Tavan Yüksekliği (mm)</label><input id="wiz-h" type="number" step="50" min="2200" max="4200" value="2700" /></div>
+        <label style="display:flex;align-items:center;gap:8px;font-weight:600">
+          <input id="wiz-auto-place" type="checkbox" checked />
+          Oda duvarlarıyla birlikte Sihirli Otomatik Mutfak Yerleşimi de oluştur
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.closeRoomWizard()">İptal</button>
+        <button class="btn-primary-cad" type="button" onclick="window.BUDEKAAppInstance.applyRoomWizard()">Odayı Oluştur</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ÖZEL MODÜL YARATICI MODALI -->
+  <div id="module-builder-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>Modül Tanımla (Özel Parametrik Modül)</span>
+        <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.closeModuleBuilder()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="prop-row">
+          <div class="prop-field"><label>Modül Kodu</label><input id="mb-code" value="ÖZ-01" /></div>
+          <div class="prop-field"><label>Kategori / İşlev</label>
+            <select id="mb-cat">
+              <option value="base">Alt Dolap</option>
+              <option value="wall">Üst Dolap</option>
+              <option value="tall">Boy / Gardırop</option>
+              <option value="island">Ada Modülü</option>
+            </select>
+          </div>
+        </div>
+        <div class="prop-field"><label>Modül Adı</label><input id="mb-name" value="Özel Bölmeli Dolap (100)" /></div>
+        <div class="prop-row">
+          <div class="prop-field"><label>Genişlik W (mm)</label><input id="mb-w" type="number" value="1000" /></div>
+          <div class="prop-field"><label>Derinlik D (mm)</label><input id="mb-d" type="number" value="580" /></div>
+        </div>
+        <div class="prop-row">
+          <div class="prop-field"><label>Yükseklik H (mm)</label><input id="mb-h" type="number" value="720" /></div>
+          <div class="prop-field"><label>Zemin Kotu Z (mm)</label><input id="mb-z" type="number" value="100" /></div>
+        </div>
+        <div class="prop-row">
+          <div class="prop-field"><label>Kapak Adedi</label><input id="mb-doors" type="number" min="0" max="6" value="2" /></div>
+          <div class="prop-field"><label>Çekmece Adedi</label><input id="mb-drawers" type="number" min="0" max="8" value="0" /></div>
+        </div>
+        <div class="prop-row">
+          <div class="prop-field"><label>İç Raf Adedi</label><input id="mb-shelves" type="number" min="0" max="10" value="2" /></div>
+          <div class="prop-field"><label>Dikey Ara Bölme</label><input id="mb-dividers" type="number" min="0" max="4" value="1" /></div>
+        </div>
+        <div style="display:flex;gap:14px;flex-wrap:wrap">
+          <label><input id="mb-glass" type="checkbox" /> Camlı Kapak</label>
+          <label><input id="mb-sliding" type="checkbox" /> Sürgülü Ray Kapak</label>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.closeModuleBuilder()">İptal</button>
+        <button class="btn-primary-cad" type="button" onclick="window.BUDEKAAppInstance.saveAndPlaceCustomModule()">Kataloğa Kaydet ve Yerleştir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FİRMA AYARLARI MODALI (ADeko 17 Pro Standard Ölçüler) -->
+  <div id="company-settings-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>Firma Ayarları — Standart Ölçüler &amp; Kertme</span>
+        <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.closeCompanySettings()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="prop-row">
+          <div class="prop-field">
+            <label>Üst Dolap Yüksekliği</label>
+            <select id="cs-upper-h">
+              <option value="600">600 mm (H1)</option>
+              <option value="720" selected>720 mm (H2)</option>
+              <option value="800">800 mm (H3)</option>
+              <option value="900">900 mm (H4)</option>
+              <option value="960">960 mm (H5)</option>
+            </select>
+          </div>
+          <div class="prop-field">
+            <label>Alt Dolap Gövde (mm)</label>
+            <input id="cs-base-h" type="number" min="600" max="900" step="10" value="720" />
+          </div>
+        </div>
+        <div class="prop-row">
+          <div class="prop-field">
+            <label>Baza Yüksekliği (mm)</label>
+            <input id="cs-plinth-h" type="number" min="60" max="200" step="10" value="120" />
+          </div>
+          <div class="prop-field">
+            <label>Tezgah Kalınlığı (mm)</label>
+            <input id="cs-counter-t" type="number" min="18" max="80" step="2" value="40" />
+          </div>
+        </div>
+        <div class="prop-row">
+          <div class="prop-field">
+            <label>Tezgah Arası Mesafe (mm)</label>
+            <input id="cs-backsplash-h" type="number" min="400" max="750" step="10" value="560" />
+          </div>
+          <div class="prop-field">
+            <label>Alt / Üst Derinlik (mm)</label>
+            <div style="display:flex;gap:6px">
+              <input id="cs-base-d" type="number" min="400" max="700" step="10" value="580" title="Alt Dolap Derinliği" />
+              <input id="cs-upper-d" type="number" min="260" max="450" step="10" value="330" title="Üst Dolap Derinliği" />
+            </div>
+          </div>
+        </div>
+        <div class="prop-row">
+          <div class="prop-field">
+            <label>Malzeme Et Kalınlığı (mm)</label>
+            <input id="cs-board-t" type="number" min="8" max="36" step="1" value="18" />
+          </div>
+          <div class="prop-field">
+            <label>Kertme Modu</label>
+            <select id="cs-notch-mode">
+              <option value="auto" selected>Otomatik (Kolon Kertme)</option>
+              <option value="off">Kapalı</option>
+            </select>
+          </div>
+        </div>
+        <div class="prop-field">
+          <label>Parça Biniş Kuralı (Joinery)</label>
+          <select id="cs-joinery-rule">
+            <option value="TOP_OVER_SIDE" selected>Üst/Alt Tabla Yanlara Biner (ADeko Standart)</option>
+            <option value="SIDE_OVER_TOP">Yan Dikme Üst/Alta Biner (İçten Biniş)</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.closeCompanySettings()">İptal</button>
+        <button class="btn-primary-cad" type="button" onclick="window.BUDEKAAppInstance.applyCompanySettings()">Tamam (Uygula)</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-banner" class="toast-banner hidden"></div>
+
+  <script src="vendor/three-bundle.js?v=202612081950"></script>
+  <script src="src/core/materials.js?v=202612081950"></script>
+  <script src="src/catalog/moduleCatalog.js?v=202612081950"></script>
+  <script src="src/core/cadGeometry.js?v=202612081950"></script>
+  <script src="src/core/wizards.js?v=202612081950"></script>
+  <script src="src/core/store.js?v=202612081955"></script>
+  <script src="src/views/canvas2d.js?v=202612082000"></script>
+  <script src="src/views/scene3d.js?v=202612081950"></script>
+  <script src="src/cam/cutlistEngine.js?v=202612081950"></script>
+  <script src="src/cam/cncEngine.js?v=202612081950"></script>
+  <script src="src/core/budeka-adeko-core.js?v=202612081950"></script>
+  <script src="src/core/budeka-studio-engine.js?v=202612081950"></script>
+  <script src="src/ui/app.js?v=202612081950"></script>
+</body>
+</html>

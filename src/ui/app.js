@@ -1,0 +1,1736 @@
+/**
+ * BUDEKA CAD/CAM — Ana Uygulama Orkestratörü (2D/3D, Özel Modül Editörü, CNC Delik/G-Code, Barkod & Teklif)
+ */
+(function (global) {
+  'use strict';
+
+  function escHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function fmtTL(val) {
+    return new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 }).format(Math.round(val || 0)) + ' TL';
+  }
+
+  function downloadFile(filename, content, mime) {
+    const blob = content instanceof Blob ? content : new Blob([content], { type: mime || 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function renderBarcodeBarsSVG(codeStr) {
+    let x = 2;
+    const bars = [];
+    for (let i = 0; i < codeStr.length; i++) {
+      const ch = codeStr.charCodeAt(i);
+      const w1 = (ch % 3) + 1;
+      const g1 = ((ch >> 2) % 2) + 1;
+      const w2 = ((ch >> 3) % 2) + 1;
+      bars.push(`<rect x="${x}" y="0" width="${w1}" height="24" fill="#0F172A"/>`);
+      x += w1 + g1;
+      bars.push(`<rect x="${x}" y="0" width="${w2}" height="24" fill="#0F172A"/>`);
+      x += w2 + 2;
+    }
+    return `<svg viewBox="0 0 ${Math.max(80, x)} 26" style="height:24px;width:100%;max-width:150px">${bars.join('')}</svg>`;
+  }
+
+  function getModuleThumbSVG(m) {
+    if (m.isDecor) {
+      return `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1E3A8A" stroke-width="1.8"><circle cx="12" cy="12" r="7"/><path d="M12 5v14M5 12h14"/></svg>`;
+    }
+    if (m.corner === 'L') {
+      return `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1E3A8A" stroke-width="1.8"><path d="M3 3h18v7h-11v11H3z"/></svg>`;
+    }
+    if (m.appliance === 'sink') {
+      return `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0369A1" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="6" y="7" width="8" height="9" rx="1"/><circle cx="17" cy="11" r="1.5"/></svg>`;
+    }
+    if (m.appliance === 'oven_hob') {
+      return `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#B91C1C" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="1"/><rect x="6" y="9" width="12" height="8" rx="1"/><circle cx="8" cy="6.5" r="0.8"/><circle cx="12" cy="6.5" r="0.8"/><circle cx="16" cy="6.5" r="0.8"/></svg>`;
+    }
+    if (m.drawerCount > 0 && !m.doorCount) {
+      return `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1E3A8A" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 9h16M4 15h16M10 6.5h4M10 12h4M10 17.5h4"/></svg>`;
+    }
+    if (m.sliding) {
+      return `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1E3A8A" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M12 3v18M7 10l2 2-2 2M17 10l-2 2 2 2"/></svg>`;
+    }
+    return `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1E3A8A" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="1"/>${m.doorCount >= 2 ? '<path d="M12 4v16"/>' : '<circle cx="17" cy="12" r="1"/>'}</svg>`;
+  }
+
+  class BUDEKAApp {
+    constructor() {
+      this.store = new global.ADekoStore();
+      if (global.BudekaCore) {
+        global.BudekaCore.syncFromStoreProject(this.store.project);
+      }
+      if (global.BudekaStudio) {
+        global.BudekaStudio.syncFromStoreProject(this.store.project, this.store.ui);
+      }
+      this.store.subscribe(() => {
+        global.BudekaCore && global.BudekaCore.syncFromStoreProject(this.store.project);
+        global.BudekaStudio && global.BudekaStudio.syncFromStoreProject(this.store.project, this.store.ui);
+      });
+      this.catalogFilter = { category: 'all', query: '' };
+      this.camTab = 'cutlist'; // 'cutlist' | 'plates' | 'cnc' | 'labels' | 'hardware' | 'quote'
+      this.selectedCncPartIdx = 0;
+      this.canvas2d = null;
+      this.scene3d = null;
+      this._toastTimer = null;
+
+      this._initViews();
+      this._bindGlobalEvents();
+      this._renderAll('init');
+
+      this.store.subscribe((_s, reason) => {
+        if (reason === 'drag_module' || reason === 'drag_column' || reason === 'drag_opening' || reason === 'drag_elev') {
+          this.canvas2d && this.canvas2d.requestDraw();
+          this.scene3d && this.scene3d.requestRebuild();
+          this._updateStatusCounts();
+          return;
+        }
+        if (reason === 'selection') {
+          this.canvas2d && this.canvas2d.requestDraw();
+          this.scene3d && this.scene3d.updateSelectionHighlight();
+          this._renderInspector();
+          return;
+        }
+        this._renderAll(reason);
+      });
+    }
+
+    _initViews() {
+      const c2d = document.getElementById('cad-canvas-2d');
+      const m3d = document.getElementById('scene-3d-mount');
+      this.canvas2d = new global.ADekoCanvas2D(c2d, this.store, 'plan');
+      this.canvas2d.setContextMenuHandler((x, y, mod) => this._showContextMenu(x, y, mod));
+      try {
+        this.scene3d = new global.ADekoScene3D(m3d, this.store);
+      } catch (err) {
+        console.warn('WebGL başlatılamadı:', err);
+        m3d.innerHTML = '<div style="padding:24px;color:#334155">3D WebGL görünümü tarayıcınızda etkin değil; 2D Plan, Cephe ve CAM ekranı tam aktif.</div>';
+      }
+    }
+
+    toast(msg) {
+      const logEl = document.getElementById('cmd-log-line');
+      if (logEl) logEl.textContent = msg;
+      const el = document.getElementById('toast-banner');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(this._toastTimer);
+      this._toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    _bindGlobalEvents() {
+      this._initMenus();
+      this._initCommandLine();
+      this._renderPinnedModules();
+      window.addEventListener('click', (e) => {
+        const ctx = document.getElementById('context-menu');
+        if (ctx && !ctx.contains(e.target)) ctx.classList.add('hidden');
+        const menuDrop = document.getElementById('menu-dropdown');
+        const menuBar = document.getElementById('main-menu-bar');
+        if (menuDrop && !menuDrop.contains(e.target) && menuBar && !menuBar.contains(e.target)) {
+          menuDrop.classList.add('hidden');
+          document.querySelectorAll('.menu-trigger').forEach((t) => t.classList.remove('open'));
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        const tag = (e.target && e.target.tagName) || '';
+        const isInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag);
+
+        if (!isInput && this.canvas2d && this.canvas2d.handleKeyDown(e)) {
+          e.preventDefault();
+          return;
+        }
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          if (this.store.undo()) this.toast('Son işlem geri alındı');
+          return;
+        }
+        if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
+          e.preventDefault();
+          if (this.store.redo()) this.toast('İşlem yinelendi');
+          return;
+        }
+        if (isInput) return;
+
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          if (this.deleteSelectedOrMulti()) {
+            e.preventDefault();
+          }
+        } else if (e.key === 'F8') {
+          e.preventDefault();
+          this.store.setUI({ orthoEnabled: !this.store.ui.orthoEnabled });
+        } else if (e.key === 'F3' || e.key === 'F9') {
+          e.preventDefault();
+          this.store.setUI({ snapEnabled: !this.store.ui.snapEnabled });
+        } else if (e.key.toLowerCase() === 'o' && !e.metaKey && !e.ctrlKey) {
+          this.store.toggleDoorsGlobal();
+        } else if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey) {
+          this.store.rotateSelected(90);
+        }
+      });
+
+      const titleInput = document.getElementById('project-title-input');
+      if (titleInput) {
+        titleInput.addEventListener('change', (e) => {
+          this.store.mutate((proj) => { proj.meta.name = e.target.value.trim() || 'Adsız Proje'; });
+        });
+      }
+
+      const searchIn = document.getElementById('catalog-search-input');
+      if (searchIn) {
+        searchIn.addEventListener('input', (e) => {
+          this.catalogFilter.query = e.target.value.trim().toLowerCase();
+          this._renderCatalog();
+        });
+      }
+
+      const presetSel = document.getElementById('preset-select');
+      if (presetSel) {
+        const presets = global.ADekoWizards.getPresetProjects();
+        presetSel.innerHTML = '<option value="">Hazır Şablon Yükle…</option>' +
+          presets.map((p) => `<option value="${escHtml(p.id)}">${escHtml(p.name)}</option>`).join('');
+        presetSel.addEventListener('change', (e) => {
+          const found = presets.find((p) => p.id === e.target.value);
+          if (found) {
+            this.store.loadProjectObject(found.build());
+            this.canvas2d && this.canvas2d.fitView();
+            this.scene3d && this.scene3d.setCameraPreset('iso');
+            this.toast('Şablon yüklendi: ' + found.name);
+            e.target.value = '';
+          }
+        });
+      }
+
+      const fileInput = document.getElementById('open-project-input');
+      if (fileInput) {
+        fileInput.addEventListener('change', (e) => {
+          const f = e.target.files && e.target.files[0];
+          if (!f) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const obj = JSON.parse(reader.result);
+              if (!obj || !Array.isArray(obj.walls) || !Array.isArray(obj.modules)) {
+                throw new Error('Geçersiz BUDEKA proje dosyası');
+              }
+              this.store.loadProjectObject(obj);
+              this.canvas2d && this.canvas2d.fitView();
+              this.scene3d && this.scene3d.setCameraPreset('iso');
+              this.toast('Proje yüklendi: ' + (obj.meta && obj.meta.name || f.name));
+            } catch (err) {
+              this.toast('Dosya okunamadı: ' + err.message);
+            }
+          };
+          reader.readAsText(f);
+          e.target.value = '';
+        });
+      }
+
+      const dxfInput = document.getElementById('import-dxf-input');
+      if (dxfInput) {
+        dxfInput.addEventListener('change', (e) => {
+          const f = e.target.files && e.target.files[0];
+          if (!f) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const res = global.ADekoCAM.importDXF(reader.result);
+              if (!res.walls.length && !res.columns.length) {
+                throw new Error('DXF içinde duvar çizgisi (LINE/LWPOLYLINE) bulunamadı');
+              }
+              this.store.mutate((proj) => {
+                proj.walls = res.walls;
+                proj.columns = res.columns;
+                proj.openings = [];
+                proj.modules = [];
+                proj.mepPoints = [];
+              }, { reason: 'dxf_imported' });
+              this.setViewMode('2d');
+              this.canvas2d && this.canvas2d.fitView();
+              this.toast(`DXF içe aktarıldı: ${res.walls.length} duvar, ${res.columns.length} kolon (×${res.scale})`);
+            } catch (err) {
+              this.toast('DXF okunamadı: ' + err.message);
+            }
+          };
+          reader.readAsText(f);
+          e.target.value = '';
+        });
+      }
+    }
+
+    _initMenus() {
+      const MENUS = {
+        dosya: [
+          { label: 'Yeni Oda / Çizim Sihirbazı', sc: 'Ctrl+N', fn: () => this.openRoomWizard() },
+          { label: 'Proje Aç (.bdk.json)…', sc: 'Ctrl+O', fn: () => document.getElementById('open-project-input')?.click() },
+          { label: 'Kaydet (.bdk.json)', sc: 'Ctrl+S', fn: () => this.saveProjectJSON() },
+          { label: 'Buluta Kaydet (Contabo VPS)', fn: () => this.saveProjectCloud() },
+          { label: 'Buluttan Proje Aç (VPS)…', fn: () => this.openCloudProjects() },
+          { sep: true },
+          { label: 'AutoCAD DXF İçe Aktar (.dxf)…', fn: () => document.getElementById('import-dxf-input')?.click() },
+          { label: 'AutoCAD DXF İhracı (.dxf)', fn: () => this.exportDXF() },
+          { label: 'Teknik Pafta PDF İndir (.pdf)', fn: () => this.exportLayoutPDF() },
+          { label: 'CSV Kesim Listesi (.csv)', fn: () => this.exportCutlistCSV() },
+          { label: 'Yazdır / PDF Teklif', sc: 'Ctrl+P', fn: () => window.print() }
+        ],
+        duzen: [
+          { label: 'Geri Al', sc: 'Ctrl+Z', fn: () => this.store.undo() },
+          { label: 'Yinele', sc: 'Ctrl+Y', fn: () => this.store.redo() },
+          { sep: true },
+          { label: 'Seçili Modülü Çoğalt', fn: () => this.store.duplicateSelected() },
+          { label: 'Seçili Öğeyi Sil', sc: 'Del', fn: () => this.store.deleteSelected() }
+        ],
+        gorunum: [
+          { label: '2D + 3D Bölünmüş Görünüm', fn: () => this.setViewMode('split') },
+          { label: '2D Kuşbakışı Plan', fn: () => this.setViewMode('2d') },
+          { label: 'Duvar Cephe Görünüşü', fn: () => this.setViewMode('elevation') },
+          { label: '3D Perspektif Sahne', fn: () => this.setViewMode('3d') },
+          { sep: true },
+          { label: 'Ekrana Sığdır', fn: () => { this.canvas2d.fitView(); this.canvas2d.requestDraw(); } },
+          { label: '3D İzometrik Kamera', fn: () => this.scene3d && this.scene3d.setCameraPreset('iso') },
+          { label: '3D İnsan Göz Hizası', fn: () => this.scene3d && this.scene3d.setCameraPreset('eye') }
+        ],
+        cizim: [
+          { label: 'Dikdörtgen 4 Duvar (Oda Sihirbazı)', fn: () => this.openRoomWizard() },
+          { label: 'Genel Duvar Çizer', fn: () => this.setActiveTool('wall') },
+          { label: 'Kolon Ekle (Otomatik Kertme)', fn: () => this.setActiveTool('column') },
+          { label: 'Kapı Yerleştir', fn: () => this.setActiveTool('door') },
+          { label: 'Pencere Yerleştir', fn: () => this.setActiveTool('window') },
+          { sep: true },
+          { label: 'Su & Gider Tesisatı', fn: () => this.setActiveTool('mep_water') },
+          { label: 'Doğalgaz Noktası', fn: () => this.setActiveTool('mep_gas') },
+          { label: 'Elektrik Prizi', fn: () => this.setActiveTool('mep_socket') }
+        ],
+        yerlestir: [
+          { label: 'Alt Dolap Listesi…', fn: () => this.openModuleDialog('base') },
+          { label: 'Üst Dolap Listesi…', fn: () => this.openModuleDialog('wall') },
+          { label: 'Boy & Kiler Dolapları…', fn: () => this.openModuleDialog('tall') },
+          { label: 'Ankastre & Beyaz Eşya…', fn: () => this.openModuleDialog('appliance') },
+          { label: 'Ada & Bar Üniteleri…', fn: () => this.openModuleDialog('island') },
+          { label: 'Gardırop & Ray Dolap…', fn: () => this.openModuleDialog('wardrobe') },
+          { label: 'Banyo & TV Üniteleri…', fn: () => this.openModuleDialog('bath') },
+          { label: 'Dekor & Aydınlatma…', fn: () => this.openModuleDialog('decor') },
+          { sep: true },
+          { label: 'Sihirli Otomatik Yerleşim', fn: () => this.runMagicAutoKitchen() }
+        ],
+        degistir: [
+          { label: 'Seçili Modülü Duvara Yasla', fn: () => this.contextAction('snap') },
+          { label: '90° Döndür', sc: 'R', fn: () => this.store.rotateSelected(90) },
+          { label: 'Menteşe Yönünü Çevir', fn: () => this.store.mirrorSelected() },
+          { label: 'Kapakları Aç / Kapat', fn: () => this.store.toggleDoorsGlobal() },
+          { sep: true },
+          { label: 'Seçili Duvarı Ofsetle (OFFSET)', fn: () => this.runWallOffset() },
+          { label: 'Duvar Köşelerini Birleştir (FILLET)', fn: () => this.runWallFillet() },
+          { sep: true },
+          { label: 'Seçili Modülleri Üste Hizala', fn: () => this.runAlign('top') },
+          { label: 'Seçili Modülleri Sıfır Boşluk Birleştir', fn: () => this.runAlign('pack_flush') },
+          { label: 'Seçili Modülleri Eşit Dağıt', fn: () => this.runAlign('distribute_x') }
+        ],
+        olcu: [
+          { label: 'İki Nokta Arası Ölçü Çiz', fn: () => this.setActiveTool('measure') },
+          { label: 'Otomatik Ölçüleri Göster / Gizle', fn: () => this.store.setUI({ showDimensions: !this.store.ui.showDimensions }) }
+        ],
+        gosterim: [
+          { label: 'Katı Gösterim (Shaded)', fn: () => this.setRenderMode('shaded') },
+          { label: 'Tel Kafes (Wireframe)', fn: () => this.setRenderMode('wireframe') },
+          { label: 'İç Görünüm (Kapaksız)', fn: () => this.setRenderMode('inside') },
+          { label: 'Foto-Render Stüdyo', fn: () => this.setRenderMode('render') },
+          { sep: true },
+          { label: 'Render Fotoğrafı İndir (PNG)', fn: () => this.downloadRenderPNG() }
+        ],
+        ayarlar: [
+          { label: 'Firma Ayarları (Standart Ölçüler)…', fn: () => this.openCompanySettings() },
+          { label: 'Tek Tuşla Giydirme & Malzemeler', fn: () => this.toggleRightPanel('style', true) },
+          { label: 'Özel Modül Tanımla (Modül Yaratıcı)', fn: () => this.openModuleBuilder() },
+          { sep: true },
+          { label: 'Otomatik Tezgah Aç/Kapat', fn: () => this.toggleGlobalFlag('autoCountertop') },
+          { label: 'Otomatik Baza Aç/Kapat', fn: () => this.toggleGlobalFlag('autoPlinth') },
+          { label: 'Otomatik Taç Aç/Kapat', fn: () => this.toggleGlobalFlag('autoCrown') }
+        ],
+        sorgu: [
+          { label: 'BTOOL — Kesim & Maliyet Listesi', fn: () => this.openBTOOL('cutlist') },
+          { label: '2D Plaka Kesim Optimizasyonu', fn: () => this.openBTOOL('plates') },
+          { label: 'CNC Delik & MPR / CIX / G-Code', fn: () => this.openBTOOL('cnc') },
+          { label: 'Barkod Etiketler & Fire Stoğu', fn: () => this.openBTOOL('labels') },
+          { label: 'Hırdavat & Ankastre Özeti', fn: () => this.openBTOOL('hardware') },
+          { label: 'Müşteri Teklif Belgesi', fn: () => this.openBTOOL('quote') }
+        ],
+        pencere: [
+          { label: 'Özellikler Panelini Aç / Gizle', fn: () => this.toggleRightPanel('properties') },
+          { label: 'Giydirme Panelini Aç / Gizle', fn: () => this.toggleRightPanel('style') },
+          { label: 'Modül Listesi Penceresi', fn: () => this.openModuleDialog('all') }
+        ],
+        yardim: [
+          { label: 'Kısayol: F8 Dik Çizim · F9 Kenetle · R Döndür · Del Sil', fn: () => this.toast('Kısayollar: F8 Dik · F9 Snap · R Döndür · Ctrl+Z Geri Al') },
+          { label: 'BUDEKA Pro v2.0 (ADeko 17 Pro Uyumlu)', fn: () => this.toast('BUDEKA Pro v2.0 — 2D/3D/BVH-CSG/CNC/DXF') }
+        ]
+      };
+
+      const drop = document.getElementById('menu-dropdown');
+      document.querySelectorAll('.menu-trigger').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const key = btn.dataset.menu;
+          const items = MENUS[key] || [];
+          const wasOpen = btn.classList.contains('open');
+          document.querySelectorAll('.menu-trigger').forEach((t) => t.classList.remove('open'));
+          if (wasOpen) {
+            drop.classList.add('hidden');
+            return;
+          }
+          btn.classList.add('open');
+          const rect = btn.getBoundingClientRect();
+          drop.style.left = Math.min(window.innerWidth - 230, rect.left) + 'px';
+          drop.style.top = rect.bottom + 'px';
+          drop.innerHTML = items.map((it, i) => it.sep
+            ? '<div class="menu-drop-sep"></div>'
+            : `<button class="menu-drop-btn" data-mi="${i}" type="button"><span>${escHtml(it.label)}</span>${it.sc ? `<span class="menu-shortcut">${escHtml(it.sc)}</span>` : ''}</button>`
+          ).join('');
+          drop.classList.remove('hidden');
+          drop.querySelectorAll('.menu-drop-btn').forEach((b) => {
+            b.addEventListener('click', () => {
+              drop.classList.add('hidden');
+              document.querySelectorAll('.menu-trigger').forEach((t) => t.classList.remove('open'));
+              const item = items[Number(b.dataset.mi)];
+              if (item && item.fn) item.fn();
+            });
+          });
+        });
+      });
+    }
+
+    _initCommandLine() {
+      const inp = document.getElementById('cmd-input');
+      if (!inp) return;
+      inp.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        const cmd = inp.value.trim().toLowerCase();
+        inp.value = '';
+        if (!cmd) return;
+        if (cmd === 'duvar' || cmd === 'wall') this.setActiveTool('wall');
+        else if (cmd === 'oda') this.openRoomWizard();
+        else if (cmd === 'kapi' || cmd === 'kapı') this.setActiveTool('door');
+        else if (cmd === 'olcu' || cmd === 'ölçü' || cmd === 'measure') this.setActiveTool('measure');
+        else if (cmd === 'pencere') this.setActiveTool('window');
+        else if (cmd === 'kolon') this.setActiveTool('column');
+        else if (cmd === 'alt') this.openModuleDialog('base');
+        else if (cmd === 'ust' || cmd === 'üst') this.openModuleDialog('wall');
+        else if (cmd === 'boy') this.openModuleDialog('tall');
+        else if (cmd === 'btool' || cmd === 'kesim') this.openBTOOL('cutlist');
+        else if (cmd === 'plaka') this.openBTOOL('plates');
+        else if (cmd === 'cnc') this.openBTOOL('cnc');
+        else if (cmd === 'render') this.setRenderMode('render');
+        else if (cmd === 'dxf') this.exportDXF();
+        else if (cmd === 'dxfac') document.getElementById('import-dxf-input')?.click();
+        else if (cmd === 'pafta' || cmd === 'layout') this.openLayoutPafta();
+        else if (cmd === 'pdf') this.exportLayoutPDF();
+        else if (cmd === 'offset') this.runWallOffset();
+        else if (cmd === 'fillet') this.runWallFillet();
+        else if (cmd === 'hizala') this.runAlign('top');
+        else if (cmd === 'dagit') this.runAlign('distribute_x');
+        else if (cmd === '2d') this.setViewMode('2d');
+        else if (cmd === '3d') this.setViewMode('3d');
+        else if (cmd === 'cephe') this.setViewMode('elevation');
+        else if (cmd === 'firma' || cmd === 'ayarlar') this.openCompanySettings();
+        else this.toast(`Komut anlaşıldı: "${cmd}" — (duvar, oda, olcu, alt, ust, firma, btool, cnc, render, dxf)`);
+        inp.blur();
+      });
+    }
+
+    openModuleDialog(catId) {
+      if (catId) this.catalogFilter.category = catId;
+      this.selectedTileId = null;
+      const modal = document.getElementById('module-dialog-modal');
+      if (modal) modal.classList.remove('hidden');
+      this._renderCatalog();
+    }
+
+    closeModuleDialog() {
+      document.getElementById('module-dialog-modal')?.classList.add('hidden');
+    }
+
+    deleteSelectedCatalogModule() {
+      const id = this.selectedTileId;
+      if (!id) {
+        this.toast('Silmek için önce bir modül seçin');
+        return;
+      }
+      const mod = global.ADekoCatalog.getById(id);
+      if (!mod || !mod.isCustom) {
+        this.toast('Yalnızca "Özel Modüllerim" grubundaki modüller silinebilir');
+        return;
+      }
+      global.ADekoCatalog.deleteCustomModule(id);
+      this.selectedTileId = null;
+      this._renderCatalog();
+      this.toast(`Özel modül silindi: ${mod.code}`);
+    }
+
+    openCompanySettings() {
+      const cs = this.store.project.companySettings || {
+        upperHeightMm: 720,
+        baseHeightMm: 720,
+        plinthHeightMm: 120,
+        countertopThickMm: 40,
+        backsplashGapMm: 560,
+        baseDepthMm: 580,
+        upperDepthMm: 330,
+        boardThickMm: 18,
+        notchMode: 'auto'
+      };
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(v); };
+      setVal('cs-upper-h', cs.upperHeightMm);
+      setVal('cs-base-h', cs.baseHeightMm);
+      setVal('cs-plinth-h', cs.plinthHeightMm);
+      setVal('cs-counter-t', cs.countertopThickMm);
+      setVal('cs-backsplash-h', cs.backsplashGapMm);
+      setVal('cs-base-d', cs.baseDepthMm);
+      setVal('cs-upper-d', cs.upperDepthMm);
+      setVal('cs-board-t', cs.boardThickMm);
+      setVal('cs-notch-mode', cs.notchMode || 'auto');
+      setVal('cs-joinery-rule', cs.joineryRule || 'TOP_OVER_SIDE');
+      document.getElementById('company-settings-modal')?.classList.remove('hidden');
+    }
+
+    closeCompanySettings() {
+      document.getElementById('company-settings-modal')?.classList.add('hidden');
+    }
+
+    applyCompanySettings() {
+      const num = (id, def) => Math.max(1, Number(document.getElementById(id)?.value) || def);
+      const next = {
+        upperHeightMm: num('cs-upper-h', 720),
+        baseHeightMm: num('cs-base-h', 720),
+        plinthHeightMm: num('cs-plinth-h', 120),
+        countertopThickMm: num('cs-counter-t', 40),
+        backsplashGapMm: num('cs-backsplash-h', 560),
+        baseDepthMm: num('cs-base-d', 580),
+        upperDepthMm: num('cs-upper-d', 330),
+        boardThickMm: num('cs-board-t', 18),
+        notchMode: document.getElementById('cs-notch-mode')?.value || 'auto',
+        joineryRule: document.getElementById('cs-joinery-rule')?.value || 'TOP_OVER_SIDE'
+      };
+      this.store.mutate((p) => {
+        p.companySettings = next;
+        p.globalStyle.boardThicknessMm = next.boardThickMm;
+        p.globalStyle.countertopThicknessMm = next.countertopThickMm;
+        p.globalStyle.plinthHeightMm = next.plinthHeightMm;
+      }, { reason: 'company_settings' });
+      this.closeCompanySettings();
+      this.toast(`Firma Ayarları uygulandı (Üst: ${next.upperHeightMm}mm, Baza: ${next.plinthHeightMm}mm, Et: ${next.boardThickMm}mm)`);
+    }
+
+    openBTOOL(tabName) {
+      if (tabName) this.camTab = tabName;
+      this.setViewMode('cutlist');
+      this._renderCAMWorkspace();
+    }
+
+    toggleGlobalFlag(key) {
+      this.store.mutate((p) => {
+        p.globalStyle[key] = p.globalStyle[key] === false;
+      });
+      this.toast(`Ayar güncellendi: ${key}`);
+    }
+
+    toggleRightPanel(tab, forceOpen) {
+      const rp = document.getElementById('right-panel');
+      if (!rp) return;
+      if (window.innerWidth <= 960) {
+        if (forceOpen) rp.classList.add('mobile-open');
+        else rp.classList.toggle('mobile-open');
+      } else {
+        if (forceOpen) rp.classList.remove('collapsed');
+        else if (tab && this.store.ui.activeRightTab !== tab && !rp.classList.contains('collapsed')) {
+          // sekme değiştir
+        } else {
+          rp.classList.toggle('collapsed');
+        }
+      }
+      if (tab) this.setRightTab(tab);
+      setTimeout(() => { this.canvas2d?.requestDraw(); this.scene3d?.resize(); }, 30);
+    }
+
+    setViewMode(mode) {
+      this.store.setUI({ viewMode: mode }, 'viewmode');
+      if (mode === 'elevation') {
+        this.canvas2d && this.canvas2d.setMode('elevation');
+      } else if (mode === '2d' || mode === 'split') {
+        this.canvas2d && this.canvas2d.setMode('plan');
+      }
+      setTimeout(() => {
+        this.canvas2d && this.canvas2d.requestDraw();
+        this.scene3d && this.scene3d.resize();
+      }, 30);
+    }
+
+    setActiveTool(tool) {
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+      this.store.setUI({ activeTool: tool }, 'tool');
+      if (tool !== 'select' && (this.store.ui.viewMode === '3d' || this.store.ui.viewMode === 'cutlist')) {
+        this.setViewMode('split');
+      }
+    }
+
+    setRenderMode(mode) {
+      this.store.setUI({ renderMode: mode }, 'rendermode');
+      if (this.store.ui.viewMode === '2d' || this.store.ui.viewMode === 'elevation' || this.store.ui.viewMode === 'cutlist') {
+        this.setViewMode('split');
+      }
+    }
+
+    openRoomWizard() {
+      document.getElementById('room-wizard-modal')?.classList.remove('hidden');
+    }
+
+    closeRoomWizard() {
+      document.getElementById('room-wizard-modal')?.classList.add('hidden');
+    }
+
+    applyRoomWizard() {
+      const shape = document.getElementById('wiz-shape').value;
+      const roomW = parseInt(document.getElementById('wiz-w').value, 10) || 3600;
+      const roomD = parseInt(document.getElementById('wiz-d').value, 10) || 2800;
+      const roomH = parseInt(document.getElementById('wiz-h').value, 10) || 2700;
+      const autoPlace = document.getElementById('wiz-auto-place').checked;
+
+      if (autoPlace) {
+        const proj = global.ADekoWizards.generateAutoKitchenProject({ shape, roomW, roomD, roomH, name: `${shape} Mutfak (${Math.round(roomW / 10)}×${Math.round(roomD / 10)})` });
+        this.store.loadProjectObject(proj);
+      } else {
+        this.store.mutate((proj) => {
+          proj.walls = global.ADekoWizards.buildRoomWalls(shape, roomW, roomD, roomH, 150);
+          proj.openings = [];
+          proj.columns = [];
+          proj.mepPoints = [];
+          proj.modules = [];
+        }, { reason: 'room_wizard' });
+      }
+      this.closeRoomWizard();
+      this.canvas2d && this.canvas2d.fitView();
+      this.scene3d && this.scene3d.setCameraPreset('iso');
+      this.toast(autoPlace ? 'Oda ve otomatik mutfak yerleşimi oluşturuldu' : 'Yeni oda duvarları oluşturuldu');
+    }
+
+    openModuleBuilder() {
+      document.getElementById('module-builder-modal')?.classList.remove('hidden');
+    }
+
+    closeModuleBuilder() {
+      document.getElementById('module-builder-modal')?.classList.add('hidden');
+    }
+
+    saveAndPlaceCustomModule() {
+      const code = (document.getElementById('mb-code').value || 'ÖZ-01').trim().toUpperCase();
+      const name = (document.getElementById('mb-name').value || 'Özel Tasarım Dolap').trim();
+      const cat = document.getElementById('mb-cat').value || 'base';
+      const w = Math.max(200, Math.min(3000, parseInt(document.getElementById('mb-w').value, 10) || 800));
+      const d = Math.max(150, Math.min(1200, parseInt(document.getElementById('mb-d').value, 10) || 580));
+      const h = Math.max(250, Math.min(2800, parseInt(document.getElementById('mb-h').value, 10) || 720));
+      const z = Math.max(0, Math.min(2400, parseInt(document.getElementById('mb-z').value, 10) || (cat === 'wall' ? 1450 : 100)));
+      const doorCount = Math.max(0, Math.min(6, parseInt(document.getElementById('mb-doors').value, 10) || 0));
+      const drawerCount = Math.max(0, Math.min(8, parseInt(document.getElementById('mb-drawers').value, 10) || 0));
+      const shelfCount = Math.max(0, Math.min(10, parseInt(document.getElementById('mb-shelves').value, 10) || 0));
+      const dividerCount = Math.max(0, Math.min(4, parseInt(document.getElementById('mb-dividers').value, 10) || 0));
+      const glass = document.getElementById('mb-glass').checked;
+      const sliding = document.getElementById('mb-sliding').checked;
+
+      const spec = {
+        id: 'custom_' + Date.now(),
+        code,
+        category: 'custom',
+        name,
+        w, d, h, z,
+        minW: 150, maxW: 3200, minD: 120, maxD: 1300, minH: 200, maxH: 2800,
+        doorCount, drawerCount, shelfCount, dividerCount,
+        hasPlinth: z > 0 && z <= 200,
+        countertopEligible: cat === 'base' || cat === 'island',
+        hasCrown: cat === 'wall' || cat === 'tall',
+        glass, sliding,
+        openShelf: doorCount === 0 && drawerCount === 0,
+        desc: `Özel Modül (${w}×${d}×${h}, ${doorCount} Kapak, ${drawerCount} Çekmece, ${dividerCount} Bölme)`
+      };
+
+      global.ADekoCatalog.saveCustomModule(spec);
+      this.catalogFilter.category = 'custom';
+      this.closeModuleBuilder();
+      this.store.addModuleFromCatalog(spec.id);
+      this._renderCatalog();
+      this.toast(`Özel modül "${code}" kaydedildi ve sahneye eklendi!`);
+    }
+
+    runMagicAutoKitchen() {
+      const walls = this.store.project.walls || [];
+      let maxW = 3600, maxD = 2800, maxH = 2700;
+      if (walls.length) {
+        let minX = Infinity, xMax = -Infinity, minY = Infinity, yMax = -Infinity;
+        for (const w of walls) {
+          minX = Math.min(minX, w.x1, w.x2); xMax = Math.max(xMax, w.x1, w.x2);
+          minY = Math.min(minY, w.y1, w.y2); yMax = Math.max(yMax, w.y1, w.y2);
+          maxH = w.height || 2700;
+        }
+        maxW = Math.max(2400, Math.round(xMax - minX - 150));
+        maxD = Math.max(2200, Math.round(yMax - minY - 150));
+      }
+      const shape = walls.length === 1 ? 'I' : (walls.length >= 3 && maxW >= 3600 ? 'U' : 'L');
+      const gen = global.ADekoWizards.generateAutoKitchenProject({ shape, roomW: maxW, roomD: maxD, roomH: maxH, name: this.store.project.meta.name });
+      gen.globalStyle = Object.assign({}, this.store.project.globalStyle);
+      this.store.loadProjectObject(gen);
+      this.canvas2d && this.canvas2d.fitView();
+      this.toast('Sihirli Otomatik Yerleşim uygulandı!');
+    }
+
+    saveProjectJSON() {
+      const slug = (this.store.project.meta.name || 'budeka-proje').toLowerCase().replace(/[^a-z0-9]+/gi, '-');
+      downloadFile(slug + '.bdk.json', JSON.stringify(this.store.project, null, 2), 'application/json');
+      this.toast('Proje dosyası indirildi (.bdk.json)');
+    }
+
+    exportDXF() {
+      const dxf = global.ADekoCAM.exportDXF(this.store.project, this.store.assemblies);
+      downloadFile('budeka-plan.dxf', dxf, 'application/dxf');
+      this.toast('AutoCAD DXF çizimi indirildi');
+    }
+
+    exportCutlistCSV() {
+      const parts = global.ADekoCAM.generateCutlist(this.store.project);
+      const csv = global.ADekoCAM.exportCutlistCSV(parts);
+      downloadFile('budeka-kesim-listesi.csv', csv, 'text/csv;charset=utf-8');
+      this.toast('Kesim listesi CSV olarak indirildi');
+    }
+
+    downloadRenderPNG() {
+      if (!this.scene3d) return;
+      const prev = this.store.ui.renderMode;
+      this.store.setUI({ renderMode: 'render' }, 'rendermode');
+      this.scene3d.rebuildScene();
+      const dataUrl = this.scene3d.captureSnapshotPNG();
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = 'budeka-sipsak-render.png';
+      a.click();
+      if (prev !== 'render') {
+        this.store.setUI({ renderMode: prev }, 'rendermode');
+      }
+      this.toast('Şipşak 3D Render fotoğrafı indirildi (PNG)');
+    }
+
+    _showContextMenu(clientX, clientY, mod) {
+      const menu = document.getElementById('context-menu');
+      if (!menu) return;
+      menu.style.left = Math.min(window.innerWidth - 200, clientX) + 'px';
+      menu.style.top = Math.min(window.innerHeight - 250, clientY) + 'px';
+      menu.classList.remove('hidden');
+      menu.dataset.moduleId = mod.id;
+    }
+
+    contextAction(act) {
+      const menu = document.getElementById('context-menu');
+      if (menu) menu.classList.add('hidden');
+      if (act === 'rotate') this.store.rotateSelected(90);
+      else if (act === 'snap') {
+        this.store.mutate((proj) => {
+          const m = proj.modules.find((x) => x.id === this.store.ui.selectedId);
+          if (m) global.ADekoGeometry.snapModule(m, proj, { wallThreshold: 1200, moduleThreshold: 120 });
+        });
+      } else if (act === 'mirror') this.store.mirrorSelected();
+      else if (act === 'duplicate') this.store.duplicateSelected();
+      else if (act === 'toggle_door') {
+        this.store.mutate((proj) => {
+          const m = proj.modules.find((x) => x.id === this.store.ui.selectedId);
+          if (m) m.openAngle = (m.openAngle || 0) > 10 ? 0 : 65;
+        });
+      } else if (act === 'delete') this.store.deleteSelected();
+    }
+
+    _renderAll() {
+      const titleInput = document.getElementById('project-title-input');
+      if (titleInput && document.activeElement !== titleInput) {
+        titleInput.value = (this.store.project.meta && this.store.project.meta.name) || '';
+      }
+      this._renderToolbarState();
+      this._renderViewportLayout();
+      this._renderCatalog();
+      this._renderInspector();
+      if (this.store.ui.viewMode === 'cutlist') {
+        this._renderCAMWorkspace();
+      }
+      this.canvas2d && this.canvas2d.requestDraw();
+      this.scene3d && this.scene3d.requestRebuild();
+      this._updateStatusCounts();
+    }
+
+    _renderToolbarState() {
+      const ui = this.store.ui;
+      document.querySelectorAll('.tb-icon-btn[data-tool], .rail-btn[data-tool]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.tool === ui.activeTool);
+      });
+      document.querySelectorAll('[data-view]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.view === ui.viewMode);
+      });
+      document.querySelectorAll('[data-render]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.render === ui.renderMode);
+      });
+      const doorBtn = document.getElementById('btn-toggle-doors');
+      if (doorBtn) doorBtn.classList.toggle('active', ui.doorsOpenGlobal);
+
+      document.getElementById('pill-snap')?.classList.toggle('on', ui.snapEnabled);
+      document.getElementById('pill-ortho')?.classList.toggle('on', ui.orthoEnabled);
+      document.getElementById('pill-dims')?.classList.toggle('on', ui.showDimensions);
+      document.getElementById('pill-grid')?.classList.toggle('on', ui.showGrid);
+
+      const elevSel = document.getElementById('elevation-wall-select');
+      if (elevSel) {
+        elevSel.innerHTML = (this.store.project.walls || [])
+          .map((w) => `<option value="${escHtml(w.id)}" ${w.id === ui.elevationWallId ? 'selected' : ''}>${escHtml(w.name || w.id)}</option>`)
+          .join('');
+        elevSel.classList.toggle('hidden', ui.viewMode !== 'elevation');
+      }
+    }
+
+    _renderViewportLayout() {
+      const vm = this.store.ui.viewMode;
+      const splitEl = document.getElementById('split-container');
+      const p2d = document.getElementById('pane-2d');
+      const p3d = document.getElementById('pane-3d');
+      const camEl = document.getElementById('cam-workspace');
+      const label2d = document.getElementById('pane-2d-label');
+
+      if (vm === 'cutlist' || vm === 'layout') {
+        splitEl.classList.add('hidden');
+        camEl.classList.remove('hidden');
+      } else {
+        camEl.classList.add('hidden');
+        splitEl.classList.remove('hidden');
+        if (vm === '2d' || vm === 'elevation') {
+          p2d.classList.remove('hidden');
+          p3d.classList.add('hidden');
+          label2d.textContent = vm === 'elevation' ? '2D DUVAR CEPHESİ (MM)' : '2D CAD PLAN (MM)';
+        } else if (vm === '3d') {
+          p2d.classList.add('hidden');
+          p3d.classList.remove('hidden');
+        } else {
+          p2d.classList.remove('hidden');
+          p3d.classList.remove('hidden');
+          label2d.textContent = '2D CAD PLAN (MM)';
+        }
+      }
+    }
+
+    _renderCatalog() {
+      const catsEl = document.getElementById('catalog-cats');
+      const listEl = document.getElementById('catalog-list');
+      if (!catsEl || !listEl) return;
+
+      catsEl.innerHTML = global.ADekoCatalog.MODULE_CATEGORIES.map((c) =>
+        `<button class="adeko-group-item ${this.catalogFilter.category === c.id ? 'active' : ''}" data-cat="${escHtml(c.id)}" type="button">${escHtml(c.name)}</button>`
+      ).join('');
+      catsEl.querySelectorAll('.adeko-group-item').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.catalogFilter.category = btn.dataset.cat;
+          this.selectedTileId = null;
+          this._renderCatalog();
+        });
+      });
+
+      const q = this.catalogFilter.query;
+      const allItems = global.ADekoCatalog.getAllModules();
+      const items = allItems.filter((m) => {
+        const catOk = this.catalogFilter.category === 'all' || m.category === this.catalogFilter.category;
+        const qOk = !q || m.name.toLowerCase().includes(q) || m.code.toLowerCase().includes(q) || (m.desc || '').toLowerCase().includes(q);
+        return catOk && qOk;
+      });
+
+      if (!this.selectedTileId && items.length) this.selectedTileId = items[0].id;
+
+      listEl.innerHTML = items.length ? items.map((m) => `
+        <div class="adeko-mod-tile ${this.selectedTileId === m.id ? 'selected' : ''}" draggable="true" data-cat-id="${escHtml(m.id)}" title="${escHtml(m.desc)}">
+          ${getModuleThumbSVG(m)}
+          <div class="tile-code">${escHtml(m.code)}</div>
+          <div class="tile-dims">${m.w}×${m.d}×${m.h}</div>
+        </div>
+      `).join('') : '<div style="padding:12px;color:#64748B;font-size:12px">Bu grupta modül yok. "Tanımla" ile özel modül oluşturabilirsiniz.</div>';
+
+      listEl.querySelectorAll('.adeko-mod-tile').forEach((tile) => {
+        tile.addEventListener('dragstart', (e) => {
+          if (e.dataTransfer) e.dataTransfer.setData('text/adeko-module', tile.dataset.catId);
+        });
+        tile.addEventListener('click', () => {
+          this.selectedTileId = tile.dataset.catId;
+          listEl.querySelectorAll('.adeko-mod-tile').forEach((t) => t.classList.toggle('selected', t.dataset.catId === this.selectedTileId));
+        });
+        tile.addEventListener('dblclick', () => {
+          this.store.addModuleFromCatalog(tile.dataset.catId);
+          this.closeModuleDialog();
+          this.toast('Modül sahneye yerleştirildi');
+        });
+      });
+
+      const placeBtn = document.getElementById('mod-dlg-place-btn');
+      if (placeBtn) {
+        placeBtn.onclick = () => {
+          const targetId = this.selectedTileId || (items[0] && items[0].id);
+          if (targetId) {
+            this.store.addModuleFromCatalog(targetId);
+            this.closeModuleDialog();
+            this.toast('Modül sahneye yerleştirildi');
+          }
+        };
+      }
+    }
+
+    setRightTab(tab) {
+      this.store.setUI({ activeRightTab: tab }, 'righttab');
+      this._renderInspector();
+    }
+
+    _renderInspector() {
+      const body = document.getElementById('inspector-body');
+      if (!body) return;
+      const tab = this.store.ui.activeRightTab;
+      document.querySelectorAll('.insp-tab').forEach((t) => t.classList.toggle('active', t.dataset.insp === tab));
+
+      if (tab === 'style') {
+        this._renderStyleInspector(body);
+        return;
+      }
+
+      const selType = this.store.ui.selectedType;
+      const entity = this.store.getSelectedEntity();
+      let html = '';
+
+      if (selType === 'module' && entity) {
+        const notches = entity.notches || [];
+        html += `
+          <div class="prop-section">
+            <div class="prop-section-title">Seçili Modül · ${escHtml(entity.code)}</div>
+            <div class="prop-field">
+              <label>Modül Adı</label>
+              <input id="prop-mod-name" value="${escHtml(entity.name)}" />
+            </div>
+            <div class="prop-row">
+              <div class="prop-field"><label>Genişlik W (mm)</label><input id="prop-mod-w" type="number" step="10" min="${entity.minW || 150}" max="${entity.maxW || 3200}" value="${entity.w}" /></div>
+              <div class="prop-field"><label>Derinlik D (mm)</label><input id="prop-mod-d" type="number" step="10" min="${entity.minD || 120}" max="${entity.maxD || 1300}" value="${entity.d}" /></div>
+            </div>
+            <div class="prop-row">
+              <div class="prop-field"><label>Yükseklik H (mm)</label><input id="prop-mod-h" type="number" step="10" min="${entity.minH || 250}" max="${entity.maxH || 2800}" value="${entity.h}" /></div>
+              <div class="prop-field"><label>Zemin Kotu Z (mm)</label><input id="prop-mod-z" type="number" step="10" min="0" max="2400" value="${entity.z || 0}" /></div>
+            </div>
+            <div class="prop-row">
+              <div class="prop-field"><label>Kapak Adedi</label><input id="prop-mod-doors" type="number" min="0" max="6" value="${entity.doorCount || 0}" /></div>
+              <div class="prop-field"><label>Çekmece Adedi</label><input id="prop-mod-drawers" type="number" min="0" max="8" value="${entity.drawerCount || 0}" /></div>
+            </div>
+            <div class="prop-row">
+              <div class="prop-field"><label>İç Raf</label><input id="prop-mod-shelves" type="number" min="0" max="10" value="${entity.shelfCount || 0}" /></div>
+              <div class="prop-field"><label>Dikey Ara Bölme</label><input id="prop-mod-divs" type="number" min="0" max="4" value="${entity.dividerCount || 0}" /></div>
+            </div>
+            <div class="prop-row">
+              <div class="prop-field"><label>Açı (°)</label><input id="prop-mod-rot" type="number" step="15" value="${Math.round(entity.rotDeg || 0)}" /></div>
+              <div class="prop-field">
+                <label>Menteşe Yönü</label>
+                <select id="prop-mod-hinge">
+                  <option value="L" ${entity.hingeSide !== 'R' ? 'selected' : ''}>Sol Menteşe</option>
+                  <option value="R" ${entity.hingeSide === 'R' ? 'selected' : ''}>Sağ Menteşe</option>
+                </select>
+              </div>
+            </div>
+            <div class="prop-field">
+              <label>Kapak / Çekmece Açıklığı: ${entity.openAngle || 0}°</label>
+              <input id="prop-mod-open" type="range" min="0" max="90" value="${entity.openAngle || 0}" />
+            </div>
+            ${notches.length ? `<div class="issue-badge info">Kolon Kertmesi: ${notches.map((n) => `${escHtml(n.colLabel)} (${n.widthMm}×${n.depthMm})`).join(', ')}</div>` : ''}
+            ${entity.slopeCut ? `<div class="issue-badge info">Çatı Eğim Kesimi: ${entity.slopeCut.leftMaxH}/${entity.slopeCut.rightMaxH} mm</div>` : ''}
+            <div class="action-grid">
+              <button class="btn-sec" id="act-snap-wall">Duvara Yasla</button>
+              <button class="btn-sec" id="act-rot-90">90° Döndür</button>
+              <button class="btn-sec" id="act-dup-mod">Kopyala</button>
+              <button class="btn-danger" id="act-del-ent">Sil</button>
+            </div>
+          </div>
+        `;
+      } else if (selType === 'wall' && entity) {
+        const wm = global.ADekoGeometry.wallMetrics(entity);
+        const h0 = entity.heightStartMm != null ? entity.heightStartMm : (entity.height || 2700);
+        const h1 = entity.heightEndMm != null ? entity.heightEndMm : (entity.height || 2700);
+        html += `
+          <div class="prop-section">
+            <div class="prop-section-title">Seçili Duvar · Eğimli / Yay Ayarları</div>
+            <div class="prop-field"><label>Duvar Adı</label><input id="prop-wall-name" value="${escHtml(entity.name || '')}" /></div>
+            <div class="prop-row">
+              <div class="prop-field"><label>Uzunluk (mm)</label><input id="prop-wall-len" type="number" step="50" min="500" value="${Math.round(wm.len)}" /></div>
+              <div class="prop-field"><label>Kalınlık (mm)</label><input id="prop-wall-t" type="number" step="10" min="80" max="400" value="${entity.thickness || 150}" /></div>
+            </div>
+            <div class="prop-row">
+              <div class="prop-field"><label>Sol Yükseklik (mm)</label><input id="prop-wall-h0" type="number" step="50" min="1200" max="4500" value="${h0}" /></div>
+              <div class="prop-field"><label>Sağ Yükseklik (mm)</label><input id="prop-wall-h1" type="number" step="50" min="1200" max="4500" value="${h1}" /></div>
+            </div>
+            <div class="prop-field">
+              <label>Yay Kavis Bombesi (mm, 0=Düz)</label>
+              <input id="prop-wall-curve" type="number" step="50" min="-1200" max="1200" value="${entity.curveMm || 0}" />
+            </div>
+            <button class="btn-danger" id="act-del-ent">Duvarı Sil</button>
+          </div>
+        `;
+      } else if (selType === 'opening' && entity) {
+        html += `
+          <div class="prop-section">
+            <div class="prop-section-title">${entity.type === 'door' ? 'Kapı' : 'Pencere'} Ölçüleri</div>
+            <div class="prop-row">
+              <div class="prop-field"><label>Genişlik (mm)</label><input id="prop-op-w" type="number" step="50" value="${entity.widthMm}" /></div>
+              <div class="prop-field"><label>Yükseklik (mm)</label><input id="prop-op-h" type="number" step="50" value="${entity.heightMm}" /></div>
+            </div>
+            <div class="prop-row">
+              <div class="prop-field"><label>Duvar Başlangıcı (mm)</label><input id="prop-op-off" type="number" step="50" value="${entity.offsetMm}" /></div>
+              <div class="prop-field"><label>Parapet Kotu (mm)</label><input id="prop-op-sill" type="number" step="50" value="${entity.sillMm || 0}" /></div>
+            </div>
+            <button class="btn-danger" id="act-del-ent">Açıklığı Sil</button>
+          </div>
+        `;
+      } else if (selType === 'column' && entity) {
+        html += `
+          <div class="prop-section">
+            <div class="prop-section-title">Yapısal Kolon (${escHtml(entity.label || 'Kolon')})</div>
+            <div class="prop-row">
+              <div class="prop-field"><label>En (mm)</label><input id="prop-col-w" type="number" step="25" value="${entity.w}" /></div>
+              <div class="prop-field"><label>Derinlik (mm)</label><input id="prop-col-d" type="number" step="25" value="${entity.d}" /></div>
+            </div>
+            <div class="prop-row">
+              <div class="prop-field"><label>X (mm)</label><input id="prop-col-x" type="number" step="25" value="${entity.x}" /></div>
+              <div class="prop-field"><label>Y (mm)</label><input id="prop-col-y" type="number" step="25" value="${entity.y}" /></div>
+            </div>
+            <button class="btn-danger" id="act-del-ent">Kolonu Sil</button>
+          </div>
+        `;
+      } else {
+        html += `
+          <div class="guide-card">
+            <b>3 Adımda Hızlı Tasarım</b><br>
+            1. <b>Oda Sihirbazı</b> veya <b>Duvar</b> aracıyla mekanı çizin.<br>
+            2. Soldaki ikonlardan modül seçip yerleştirin.<br>
+            3. Alt sekmeden <b>BTOOL Kesim &amp; CNC</b> açın.
+          </div>
+          <div class="prop-section">
+            <div class="prop-section-title">Proje &amp; Sahne Özeti</div>
+            <div class="prop-field">
+              <label>Müşteri / Şantiye Adı</label>
+              <input id="prop-meta-customer" value="${escHtml(this.store.project.meta.customer || '')}" />
+            </div>
+            <div style="font-size:12px;color:#475569;line-height:1.5">
+              • Duvarlar: <b>${this.store.project.walls.length}</b><br>
+              • Modüller: <b>${this.store.project.modules.length}</b><br>
+              • Tesisat / Priz Noktası: <b>${(this.store.project.mepPoints || []).length}</b><br>
+              • Otomatik Tezgah: <b>${this.store.assemblies.countertops.length} parça</b>
+            </div>
+          </div>
+        `;
+      }
+
+      const issues = this.store.issues || [];
+      html += `<div class="prop-section"><div class="prop-section-title">BUDEKA Teknik Denetim (${issues.length})</div>`;
+      if (!issues.length) {
+        html += `<div class="issue-badge ok">✓ Çakışma veya yerleşim hatası yok.</div>`;
+      } else {
+        html += issues.map((iss) => `<div class="issue-badge ${escHtml(iss.severity)}">${escHtml(iss.message)}</div>`).join('');
+      }
+      html += '</div>';
+
+      body.innerHTML = html;
+      this._bindInspectorInputs(selType, entity);
+    }
+
+    _bindInspectorInputs(selType, entity) {
+      document.getElementById('act-del-ent')?.addEventListener('click', () => this.store.deleteSelected());
+
+      if (selType === 'module' && entity) {
+        const bindNum = (id, key) => {
+          document.getElementById(id)?.addEventListener('change', (e) => {
+            const val = parseFloat(e.target.value);
+            if (!isNaN(val)) this.store.mutate((p) => { const m = p.modules.find((x) => x.id === entity.id); if (m) m[key] = val; });
+          });
+        };
+        bindNum('prop-mod-w', 'w');
+        bindNum('prop-mod-d', 'd');
+        bindNum('prop-mod-h', 'h');
+        bindNum('prop-mod-z', 'z');
+        bindNum('prop-mod-doors', 'doorCount');
+        bindNum('prop-mod-drawers', 'drawerCount');
+        bindNum('prop-mod-shelves', 'shelfCount');
+        bindNum('prop-mod-divs', 'dividerCount');
+        bindNum('prop-mod-rot', 'rotDeg');
+        document.getElementById('prop-mod-name')?.addEventListener('change', (e) => this.store.mutate((p) => { const m = p.modules.find((x) => x.id === entity.id); if (m) m.name = e.target.value; }));
+        document.getElementById('prop-mod-hinge')?.addEventListener('change', (e) => this.store.mutate((p) => { const m = p.modules.find((x) => x.id === entity.id); if (m) m.hingeSide = e.target.value; }));
+        document.getElementById('prop-mod-open')?.addEventListener('input', (e) => {
+          this.store.mutate((p) => { const m = p.modules.find((x) => x.id === entity.id); if (m) m.openAngle = Number(e.target.value); }, { history: false, reason: 'open_angle' });
+        });
+        document.getElementById('act-snap-wall')?.addEventListener('click', () => this.contextAction('snap'));
+        document.getElementById('act-rot-90')?.addEventListener('click', () => this.store.rotateSelected(90));
+        document.getElementById('act-dup-mod')?.addEventListener('click', () => this.store.duplicateSelected());
+      } else if (selType === 'wall' && entity) {
+        document.getElementById('prop-wall-name')?.addEventListener('change', (e) => this.store.mutate((p) => { const w = p.walls.find((x) => x.id === entity.id); if (w) w.name = e.target.value; }));
+        document.getElementById('prop-wall-h0')?.addEventListener('change', (e) => this.store.mutate((p) => { const w = p.walls.find((x) => x.id === entity.id); if (w) { w.heightStartMm = Number(e.target.value) || 2700; w.height = Math.max(w.heightStartMm, w.heightEndMm || 2700); } }));
+        document.getElementById('prop-wall-h1')?.addEventListener('change', (e) => this.store.mutate((p) => { const w = p.walls.find((x) => x.id === entity.id); if (w) { w.heightEndMm = Number(e.target.value) || 2700; w.height = Math.max(w.heightStartMm || 2700, w.heightEndMm); } }));
+        document.getElementById('prop-wall-curve')?.addEventListener('change', (e) => this.store.mutate((p) => { const w = p.walls.find((x) => x.id === entity.id); if (w) w.curveMm = Number(e.target.value) || 0; }));
+        document.getElementById('prop-wall-t')?.addEventListener('change', (e) => this.store.mutate((p) => { const w = p.walls.find((x) => x.id === entity.id); if (w) w.thickness = Number(e.target.value) || 150; }));
+        document.getElementById('prop-wall-len')?.addEventListener('change', (e) => {
+          const nextLen = Math.max(500, Number(e.target.value) || 2000);
+          this.store.mutate((p) => {
+            const w = p.walls.find((x) => x.id === entity.id);
+            if (!w) return;
+            const wm = global.ADekoGeometry.wallMetrics(w);
+            w.x2 = Math.round(w.x1 + wm.tx * nextLen);
+            w.y2 = Math.round(w.y1 + wm.ty * nextLen);
+          });
+        });
+      } else if (selType === 'opening' && entity) {
+        const bindOp = (id, key) => document.getElementById(id)?.addEventListener('change', (e) => this.store.mutate((p) => { const o = p.openings.find((x) => x.id === entity.id); if (o) o[key] = Number(e.target.value) || 0; }));
+        bindOp('prop-op-w', 'widthMm');
+        bindOp('prop-op-h', 'heightMm');
+        bindOp('prop-op-off', 'offsetMm');
+        bindOp('prop-op-sill', 'sillMm');
+      } else if (selType === 'column' && entity) {
+        const bindCol = (id, key) => document.getElementById(id)?.addEventListener('change', (e) => this.store.mutate((p) => { const c = p.columns.find((x) => x.id === entity.id); if (c) c[key] = Number(e.target.value) || 0; }));
+        bindCol('prop-col-w', 'w');
+        bindCol('prop-col-d', 'd');
+        bindCol('prop-col-x', 'x');
+        bindCol('prop-col-y', 'y');
+      } else {
+        document.getElementById('prop-meta-customer')?.addEventListener('change', (e) => {
+          this.store.mutate((p) => { p.meta.customer = e.target.value; });
+        });
+      }
+    }
+
+    _renderStyleInspector(body) {
+      const M = global.ADekoMaterials;
+      const st = this.store.project.globalStyle;
+      const opt = (list, selectedId) => list.map((x) => `<option value="${escHtml(x.id)}" ${x.id === selectedId ? 'selected' : ''}>${escHtml(x.name)}</option>`).join('');
+
+      body.innerHTML = `
+        <div class="prop-section">
+          <div class="prop-section-title">Tek Tuşla Giydirme (BUDEKA Stil)</div>
+          <div class="prop-field"><label>Kapak Modeli</label><select id="st-door-style">${opt(M.DOOR_STYLES, st.doorStyleId)}</select></div>
+          <div class="prop-field">
+            <label>Kapak Rengi / Kaplaması</label>
+            <div class="swatch-grid">
+              ${M.DOOR_COLORS.map((c) => `
+                <button class="swatch-btn ${c.id === st.doorColorId ? 'active' : ''}" data-door-color="${escHtml(c.id)}" type="button">
+                  <span class="swatch-dot" style="background:${escHtml(c.color)}"></span>
+                  <span>${escHtml(c.name.split(' ').slice(0, 2).join(' '))}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="prop-field"><label>Gövde Malzemesi</label><select id="st-body-mat">${opt(M.BODY_MATERIALS, st.bodyMaterialId)}</select></div>
+          <div class="prop-field"><label>Kulp Modeli</label><select id="st-handle">${opt(M.HANDLE_STYLES, st.handleStyleId)}</select></div>
+          <div class="prop-field"><label>Hırdavat / Mekanizma Markası</label><select id="st-hw-brand">${opt(M.HARDWARE_BRANDS, st.hardwareBrandId)}</select></div>
+        </div>
+        <div class="prop-section">
+          <div class="prop-section-title">Tezgah, Taç, Seramik &amp; Render Stüdyosu</div>
+          <div class="prop-field"><label>Tezgah Malzemesi</label><select id="st-counter">${opt(M.COUNTERTOP_MATERIALS, st.countertopMaterialId)}</select></div>
+          <div class="prop-field"><label>Tezgah Kenar Profili</label><select id="st-ct-profile">${opt(M.COUNTERTOP_PROFILES, st.countertopProfileId)}</select></div>
+          <div class="prop-row">
+            <div class="prop-field">
+              <label>Tezgah Kalınlığı</label>
+              <select id="st-ct-thick">
+                <option value="38" ${st.countertopThickness === 38 ? 'selected' : ''}>38 mm Standart</option>
+                <option value="20" ${st.countertopThickness === 20 ? 'selected' : ''}>20 mm Slim</option>
+              </select>
+            </div>
+            <div class="prop-field"><label>Baza Yük. (mm)</label><input id="st-plinth-h" type="number" step="10" min="60" max="180" value="${st.plinthHeight || 100}" /></div>
+          </div>
+          <div class="prop-field"><label>Taç Profili</label><select id="st-crown-profile">${opt(M.CROWN_PROFILES, st.crownProfileId)}</select></div>
+          <div class="prop-field"><label>Tezgah Arası Seramik / Panel</label><select id="st-backsplash">${opt(M.BACKSPLASH_MATERIALS, st.backsplashMaterialId)}</select></div>
+          <div class="prop-field"><label>Zemin Dokusu</label><select id="st-floor">${opt(M.FLOOR_MATERIALS, st.floorMaterialId)}</select></div>
+          <div class="prop-field"><label>Render Işık Atmosferi</label><select id="st-render-preset">${opt(M.RENDER_PRESETS, st.renderPresetId)}</select></div>
+        </div>
+        <div class="prop-section">
+          <div class="prop-section-title">Otomatik Tamamlayıcılar</div>
+          <label><input type="checkbox" id="st-auto-ct" ${st.autoCountertop !== false ? 'checked' : ''} /> Otomatik Tezgah + Evye/Ocak Kesimi</label>
+          <label><input type="checkbox" id="st-auto-pl" ${st.autoPlinth !== false ? 'checked' : ''} /> Otomatik Baza</label>
+          <label><input type="checkbox" id="st-auto-cr" ${st.autoCrown !== false ? 'checked' : ''} /> Otomatik Taç Profili</label>
+          <label><input type="checkbox" id="st-auto-bs" ${st.autoBacksplash !== false ? 'checked' : ''} /> Otomatik Tezgah Arası</label>
+          <label><input type="checkbox" id="st-auto-led" ${st.underCabinetLed !== false ? 'checked' : ''} /> Dolap Altı LED Aydınlatma</label>
+          <label><input type="checkbox" id="st-auto-notch" ${st.autoColumnNotch !== false ? 'checked' : ''} /> Kolon Çarpışmasında Otomatik Kertme</label>
+        </div>
+      `;
+
+      const bindSel = (id, key, num) => document.getElementById(id)?.addEventListener('change', (e) => {
+        this.store.mutate((p) => { p.globalStyle[key] = num ? Number(e.target.value) : e.target.value; });
+      });
+      bindSel('st-door-style', 'doorStyleId');
+      bindSel('st-body-mat', 'bodyMaterialId');
+      bindSel('st-handle', 'handleStyleId');
+      bindSel('st-hw-brand', 'hardwareBrandId');
+      bindSel('st-counter', 'countertopMaterialId');
+      bindSel('st-ct-profile', 'countertopProfileId');
+      bindSel('st-ct-thick', 'countertopThickness', true);
+      bindSel('st-plinth-h', 'plinthHeight', true);
+      bindSel('st-crown-profile', 'crownProfileId');
+      bindSel('st-backsplash', 'backsplashMaterialId');
+      bindSel('st-floor', 'floorMaterialId');
+      bindSel('st-render-preset', 'renderPresetId');
+
+      body.querySelectorAll('[data-door-color]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.store.mutate((p) => { p.globalStyle.doorColorId = btn.dataset.doorColor; });
+        });
+      });
+
+      const bindChk = (id, key) => document.getElementById(id)?.addEventListener('change', (e) => {
+        this.store.mutate((p) => { p.globalStyle[key] = e.target.checked; });
+      });
+      bindChk('st-auto-ct', 'autoCountertop');
+      bindChk('st-auto-pl', 'autoPlinth');
+      bindChk('st-auto-cr', 'autoCrown');
+      bindChk('st-auto-bs', 'autoBacksplash');
+      bindChk('st-auto-led', 'underCabinetLed');
+      bindChk('st-auto-notch', 'autoColumnNotch');
+    }
+
+    _renderCAMWorkspace() {
+      const el = document.getElementById('cam-workspace');
+      if (!el) return;
+      const proj = this.store.project;
+      const parts = global.ADekoCAM.generateCutlist(proj);
+      const hardware = global.ADekoCAM.generateHardwareList(proj);
+      const plates = global.ADekoCAM.optimizePlates(parts, proj.meta.plateW || 2100, proj.meta.plateH || 2800, proj.meta.kerfMm || 4);
+      const quote = global.ADekoCAM.calculateQuote(proj, parts, hardware, plates, this.store.assemblies);
+      const remnants = global.BUDEKA_CNC.extractRemnantsFromPlates(plates);
+      const savedRemnants = global.BUDEKA_CNC.loadSavedRemnants();
+
+      const totalPartsQty = parts.reduce((s, p) => s + p.qty, 0);
+      const avgWaste = plates.length ? (plates.reduce((s, p) => s + p.wastePct, 0) / plates.length).toFixed(1) : '0.0';
+
+      let html = `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0;font-size:17px">BUDEKA CAM — Kesim, 2D Optimizasyon, CNC Delik (.mpr/.cix/.nc) &amp; Teklif</h2>
+            <div style="color:#64748B;font-size:12px">Proje: <b>${escHtml(proj.meta.name)}</b> · Plaka: ${proj.meta.plateW || 2100}×${proj.meta.plateH || 2800} mm · Testere Payı: ${proj.meta.kerfMm || 4} mm</div>
+          </div>
+          <div class="no-print" style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn-sec" id="cam-csv-btn">CSV Kesim Listesi</button>
+            <button class="btn-sec" id="cam-dxf-btn">DXF İndir</button>
+            <button class="btn-sec" id="cam-print-btn">Yazdır / PDF</button>
+          </div>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi-card"><div class="k-label">Toplam Kesim Parçası</div><div class="k-val">${totalPartsQty} Adet</div></div>
+          <div class="kpi-card"><div class="k-label">Gereken Plaka</div><div class="k-val">${plates.length} Plaka</div></div>
+          <div class="kpi-card"><div class="k-label">Ortalama Fire</div><div class="k-val">%${avgWaste}</div></div>
+          <div class="kpi-card"><div class="k-label">Müşteri Teklifi (KDV Dahil)</div><div class="k-val" style="color:#1D4ED8">${fmtTL(quote.grandTotal)}</div></div>
+        </div>
+        <div class="cam-subtabs no-print">
+          <button class="tool-btn ${this.camTab === 'cutlist' ? 'active' : ''}" data-camtab="cutlist">Parça Kesim Listesi (${parts.length})</button>
+          <button class="tool-btn ${this.camTab === 'plates' ? 'active' : ''}" data-camtab="plates">2D Plaka &amp; Giyotin Kesim (${plates.length})</button>
+          <button class="tool-btn ${this.camTab === 'cnc' ? 'active' : ''}" data-camtab="cnc">CNC Delik &amp; MPR/CIX/G-Code</button>
+          <button class="tool-btn ${this.camTab === 'labels' ? 'active' : ''}" data-camtab="labels">Barkod Etiketler &amp; Fire Stoğu</button>
+          <button class="tool-btn ${this.camTab === 'hardware' ? 'active' : ''}" data-camtab="hardware">Hırdavat &amp; Ankastre</button>
+          <button class="tool-btn ${this.camTab === 'quote' ? 'active' : ''}" data-camtab="quote">Maliyet &amp; Müşteri Teklifi</button>
+        </div>
+      `;
+
+      if (this.camTab === 'cutlist') {
+        html += `
+          <table class="cad-table">
+            <thead>
+              <tr>
+                <th>Modül</th><th>Parça Adı</th><th>Malzeme</th><th class="num">Kal.</th>
+                <th class="num">Boy</th><th class="num">En</th><th class="num">Adet</th>
+                <th>Kenar Bandı</th><th class="num">PVC (m)</th><th>Not / Kertme</th><th class="no-print">CNC</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${parts.map((p, idx) => `
+                <tr>
+                  <td><b>${escHtml(p.moduleCode)}</b></td>
+                  <td>${escHtml(p.partName)}</td>
+                  <td>${escHtml(p.material)}</td>
+                  <td class="num">${p.thickness}</td>
+                  <td class="num">${p.lengthMm}</td>
+                  <td class="num">${p.widthMm}</td>
+                  <td class="num"><b>${p.qty}</b></td>
+                  <td>${escHtml(p.edgeLabel)}</td>
+                  <td class="num">${p.edgeMeters.toFixed(2)}</td>
+                  <td style="color:#B45309;font-weight:600">${escHtml(p.note)}</td>
+                  <td class="no-print"><button class="btn-sec" data-cnc-idx="${idx}" type="button">CNC Aç</button></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      } else if (this.camTab === 'plates') {
+        html += `<div class="plates-grid">` + plates.map((pl) => {
+          const rectsSvg = pl.rects.map((r, idx) => {
+            const hue = (idx * 47) % 360;
+            const cx = r.x + r.w / 2;
+            const cy = r.y + r.h / 2;
+            const vertical = r.h > r.w * 1.35;
+            const span = vertical ? r.h : r.w;
+            const thick = vertical ? r.w : r.h;
+            const fs = Math.max(26, Math.min(46, Math.floor(thick * 0.28), Math.floor(span * 0.085)));
+            const tr = vertical ? ` transform="rotate(-90 ${cx} ${cy})"` : '';
+            return `
+              <g>
+                <rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="hsl(${hue}, 65%, 86%)" stroke="#1E293B" stroke-width="5" />
+                ${thick >= 80 && span >= 180 ? `<text x="${cx}" y="${cy}"${tr} font-size="${fs}" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="#0F172A">${escHtml(r.code)} (${r.w}×${r.h})</text>` : ''}
+              </g>
+            `;
+          }).join('');
+          const steps = global.BUDEKA_CNC.buildGuillotineSteps(pl).slice(0, 6);
+          return `
+            <div class="plate-card">
+              <div class="plate-card-head">
+                <span>Plaka #${pl.plateNo} · ${escHtml(pl.materialName)}</span>
+                <span>Fire: %${pl.wastePct}</span>
+              </div>
+              <svg class="plate-svg" viewBox="0 0 ${pl.width} ${pl.height}">${rectsSvg}</svg>
+              <div style="margin-top:8px;font-size:11px;color:#334155;line-height:1.45">
+                <b>Giyotin Kesim Sırası:</b><br>${steps.map((s) => escHtml(s)).join('<br>')}
+              </div>
+            </div>
+          `;
+        }).join('') + `</div>`;
+      } else if (this.camTab === 'cnc') {
+        const idx = Math.max(0, Math.min(parts.length - 1, this.selectedCncPartIdx || 0));
+        const p = parts[idx];
+        if (!p) {
+          html += '<div>Parça bulunamadı.</div>';
+        } else {
+          const cnc = global.BUDEKA_CNC.generateBoardCNC(p);
+          const pad = 40;
+          const holesSvg = cnc.holes.filter((h) => h.face === 'TOP').map((h) => {
+            const col = h.d >= 30 ? '#DC2626' : (h.d >= 12 ? '#2563EB' : '#059669');
+            return `<circle cx="${h.x}" cy="${h.y}" r="${Math.max(4, h.d / 2)}" fill="none" stroke="${col}" stroke-width="2.5" /><circle cx="${h.x}" cy="${h.y}" r="1.8" fill="${col}" />`;
+          }).join('');
+          const groovesSvg = cnc.grooves.map((g) => `<rect x="${g.x1}" y="${g.y1 - g.width / 2}" width="${g.x2 - g.x1}" height="${g.width}" fill="rgba(245, 158, 11, 0.38)" stroke="#D97706" stroke-width="2" />`).join('');
+          html += `
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;background:#F8FAFC;padding:10px;border:1px solid #CBD5E1;border-radius:8px">
+              <div style="display:flex;gap:8px;align-items:center">
+                <label><b>CNC Parçası:</b>
+                  <select id="cnc-part-sel" class="tool-select">
+                    ${parts.map((pt, i) => `<option value="${i}" ${i === idx ? 'selected' : ''}>${escHtml(pt.moduleCode)} · ${escHtml(pt.partName)} (${pt.lengthMm}×${pt.widthMm})</option>`).join('')}
+                  </select>
+                </label>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="tool-btn accent" id="cnc-dl-mpr" type="button">Homag WoodWOP (.mpr)</button>
+                <button class="tool-btn accent" id="cnc-dl-cix" type="button">Biesse (.cix)</button>
+                <button class="tool-btn accent" id="cnc-dl-nc" type="button">ISO G-Code (.nc)</button>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:14px;align-items:start">
+              <div style="border:1px solid #CBD5E1;border-radius:8px;padding:12px;background:#fff">
+                <div style="font-weight:700;margin-bottom:8px">2D CNC Delik &amp; Kanal Haritası (${cnc.lengthMm} × ${cnc.widthMm} × ${cnc.thickness} mm)</div>
+                <svg viewBox="${-pad} ${-pad} ${cnc.lengthMm + pad * 2} ${cnc.widthMm + pad * 2}" style="width:100%;max-height:360px;background:#F8FAFC;border:1px solid #CBD5E1">
+                  <rect x="0" y="0" width="${cnc.lengthMm}" height="${cnc.widthMm}" fill="#FFFFFF" stroke="#0F172A" stroke-width="3" />
+                  ${groovesSvg}
+                  ${holesSvg}
+                </svg>
+                <div style="font-size:11px;color:#475569;margin-top:6px">🔴 Ø35 Tas Menteşe · 🔵 Ø15 Minifiks · 🟢 Ø5/Ø8 Sistem-32 &amp; Kavelye · 🟠 Arkalık Freze Kanalı</div>
+              </div>
+              <table class="cad-table">
+                <thead><tr><th>Operasyon</th><th>Yüz</th><th class="num">X</th><th class="num">Y</th><th class="num">Çap</th><th class="num">Der.</th></tr></thead>
+                <tbody>
+                  ${cnc.holes.map((h) => `<tr><td>${escHtml(h.kind)}</td><td>${escHtml(h.face)}</td><td class="num">${h.x}</td><td class="num">${h.y}</td><td class="num">Ø${h.d}</td><td class="num">${h.depth}</td></tr>`).join('')}
+                  ${cnc.grooves.map((g) => `<tr><td>${escHtml(g.kind)}</td><td>TOP</td><td class="num">${g.x1}→${g.x2}</td><td class="num">${g.y1}</td><td class="num">${g.width}mm</td><td class="num">${g.depth}</td></tr>`).join('')}
+                  ${!cnc.holes.length && !cnc.grooves.length ? '<tr><td colspan="6">Bu parça sadece ebatlama gerektirir.</td></tr>' : ''}
+                </tbody>
+              </table>
+            </div>
+          `;
+        }
+      } else if (this.camTab === 'labels') {
+        html += `
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;background:#F8FAFC;padding:10px;border:1px solid #E2E8F0;border-radius:8px">
+            <span>Plakalardan çıkan <b>${remnants.length}</b> adet kullanılabilir fire/artık parça (≥300×300 mm) tespit edildi. Kayıtlı Atölye Stoğu: <b>${savedRemnants.length}</b> adet.</span>
+            <button class="tool-btn accent no-print" id="save-remnants-btn" type="button">Artık Parçaları Fire Stoğuna Kaydet</button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px">
+            ${parts.slice(0, 24).map((p, i) => `
+              <div style="border:1px dashed #64748B;border-radius:6px;padding:8px;background:#fff">
+                <div style="display:flex;justify-content:space-between;font-weight:800;font-size:12px"><span>${escHtml(p.moduleCode)}</span><span>#${i + 1} (${p.qty} Ad.)</span></div>
+                <div style="font-size:11.5px;color:#334155">${escHtml(p.partName)}</div>
+                <div style="font-family:var(--mono);font-weight:800;font-size:13px;margin:4px 0">${p.lengthMm} × ${p.widthMm} × ${p.thickness} mm</div>
+                <div style="font-size:10.5px;color:#64748B;margin-bottom:4px">PVC: ${escHtml(p.edgeLabel)}</div>
+                ${renderBarcodeBarsSVG(`BDK-${p.moduleCode}-${p.lengthMm}x${p.widthMm}`)}
+              </div>
+            `).join('')}
+          </div>
+          ${remnants.length ? `
+            <h3 style="margin:10px 0 4px;font-size:13.5px">Kullanılabilir Artık Parça (Fire) Listesi</h3>
+            <table class="cad-table">
+              <thead><tr><th>Kaynak Plaka</th><th>Malzeme</th><th class="num">En (mm)</th><th class="num">Boy (mm)</th><th class="num">Alan (m²)</th></tr></thead>
+              <tbody>${remnants.map((r) => `<tr><td>Plaka #${r.sourcePlate}</td><td>${escHtml(r.materialName)}</td><td class="num">${r.widthMm}</td><td class="num">${r.heightMm}</td><td class="num">${r.areaM2}</td></tr>`).join('')}</tbody>
+            </table>
+          ` : ''}
+        `;
+      } else if (this.camTab === 'hardware') {
+        const brand = global.ADekoMaterials.byId(global.ADekoMaterials.HARDWARE_BRANDS, proj.globalStyle.hardwareBrandId);
+        html += `
+          <div style="padding:8px 12px;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;font-weight:600;color:#1E3A8A">
+            Seçili Hırdavat Markası: ${escHtml(brand.name)}
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+            <table class="cad-table">
+              <thead><tr><th>Hırdavat / Bağlantı Elemanı</th><th class="num">Adet / Set</th></tr></thead>
+              <tbody>
+                <tr><td>Frenli Tas Menteşe (Soft-Close)</td><td class="num">${hardware.hinges} Adet</td></tr>
+                <tr><td>Tam Açılım Tandem Çekmece Rayı</td><td class="num">${hardware.tandemRunners} Takım</td></tr>
+                <tr><td>Aventos Kalkar Kapak Mekanizması</td><td class="num">${hardware.aventosLifts} Set</td></tr>
+                <tr><td>Seçili Kulp</td><td class="num">${hardware.handles} Adet</td></tr>
+                <tr><td>Ayarlı Baza Ayağı (100/120mm)</td><td class="num">${hardware.plinthLegs} Adet</td></tr>
+                <tr><td>Minifiks + Kavelye Bağlantı</td><td class="num">${hardware.minifix} Takım</td></tr>
+                <tr><td>Üst Dolap Askı Elemanı</td><td class="num">${hardware.wallBrackets} Adet</td></tr>
+                <tr><td>Köşe Sepet / Kiler Mekanizması</td><td class="num">${hardware.cornerMechanisms} Adet</td></tr>
+              </tbody>
+            </table>
+            <table class="cad-table">
+              <thead><tr><th>Modül</th><th>Evye / Ankastre Cihaz Özeti</th></tr></thead>
+              <tbody>
+                ${hardware.appliances.length ? hardware.appliances.map((a) => `<tr><td><b>${escHtml(a.code)}</b></td><td>${escHtml(a.name)}</td></tr>`).join('') : '<tr><td colspan="2">Ankastre veya evye eklenmedi.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        `;
+      } else {
+        const showInternal = !!this.store.ui.showInternalCost;
+        const marginFactor = 1 + quote.marginRate;
+        html += `
+          <div class="no-print" style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#F8FAFC;padding:10px;border:1px solid #E2E8F0;border-radius:8px">
+            <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+              <label>Kâr Marjı (%): <input id="q-margin" type="number" min="0" max="200" value="${proj.meta.profitMargin != null ? proj.meta.profitMargin : 35}" style="width:70px;padding:4px" /></label>
+              <label>KDV Oranı (%): <input id="q-vat" type="number" min="0" max="40" value="${proj.meta.vatRate != null ? proj.meta.vatRate : 20}" style="width:70px;padding:4px" /></label>
+            </div>
+            <label style="font-weight:600"><input type="checkbox" id="q-show-cost" ${showInternal ? 'checked' : ''} /> Atölye İç Maliyetini Göster (Yazdırmadan önce kapatınız)</label>
+          </div>
+          <table class="cad-table">
+            <thead><tr><th>Teklif Kalemi</th><th>Miktar</th>${showInternal ? '<th class="num">İç Maliyet</th>' : ''}<th class="num">Müşteri Satış Tutarı</th></tr></thead>
+            <tbody>
+              ${quote.lines.map((l) => `<tr><td>${escHtml(l.item)}</td><td>${escHtml(l.qty)}</td>${showInternal ? `<td class="num">${fmtTL(l.cost)}</td>` : ''}<td class="num">${fmtTL(l.cost * marginFactor)}</td></tr>`).join('')}
+              ${showInternal ? `<tr><td colspan="2"><b>Toplam Atölye Maliyeti</b></td><td class="num"><b>${fmtTL(quote.totalCost)}</b></td><td class="num"></td></tr>` : ''}
+              <tr><td colspan="${showInternal ? 3 : 2}"><b>Ara Toplam (KDV Hariç)</b></td><td class="num"><b>${fmtTL(quote.netOffer)}</b></td></tr>
+              <tr><td colspan="${showInternal ? 3 : 2}">KDV (%${Math.round(quote.vatRate * 100)})</td><td class="num">${fmtTL(quote.vatAmount)}</td></tr>
+              <tr style="background:#EFF6FF"><td colspan="${showInternal ? 3 : 2}"><b>MÜŞTERİ TEKLİF TOPLAMI</b></td><td class="num" style="color:#1D4ED8"><b>${fmtTL(quote.grandTotal)}</b></td></tr>
+            </tbody>
+          </table>
+        `;
+      }
+
+      el.innerHTML = html;
+      el.querySelectorAll('[data-camtab]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.camTab = b.dataset.camtab;
+          this._renderCAMWorkspace();
+        });
+      });
+      el.querySelectorAll('[data-cnc-idx]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.selectedCncPartIdx = Number(b.dataset.cncIdx) || 0;
+          this.camTab = 'cnc';
+          this._renderCAMWorkspace();
+        });
+      });
+      document.getElementById('cnc-part-sel')?.addEventListener('change', (e) => {
+        this.selectedCncPartIdx = Number(e.target.value) || 0;
+        this._renderCAMWorkspace();
+      });
+      document.getElementById('cnc-dl-mpr')?.addEventListener('click', () => {
+        const pt = parts[this.selectedCncPartIdx || 0];
+        if (pt) downloadFile(`${pt.moduleCode}-${pt.lengthMm}x${pt.widthMm}.mpr`, global.BUDEKA_CNC.exportHomagMPR(pt));
+      });
+      document.getElementById('cnc-dl-cix')?.addEventListener('click', () => {
+        const pt = parts[this.selectedCncPartIdx || 0];
+        if (pt) downloadFile(`${pt.moduleCode}-${pt.lengthMm}x${pt.widthMm}.cix`, global.BUDEKA_CNC.exportBiesseCIX(pt));
+      });
+      document.getElementById('cnc-dl-nc')?.addEventListener('click', () => {
+        const pt = parts[this.selectedCncPartIdx || 0];
+        if (pt) downloadFile(`${pt.moduleCode}-${pt.lengthMm}x${pt.widthMm}.nc`, global.BUDEKA_CNC.exportISOGCode(pt));
+      });
+      document.getElementById('save-remnants-btn')?.addEventListener('click', () => {
+        global.BUDEKA_CNC.saveRemnantsToStock(remnants);
+        this.toast(`${remnants.length} artık parça fire stoğuna kaydedildi`);
+        this._renderCAMWorkspace();
+      });
+      document.getElementById('cam-csv-btn')?.addEventListener('click', () => this.exportCutlistCSV());
+      document.getElementById('cam-dxf-btn')?.addEventListener('click', () => this.exportDXF());
+      document.getElementById('cam-print-btn')?.addEventListener('click', () => window.print());
+      document.getElementById('q-margin')?.addEventListener('change', (e) => {
+        this.store.mutate((p) => { p.meta.profitMargin = Number(e.target.value) || 0; });
+      });
+      document.getElementById('q-vat')?.addEventListener('change', (e) => {
+        this.store.mutate((p) => { p.meta.vatRate = Number(e.target.value) || 0; });
+      });
+      document.getElementById('q-show-cost')?.addEventListener('change', (e) => {
+        this.store.ui.showInternalCost = e.target.checked;
+        this._renderCAMWorkspace();
+      });
+    }
+
+    _updateStatusCounts() {
+      const modCountEl = document.getElementById('status-counts');
+      if (modCountEl) {
+        const mc = (this.store.project.modules || []).length;
+        const wc = (this.store.project.walls || []).length;
+        const ic = (this.store.issues || []).length;
+        modCountEl.textContent = `Duvar: ${wc} · Modül: ${mc} · Denetim: ${ic === 0 ? 'Temiz' : ic + ' Uyarı'}`;
+      }
+      const hintEl = document.getElementById('status-hint');
+      if (hintEl) {
+        const hints = {
+          select: 'Seç / Taşı: Modülleri sürükleyince duvara ve komşuya otomatik yapışır. Boş alanda sürükleyerek pencere seçimi yapın.',
+          wall: 'Duvar Çiz: Nokta tıkla veya klavyeden mm yazıp Enter tuşuna bas. Esc/Sağ tık bitirir.',
+          door: 'Kapı Ekle: Duvar üzerine tıklayarak 900 mm kapı yerleştirin.',
+          window: 'Pencere Ekle: Duvar üzerine tıklayarak 1200 mm pencere yerleştirin.',
+          column: 'Kolon Ekle: Odaya yapısal kolon ekle (modüle temas ederse otomatik kertme uygular).',
+          mep_water: 'Su & Gider: Duvara sıhhi tesisat noktası yerleştirin.',
+          mep_gas: 'Doğalgaz: Duvara doğalgaz/ocak noktası yerleştirin.',
+          mep_socket: 'Elektrik Prizi: Duvara priz noktası yerleştirin.',
+          measure: 'Ölçü Çiz: İki nokta tıklayarak kalıcı mm ölçüsü ekleyin.'
+        };
+        hintEl.textContent = hints[this.store.ui.activeTool] || '';
+      }
+    }
+
+    toggleLeftRail() {
+      const lr = document.getElementById('left-rail');
+      if (!lr) return;
+      const collapsed = lr.classList.toggle('collapsed');
+      const btn = lr.querySelector('.rail-collapse-btn');
+      if (btn) btn.textContent = collapsed ? '▶' : '◀';
+      setTimeout(() => { this.canvas2d?.requestDraw(); this.scene3d?.resize(); }, 30);
+    }
+
+    _renderPinnedModules() {
+      const el = document.getElementById('pinned-modules-list');
+      if (!el) return;
+      const ids = global.ADekoCatalog.getPinnedIds();
+      const mods = ids.map((id) => global.ADekoCatalog.getById(id)).filter(Boolean);
+      el.innerHTML = mods.length ? mods.map((m) => `
+        <div class="pinned-mod-row">
+          <button class="pinned-mod-place" type="button" onclick="window.BUDEKAAppInstance.placePinnedModule('${escHtml(m.id)}')" title="${escHtml(m.name)} (${m.w}×${m.d}×${m.h} mm) — Tıkla ve yerleştir">
+            <strong>${escHtml(m.code)}</strong>
+            <span>${m.w}×${m.h}</span>
+          </button>
+          <button class="pinned-mod-remove" type="button" onclick="window.BUDEKAAppInstance.unpinCatalogModule('${escHtml(m.id)}')" title="Sol panelden kaldır">×</button>
+        </div>
+      `).join('') : '<div style="font-size:10px;color:#64748B;padding:3px 4px">Sabit modül yok. "+ Ekle" ile ekleyin.</div>';
+    }
+
+    placePinnedModule(id) {
+      const m = this.store.addModuleFromCatalog(id);
+      if (m) this.toast(`Yerleştirildi: ${m.code} (${m.w}×${m.d}×${m.h} mm)`);
+    }
+
+    pinSelectedCatalogModule() {
+      if (!this.selectedTileId) {
+        this.toast('Önce listeden bir modül seçin');
+        return;
+      }
+      const mod = global.ADekoCatalog.getById(this.selectedTileId);
+      global.ADekoCatalog.pinModule(this.selectedTileId);
+      this._renderPinnedModules();
+      this.toast(`Sol panele eklendi: ${mod ? mod.code : this.selectedTileId}`);
+    }
+
+    unpinCatalogModule(id) {
+      global.ADekoCatalog.unpinModule(id);
+      this._renderPinnedModules();
+      this.toast('Modül sol panelden kaldırıldı');
+    }
+
+    deleteSelectedOrMulti() {
+      const multi = this.canvas2d && this.canvas2d.multiSelectedIds;
+      if (multi && multi.length > 1) {
+        const cnt = this.store.deleteModulesByIds(multi);
+        this.canvas2d.multiSelectedIds = [];
+        this.toast(`${cnt} seçili modül silindi`);
+        return true;
+      }
+      if (this.store.deleteSelected()) {
+        this.toast('Seçili öğe silindi');
+        return true;
+      }
+      return false;
+    }
+
+    runWallOffset() {
+      const val = window.prompt('Duvar ofset mesafesi (mm):', '2800');
+      if (val === null) return;
+      const dist = Number(val);
+      if (!dist || Number.isNaN(dist)) {
+        this.toast('Geçerli mm mesafesi girin');
+        return;
+      }
+      const w = this.store.offsetSelectedWall(dist);
+      if (w) this.toast(`Duvar ${dist} mm ofsetlendi`);
+      else this.toast('Ofsetlenecek duvar bulunamadı');
+    }
+
+    runWallFillet() {
+      const joined = this.store.filletWallCorners(600);
+      this.toast(joined > 0 ? `${joined} duvar köşesi tam birleştirildi (FILLET)` : 'Birleştirilecek açık köşe bulunamadı');
+    }
+
+    runAlign(mode) {
+      const ids = (this.canvas2d && this.canvas2d.multiSelectedIds && this.canvas2d.multiSelectedIds.length >= 2)
+        ? this.canvas2d.multiSelectedIds
+        : [];
+      if (ids.length < 2) {
+        this.toast('Hizalama için 2D alanda boş yerden sürükleyerek en az 2 modül seçin');
+        return;
+      }
+      const cnt = this.store.alignModules(ids, mode);
+      this.toast(`${cnt} modül hizalandı (${mode})`);
+    }
+
+    openLayoutPafta() {
+      this.setViewMode('layout');
+      const camEl = document.getElementById('cam-workspace');
+      if (!camEl) return;
+      const p = this.store.project;
+      const parts = global.ADekoCAM.generateCutlist(p);
+      const hardware = global.ADekoCAM.generateHardwareList(p);
+      const plates = global.ADekoCAM.optimizePlates(parts, 2100, 2800, 4);
+      const quote = global.ADekoCAM.calculateQuote(p, parts, hardware, plates, this.store.assemblies);
+      const planImg = document.getElementById('cad-canvas-2d')?.toDataURL('image/png') || '';
+      const today = new Date().toLocaleDateString('tr-TR');
+
+      camEl.innerHTML = `
+        <div class="cam-panel" style="max-width:1160px;margin:12px auto">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap">
+            <div>
+              <h3 style="margin:0;font-size:15px">ADeko Layout — A3 Teknik Çizim Paftası (1:25)</h3>
+              <div style="font-size:11px;color:#475569">Proje: ${escHtml(p.meta.name)} · Müşteri: ${escHtml(p.meta.customer || 'Belirtilmedi')} · Tarih: ${today}</div>
+            </div>
+            <div style="display:flex;gap:8px">
+              <button class="btn-primary-cad" type="button" onclick="window.BUDEKAAppInstance.exportLayoutPDF()">Vektör / A3 PDF İndir (.pdf)</button>
+              <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.setViewMode('2d')">Model Sekmesine Dön</button>
+            </div>
+          </div>
+          <div style="border:2px solid #0F172A;background:#FFFFFF;padding:12px">
+            ${planImg ? `<img src="${planImg}" alt="2D Teknik Plan" style="width:100%;max-height:420px;object-fit:contain;border:1px solid #CBD5E1;background:#FFFFFF" />` : ''}
+            <div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;margin-top:10px;border-top:2px solid #0F172A;padding-top:8px;font-size:11px">
+              <div>
+                <strong>YERLEŞİM MODÜL LİSTESİ (${p.modules.length} Modül)</strong>
+                <div style="margin-top:4px;color:#334155">${p.modules.map((m) => `${escHtml(m.code)} (${m.w}×${m.d}×${m.h})`).join(' · ')}</div>
+              </div>
+              <div style="border-left:1px solid #CBD5E1;padding-left:10px">
+                <div><strong>BUDEKA PRO ANTET</strong></div>
+                <div>Duvar: ${p.walls.length} · Plaka: ${plates.length} adet</div>
+                <div>Parça: ${parts.reduce((s, x) => s + x.qty, 0)} ad · Tahmini: ${Math.round(quote.grandTotal).toLocaleString('tr-TR')} TL</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    exportLayoutPDF() {
+      if (typeof global.jsPDF !== 'function') {
+        this.toast('jsPDF motoru yüklenemedi');
+        return;
+      }
+      const p = this.store.project;
+      const doc = new global.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3' });
+      doc.setDrawColor(15, 23, 42);
+      doc.setLineWidth(0.6);
+      doc.rect(10, 10, 400, 277);
+      doc.setFontSize(14);
+      doc.text(`BUDEKA PRO — TEKNIK CIZIM PAFTASI: ${String(p.meta.name || 'Proje').replace(/[^\x20-\x7E]/g, ' ')}`, 16, 20);
+      doc.setFontSize(9);
+      doc.text(`Musteri: ${String(p.meta.customer || '-').replace(/[^\x20-\x7E]/g, ' ')}  |  Duvar: ${p.walls.length}  |  Modul: ${p.modules.length}  |  Tarih: ${new Date().toLocaleDateString('tr-TR')}`, 16, 26);
+
+      const prevVm = this.store.ui.viewMode;
+      const canvas = document.getElementById('cad-canvas-2d');
+      if (canvas && canvas.width > 0 && canvas.height > 0) {
+        const imgData = canvas.toDataURL('image/png');
+        doc.addImage(imgData, 'PNG', 16, 32, 388, 200);
+      }
+
+      doc.rect(10, 238, 400, 49);
+      doc.setFontSize(10);
+      doc.text('MODUL LISTESI (MM):', 16, 246);
+      doc.setFontSize(8);
+      const modSummary = p.modules.map((m) => `${m.code}(${m.w}x${m.d}x${m.h})`).join('  |  ');
+      const lines = doc.splitTextToSize(modSummary || 'Modul yok', 380);
+      doc.text(lines.slice(0, 4), 16, 253);
+
+      const slug = (p.meta.name || 'budeka-pafta').toLowerCase().replace(/[^a-z0-9]+/gi, '-');
+      doc.save(`${slug}-pafta.pdf`);
+      this.toast('A3 Teknik Pafta PDF indirildi');
+    }
+
+    async saveProjectCloud() {
+      try {
+        const p = this.store.project;
+        const id = p.meta.cloudId || ('proj_' + Date.now());
+        p.meta.cloudId = id;
+        const resp = await fetch('/api/projects', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id,
+            name: p.meta.name || 'Adsız Proje',
+            customer: p.meta.customer || '',
+            modules_count: (p.modules || []).length,
+            data: p
+          })
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        this.toast('Proje Contabo VPS SQLite bulutuna kaydedildi');
+      } catch (err) {
+        this.toast('Bulut kayıt yalnızca canlı VPS (/api/projects) üzerinde aktiftir: ' + err.message);
+      }
+    }
+
+    async openCloudProjects() {
+      try {
+        const resp = await fetch('/api/projects');
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        const items = data.projects || [];
+        if (!items.length) {
+          this.toast('Bulutta henüz kayıtlı proje yok');
+          return;
+        }
+        const listStr = items.map((x, idx) => `${idx + 1}) ${x.name} (${x.modules_count} modül)`).join('\n');
+        const pick = window.prompt(`Buluttan Açılacak Proje Numarası:\n${listStr}`, '1');
+        if (!pick) return;
+        const chosen = items[Number(pick) - 1];
+        if (!chosen) return;
+        const detail = await fetch(`/api/projects/${encodeURIComponent(chosen.id)}`);
+        const doc = await detail.json();
+        if (doc && doc.data) {
+          this.store.loadProjectObject(doc.data);
+          this.canvas2d && this.canvas2d.fitView();
+          this.toast(`Buluttan yüklendi: ${chosen.name}`);
+        }
+      } catch (err) {
+        this.toast('Bulut arşivi okunamadı: ' + err.message);
+      }
+    }
+  }
+
+  global.addEventListener('DOMContentLoaded', () => {
+    const app = new BUDEKAApp();
+    global.BUDEKAAppInstance = app;
+    global.ADekoAppInstance = app;
+  });
+})(window);

@@ -1,0 +1,1035 @@
+:root {
+  --cad-chrome: #F3F4F6;
+  --cad-chrome-2: #E9ECEF;
+  --cad-border: #C8CDD5;
+  --cad-border-soft: #DFE3E8;
+  --cad-ink: #111827;
+  --cad-ink-2: #374151;
+  --cad-muted: #6B7280;
+  --cad-blue: #0066CC;
+  --cad-blue-soft: #E5F1FB;
+  --cad-blue-border: #8EC5FC;
+  --cad-canvas: #FFFFFF;
+  --ok: #047857;
+  --ok-bg: #ECFDF5;
+  --warn: #B45309;
+  --warn-bg: #FFFBEB;
+  --err: #B91C1C;
+  --err-bg: #FEF2F2;
+  --font: "Segoe UI", -apple-system, BlinkMacSystemFont, Inter, Roboto, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  font-family: var(--font);
+  font-size: 12.5px;
+  color: var(--cad-ink);
+  background: var(--cad-chrome);
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select {
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.adeko-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+}
+
+/* 1. PENCERE BAŞLIK ÇUBUĞU (ADeko 17 Pro - [Çizim1]) */
+.win-titlebar {
+  height: 28px;
+  background: #FFFFFF;
+  border-bottom: 1px solid var(--cad-border-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.win-title-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1F2937;
+  white-space: nowrap;
+}
+
+.budeka-icon-17 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #0066CC;
+  color: #FFFFFF;
+  font-weight: 800;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  letter-spacing: 0.02em;
+}
+
+.project-title-input {
+  border: 1px solid transparent;
+  background: transparent;
+  font-weight: 600;
+  color: #111827;
+  padding: 2px 6px;
+  border-radius: 3px;
+  width: 220px;
+}
+.project-title-input:hover, .project-title-input:focus {
+  border-color: var(--cad-border);
+  background: #F8FAFC;
+  outline: none;
+}
+
+.win-title-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 2. KLASİK ÜST MENÜ ÇUBUĞU (Dosya Düzen Görünüm Çizim Yerleştir Değiştir Ölçü Gösterim Ayarlar Sorgu Pencere Yardım) */
+.menu-bar {
+  height: 25px;
+  background: #FFFFFF;
+  border-bottom: 1px solid var(--cad-border-soft);
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  gap: 2px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 50;
+  overflow-x: auto;
+}
+
+.menu-item-wrap {
+  position: relative;
+}
+
+.menu-trigger {
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #111827;
+  font-size: 12px;
+  cursor: pointer;
+  border-radius: 2px;
+  white-space: nowrap;
+}
+.menu-trigger:hover, .menu-trigger.open {
+  background: var(--cad-blue-soft);
+  border-color: var(--cad-blue-border);
+}
+
+.menu-dropdown {
+  position: fixed;
+  z-index: 120;
+  background: #FFFFFF;
+  border: 1px solid #B6BCC6;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+  min-width: 220px;
+  padding: 3px;
+  display: flex;
+  flex-direction: column;
+}
+.menu-drop-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 5px 10px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-size: 12px;
+  color: #111827;
+  cursor: pointer;
+}
+.menu-drop-btn:hover {
+  background: var(--cad-blue-soft);
+  color: var(--cad-blue);
+}
+.menu-drop-sep {
+  height: 1px;
+  background: #E5E7EB;
+  margin: 3px 4px;
+}
+.menu-shortcut {
+  font-size: 10.5px;
+  color: #6B7280;
+  font-family: var(--mono);
+}
+
+/* 3. ÜST İKON ARAÇ ÇUBUĞU (ADeko 4 İkon Grubu) */
+.top-icon-toolbar {
+  height: 34px;
+  background: var(--cad-chrome);
+  border-bottom: 1px solid var(--cad-border);
+  display: flex;
+  align-items: center;
+  padding: 2px 6px;
+  gap: 3px;
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+.tb-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 5px;
+  border-right: 1px solid var(--cad-border);
+  flex-shrink: 0;
+}
+.tb-group:last-child { border-right: none; }
+
+.tb-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 28px;
+  height: 26px;
+  padding: 2px 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 3px;
+  cursor: pointer;
+  color: #1F2937;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tb-icon-btn:hover {
+  background: var(--cad-blue-soft);
+  border-color: var(--cad-blue-border);
+}
+.tb-icon-btn.active {
+  background: #D0E7FB;
+  border-color: #0066CC;
+  color: #004B99;
+}
+
+.tool-select {
+  padding: 2px 6px;
+  border: 1px solid var(--cad-border);
+  border-radius: 3px;
+  background: #FFFFFF;
+  color: var(--cad-ink);
+  font-size: 11.5px;
+  height: 24px;
+}
+
+/* 4. ANA ÇALIŞMA ALANI: SOL DİKEY İKON ÇUBUĞU + ORTA TUVAL + SAĞ PANEL + SAĞ DİKEY İKON ÇUBUĞU */
+.workspace-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.rail-toolbar {
+  width: 34px;
+  background: var(--cad-chrome);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 2px;
+  gap: 2px;
+  overflow-y: auto;
+  flex-shrink: 0;
+  z-index: 15;
+}
+.rail-left {
+  width: 176px;
+  align-items: stretch;
+  padding: 4px 6px;
+  border-right: 1px solid var(--cad-border);
+}
+.rail-left.collapsed {
+  width: 38px;
+  align-items: center;
+  padding: 4px 2px;
+}
+.rail-left.collapsed .rail-label,
+.rail-left.collapsed .rail-sec-label,
+.rail-left.collapsed .rail-sec-row,
+.rail-left.collapsed .rail-head-title,
+.rail-left.collapsed .pinned-modules-list {
+  display: none;
+}
+.rail-left .rail-btn {
+  width: 100%;
+  height: 25px;
+  justify-content: flex-start;
+  gap: 7px;
+  padding: 0 6px;
+  font-size: 11px;
+  color: #1F2937;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.rail-left.collapsed .rail-btn {
+  width: 28px;
+  height: 28px;
+  justify-content: center;
+  padding: 0;
+}
+.rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 2px 4px;
+  border-bottom: 1px solid var(--cad-border-soft);
+  margin-bottom: 3px;
+}
+.rail-head-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #0F172A;
+}
+.rail-collapse-btn {
+  border: 1px solid var(--cad-border);
+  background: #FFFFFF;
+  color: #334155;
+  border-radius: 3px;
+  font-size: 10px;
+  padding: 1px 5px;
+  cursor: pointer;
+}
+.rail-sec-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #64748B;
+  letter-spacing: 0.04em;
+  padding: 3px 4px 2px;
+}
+.rail-sec-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 2px;
+}
+.rail-mini-add {
+  border: 1px solid #93C5FD;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.rail-mini-add:hover { background: #DBEAFE; }
+.pinned-modules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 2px;
+}
+.pinned-mod-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: #FFFFFF;
+  border: 1px solid var(--cad-border-soft);
+  border-radius: 3px;
+  padding: 2px 4px;
+}
+.pinned-mod-row:hover { border-color: var(--cad-blue-border); background: var(--cad-blue-soft); }
+.pinned-mod-place {
+  flex: 1;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  padding: 1px 2px;
+  font-size: 11px;
+  color: #111827;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+}
+.pinned-mod-place strong { font-size: 11px; color: #0F172A; }
+.pinned-mod-place span { font-size: 9.5px; color: #64748B; }
+.pinned-mod-remove {
+  border: none;
+  background: transparent;
+  color: #94A3B8;
+  font-size: 12px;
+  line-height: 1;
+  padding: 1px 4px;
+  cursor: pointer;
+  border-radius: 2px;
+}
+.pinned-mod-remove:hover { color: #DC2626; background: #FEE2E2; }
+.rail-right { border-left: 1px solid var(--cad-border); }
+
+.rail-sep {
+  width: 100%;
+  height: 1px;
+  background: var(--cad-border);
+  margin: 4px 0;
+  flex-shrink: 0;
+}
+
+.rail-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 3px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.rail-btn:hover {
+  background: var(--cad-blue-soft);
+  border-color: var(--cad-blue-border);
+}
+.rail-btn.active {
+  background: #D0E7FB;
+  border-color: #0066CC;
+}
+
+/* ORTA ÇİZİM & SAHNE ALANI */
+.center-stage {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: #FFFFFF;
+  position: relative;
+  overflow: hidden;
+}
+
+.split-container {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  position: relative;
+}
+
+.pane-2d, .pane-3d {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: #FFFFFF;
+}
+
+.pane-2d {
+  border-right: 1px solid var(--cad-border);
+}
+
+.pane-label {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  z-index: 5;
+  background: rgba(243, 244, 246, 0.92);
+  border: 1px solid var(--cad-border);
+  color: #1F2937;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.pane-floating-tools {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 6;
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+
+.mini-float-btn {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--cad-border);
+  color: var(--cad-ink);
+  padding: 3px 7px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mini-float-btn:hover { background: var(--cad-blue-soft); border-color: var(--cad-blue); color: var(--cad-blue); }
+
+.cad-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.scene3d-mount {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+/* ALT MODEL / PAFTA SEKME ÇUBUĞU (ADeko Model | Layout - Pafta) */
+.sheet-tab-strip {
+  height: 24px;
+  background: var(--cad-chrome-2);
+  border-top: 1px solid var(--cad-border);
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  gap: 2px;
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+.sheet-tab {
+  height: 20px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #374151;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 2px;
+  white-space: nowrap;
+}
+.sheet-tab:hover { background: rgba(255,255,255,0.6); }
+.sheet-tab.active {
+  background: #FFFFFF;
+  border-color: var(--cad-border);
+  color: #0066CC;
+  font-weight: 700;
+}
+
+/* DOCKABLE SAĞ DENETÇİ PANELİ (Özellikler & Giydirme) */
+.right-panel {
+  width: 288px;
+  min-width: 250px;
+  background: #FFFFFF;
+  border-left: 1px solid var(--cad-border);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  z-index: 12;
+}
+.right-panel.collapsed {
+  display: none;
+}
+
+.inspector-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--cad-border);
+  background: var(--cad-chrome);
+}
+.insp-tab {
+  flex: 1;
+  padding: 7px 6px;
+  border: none;
+  background: transparent;
+  font-weight: 700;
+  font-size: 11.5px;
+  color: var(--cad-muted);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+.insp-tab.active {
+  color: var(--cad-blue);
+  border-bottom-color: var(--cad-blue);
+  background: #FFFFFF;
+}
+
+.inspector-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.prop-section {
+  border: 1px solid var(--cad-border-soft);
+  border-radius: 4px;
+  padding: 9px;
+  background: #F9FAFB;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.prop-section-title {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--cad-muted);
+}
+
+.prop-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.prop-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.prop-field label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--cad-ink-2);
+}
+.prop-field input, .prop-field select {
+  padding: 4px 6px;
+  border: 1px solid var(--cad-border);
+  border-radius: 3px;
+  background: #FFFFFF;
+  width: 100%;
+}
+
+.swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.swatch-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 2px;
+  border: 1px solid var(--cad-border-soft);
+  border-radius: 4px;
+  background: #FFFFFF;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 600;
+  text-align: center;
+}
+.swatch-btn.active { border-color: var(--cad-blue); background: var(--cad-blue-soft); color: var(--cad-blue); }
+.swatch-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid rgba(0,0,0,0.22);
+}
+
+.issue-badge {
+  padding: 6px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid;
+}
+.issue-badge.info { background: var(--warn-bg); color: var(--warn); border-color: #FCD34D; }
+.issue-badge.warn { background: var(--warn-bg); color: var(--warn); border-color: #F59E0B; }
+.issue-badge.error { background: var(--err-bg); color: var(--err); border-color: #FCA5A5; }
+.issue-badge.ok { background: var(--ok-bg); color: var(--ok); border-color: #6EE7B7; }
+
+.action-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.btn-sec {
+  padding: 5px 8px;
+  border: 1px solid var(--cad-border);
+  background: #FFFFFF;
+  color: var(--cad-ink);
+  border-radius: 3px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 11.5px;
+}
+.btn-sec:hover { background: var(--cad-blue-soft); border-color: var(--cad-blue); color: var(--cad-blue); }
+.btn-primary-cad {
+  padding: 6px 12px;
+  border: 1px solid #0052A3;
+  background: #0066CC;
+  color: #FFFFFF;
+  border-radius: 3px;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 12px;
+}
+.btn-primary-cad:hover { background: #0052A3; }
+.btn-danger {
+  padding: 5px 8px;
+  border: 1px solid #FCA5A5;
+  background: #FEF2F2;
+  color: #B91C1C;
+  border-radius: 3px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+/* CAM / BTOOL WORKSPACE */
+.cam-workspace {
+  flex: 1;
+  background: #FFFFFF;
+  overflow-y: auto;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cam-subtabs {
+  display: flex;
+  gap: 5px;
+  border-bottom: 1px solid var(--cad-border-soft);
+  padding-bottom: 8px;
+  flex-wrap: wrap;
+}
+.tool-btn {
+  padding: 5px 9px;
+  border: 1px solid var(--cad-border);
+  background: var(--cad-chrome);
+  color: var(--cad-ink-2);
+  border-radius: 3px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 11.5px;
+}
+.tool-btn.active {
+  background: var(--cad-blue-soft);
+  border-color: var(--cad-blue);
+  color: var(--cad-blue);
+}
+.tool-btn.accent {
+  background: #0F766E;
+  color: #fff;
+  border-color: #0D9488;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+.kpi-card {
+  padding: 9px 11px;
+  border: 1px solid var(--cad-border-soft);
+  border-radius: 4px;
+  background: #F9FAFB;
+}
+.kpi-card .k-label { font-size: 11px; color: var(--cad-muted); font-weight: 600; }
+.kpi-card .k-val { font-size: 17px; font-weight: 800; color: var(--cad-ink); margin-top: 2px; font-family: var(--mono); }
+
+.cad-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.cad-table th, .cad-table td {
+  padding: 6px 8px;
+  border: 1px solid var(--cad-border-soft);
+  text-align: left;
+}
+.cad-table th {
+  background: var(--cad-chrome);
+  font-weight: 700;
+  color: var(--cad-ink-2);
+}
+.cad-table td.num, .cad-table th.num { text-align: right; font-family: var(--mono); }
+
+.plates-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 12px;
+}
+.plate-card {
+  border: 1px solid var(--cad-border);
+  border-radius: 4px;
+  padding: 9px;
+  background: #F9FAFB;
+}
+.plate-card-head {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 700;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.plate-svg { width: 100%; height: auto; background: #fff; border: 1px solid #94A3B8; display: block; }
+
+/* 5. ALT KOMUT SATIRI (ADeko ':' Komut Konsolu) */
+.cmd-console {
+  background: #FFFFFF;
+  border-top: 1px solid var(--cad-border);
+  padding: 2px 8px;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.cmd-log-line {
+  color: #4B5563;
+  height: 17px;
+  line-height: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cmd-prompt-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+}
+.cmd-colon { color: #111827; font-weight: 700; }
+.cmd-input {
+  border: none;
+  outline: none;
+  flex: 1;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  background: transparent;
+  color: #111827;
+}
+
+/* 6. EN ALT CAD DURUM ÇUBUĞU (Hazır | X,Y,Z | ADIM | IZGARA | DİK | POLAR | NYAKALA | ÖLÇÜ | MODEL) */
+.status-bar {
+  height: 24px;
+  background: var(--cad-chrome);
+  border-top: 1px solid var(--cad-border);
+  color: #1F2937;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  font-size: 11px;
+  flex-shrink: 0;
+  gap: 8px;
+}
+.status-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.status-coords-box {
+  font-family: var(--mono);
+  padding: 1px 8px;
+  border-left: 1px solid var(--cad-border);
+  border-right: 1px solid var(--cad-border);
+  min-width: 175px;
+  text-align: center;
+}
+.status-pill {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #6B7280;
+  padding: 1px 5px;
+  border-radius: 2px;
+  cursor: pointer;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.status-pill.on {
+  color: #111827;
+  background: #FFFFFF;
+  border-color: var(--cad-border);
+}
+
+/* ADeko YÜZEN MODÜL SEÇİM PENCERESİ (frame_05.jpg Düzeni!) */
+.adeko-module-dialog {
+  width: min(760px, 95vw) !important;
+  max-height: 82vh !important;
+}
+.adeko-dialog-grid {
+  display: grid;
+  grid-template-columns: 1fr 220px;
+  gap: 12px;
+  min-height: 360px;
+}
+.adeko-mod-thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+  gap: 8px;
+  align-content: start;
+  max-height: 390px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--cad-border);
+  background: #FFFFFF;
+}
+.adeko-mod-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+  text-align: center;
+  background: #FFFFFF;
+}
+.adeko-mod-tile:hover { background: #EFF6FF; border-color: #93C5FD; }
+.adeko-mod-tile.selected { background: #0066CC; color: #FFFFFF; border-color: #004B99; }
+.adeko-mod-tile.selected .tile-dims { color: #DBEAFE; }
+.tile-code { font-weight: 700; font-size: 11.5px; }
+.tile-dims { font-size: 10px; color: #6B7280; font-family: var(--mono); }
+
+.adeko-mod-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.adeko-group-list {
+  flex: 1;
+  border: 1px solid var(--cad-border);
+  background: #FFFFFF;
+  overflow-y: auto;
+  max-height: 220px;
+}
+.adeko-group-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 4px 8px;
+  border: none;
+  background: transparent;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.adeko-group-item:hover { background: #EFF6FF; }
+.adeko-group-item.active { background: #0066CC; color: #FFFFFF; font-weight: 700; }
+
+/* CONTEXT MENU & MODALS */
+.ctx-menu {
+  position: fixed;
+  z-index: 120;
+  background: #fff;
+  border: 1px solid var(--cad-border);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+  padding: 4px;
+  min-width: 185px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ctx-item {
+  padding: 5px 9px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--cad-ink-2);
+}
+.ctx-item:hover { background: var(--cad-blue-soft); color: var(--cad-blue); }
+.ctx-item.danger { color: var(--err); }
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.42);
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+.modal-card {
+  background: #F3F4F6;
+  border: 1px solid #9CA3AF;
+  border-radius: 5px;
+  width: min(520px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: 0 18px 50px rgba(15,23,42,0.28);
+  display: flex;
+  flex-direction: column;
+}
+.modal-head {
+  padding: 8px 12px;
+  background: #FFFFFF;
+  border-bottom: 1px solid var(--cad-border);
+  font-weight: 700;
+  font-size: 13px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.modal-body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.modal-foot { padding: 8px 12px; border-top: 1px solid var(--cad-border); display: flex; justify-content: flex-end; gap: 6px; background: #FFFFFF; }
+
+.toast-banner {
+  position: fixed;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #111827;
+  color: #fff;
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-weight: 600;
+  font-size: 12px;
+  z-index: 130;
+  pointer-events: none;
+}
+
+.hidden { display: none !important; }
+.mobile-drawer-btn { display: none; }
+
+@media (max-width: 960px) {
+  .mobile-drawer-btn { display: inline-flex; }
+  .right-panel {
+    display: none;
+  }
+  .right-panel.mobile-open {
+    display: flex;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 34px;
+    box-shadow: -8px 0 24px rgba(0,0,0,0.18);
+  }
+  .split-container { flex-direction: column; }
+  .pane-2d { border-right: none; border-bottom: 1px solid var(--cad-border); }
+  .adeko-dialog-grid { grid-template-columns: 1fr; }
+}
+
+@media print {
+  .win-titlebar, .menu-bar, .top-icon-toolbar, .rail-toolbar, .right-panel, .sheet-tab-strip, .cmd-console, .status-bar, .pane-floating-tools, .no-print, .cam-subtabs {
+    display: none !important;
+  }
+  html, body, .adeko-shell, .workspace-body, .center-stage, .cam-workspace {
+    height: auto !important;
+    overflow: visible !important;
+  }
+}

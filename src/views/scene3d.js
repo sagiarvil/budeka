@@ -1,0 +1,1231 @@
+/**
+ * ADeko Studio — Gerçek Zamanlı 3D WebGL (Three.js) Sahne, Parametrik Dolap & Şipşak Render Motoru
+ */
+(function (global) {
+  'use strict';
+
+  const S = 0.001; // mm -> metre
+
+  class TextureFactory {
+    constructor() {
+      this.cache = new Map();
+    }
+
+    getWood(baseHex, darkHex, horizontal) {
+      const key = `wood_${baseHex}_${darkHex}_${horizontal ? 1 : 0}`;
+      if (this.cache.has(key)) return this.cache.get(key);
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.strokeStyle = darkHex || '#7C542B';
+      ctx.globalAlpha = 0.14;
+      for (let i = 0; i < 120; i++) {
+        const pos = (i / 120) * 512 + (Math.sin(i * 1.7) * 3);
+        ctx.lineWidth = 1 + (i % 3);
+        ctx.beginPath();
+        if (horizontal) {
+          ctx.moveTo(0, pos);
+          ctx.bezierCurveTo(170, pos + Math.sin(i) * 8, 340, pos - Math.cos(i) * 8, 512, pos);
+        } else {
+          ctx.moveTo(pos, 0);
+          ctx.bezierCurveTo(pos + Math.sin(i) * 8, 170, pos - Math.cos(i) * 8, 340, pos, 512);
+        }
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this.cache.set(key, tex);
+      return tex;
+    }
+
+    getCountertop(mat) {
+      const key = `ct_${mat.id}`;
+      if (this.cache.has(key)) return this.cache.get(key);
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = mat.color;
+      ctx.fillRect(0, 0, 512, 512);
+
+      if (mat.pattern === 'marble') {
+        ctx.strokeStyle = mat.veinColor || '#9CA3AF';
+        for (let i = 0; i < 18; i++) {
+          ctx.globalAlpha = 0.12 + (i % 3) * 0.06;
+          ctx.lineWidth = 0.8 + (i % 4) * 0.9;
+          ctx.beginPath();
+          let x = (i * 57) % 512;
+          let y = 0;
+          ctx.moveTo(x, y);
+          for (let s = 1; s <= 10; s++) {
+            x += Math.sin(i * 2.1 + s) * 36;
+            y = (s / 10) * 512;
+            ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+      } else if (mat.pattern === 'speckle') {
+        for (let i = 0; i < 900; i++) {
+          ctx.globalAlpha = 0.18 + (i % 5) * 0.06;
+          ctx.fillStyle = i % 3 === 0 ? '#FFFFFF' : (mat.veinColor || '#6B7280');
+          const rx = ((i * 73) % 512);
+          const ry = ((i * 137) % 512);
+          ctx.fillRect(rx, ry, 1 + (i % 3), 1 + (i % 3));
+        }
+      } else if (mat.pattern === 'wood') {
+        return this.getWood(mat.color, mat.veinColor, true);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this.cache.set(key, tex);
+      return tex;
+    }
+
+    getBacksplash(mat) {
+      const key = `bs_${mat.id}`;
+      if (this.cache.has(key)) return this.cache.get(key);
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = mat.color;
+      ctx.fillRect(0, 0, 512, 512);
+      if (mat.pattern === 'subway') {
+        ctx.strokeStyle = mat.grout || '#CBD5E1';
+        ctx.lineWidth = 3;
+        const rows = 8;
+        const cols = 4;
+        const rh = 512 / rows;
+        const cw = 512 / cols;
+        for (let r = 0; r < rows; r++) {
+          const y = r * rh;
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+          const off = (r % 2) * (cw / 2);
+          for (let col = 0; col <= cols; col++) {
+            const x = (col * cw + off) % 512;
+            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + rh); ctx.stroke();
+          }
+        }
+      } else if (mat.pattern === 'marble') {
+        return this.getCountertop({ id: 'bs_marble', color: mat.color, veinColor: mat.grout, pattern: 'marble' });
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 1.2);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this.cache.set(key, tex);
+      return tex;
+    }
+
+    getFloor(mat) {
+      const key = `fl_${mat.id}`;
+      if (this.cache.has(key)) return this.cache.get(key);
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = mat.color;
+      ctx.fillRect(0, 0, 512, 512);
+      if (mat.pattern === 'parquet') {
+        ctx.strokeStyle = mat.line;
+        ctx.lineWidth = 2;
+        const rows = 8;
+        const rh = 512 / rows;
+        for (let r = 0; r < rows; r++) {
+          ctx.fillStyle = r % 2 === 0 ? 'rgba(0,0,0,0.03)' : 'rgba(255,255,255,0.03)';
+          ctx.fillRect(0, r * rh, 512, rh);
+          ctx.beginPath(); ctx.moveTo(0, r * rh); ctx.lineTo(512, r * rh); ctx.stroke();
+          const splitX = ((r * 173) % 400) + 56;
+          ctx.beginPath(); ctx.moveTo(splitX, r * rh); ctx.lineTo(splitX, (r + 1) * rh); ctx.stroke();
+        }
+      } else if (mat.pattern === 'tile') {
+        ctx.strokeStyle = mat.line;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(1.5, 1.5, 254, 254);
+        ctx.strokeRect(256, 1.5, 254, 254);
+        ctx.strokeRect(1.5, 256, 254, 254);
+        ctx.strokeRect(256, 256, 254, 254);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(5, 5);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this.cache.set(key, tex);
+      return tex;
+    }
+  }
+
+  class ADekoScene3D {
+    constructor(container, store) {
+      this.container = container;
+      this.store = store;
+      this.texFactory = new TextureFactory();
+      this.moduleMeshes = new Map();
+      this.wallEntries = [];
+      this.autoCutawayWalls = true;
+      this.selectionBox = null;
+      this.raycaster = new THREE.Raycaster();
+      this.pointerDownPos = null;
+      this.isDisposed = false;
+      this._rebuildPending = false;
+      this.keyState = {};
+
+      this._initThree();
+      this.rebuildScene();
+      this.setCameraPreset('iso');
+      this._animate();
+    }
+
+    _initThree() {
+      const w = Math.max(200, this.container.clientWidth || 800);
+      const h = Math.max(200, this.container.clientHeight || 600);
+
+      this.scene = new THREE.Scene();
+      this.scene.background = new THREE.Color('#E9EEF4');
+
+      this.camera = new THREE.PerspectiveCamera(42, w / h, 0.05, 80);
+      this.camera.position.set(4.5, 3.2, 4.8);
+
+      this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      this.renderer.setSize(w, h);
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFShadowMap;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = 1.05;
+      this.container.innerHTML = '';
+      this.container.appendChild(this.renderer.domElement);
+
+      // PMREM Çevre Yansıması
+      try {
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        this.scene.environment = pmrem.fromScene(new window.RoomEnvironment(), 0.04).texture;
+        this.scene.environmentIntensity = 0.55;
+      } catch (_e) {
+        // Fallback if PMREM fails in headless software WebGL
+      }
+
+      this.controls = new window.OrbitControls(this.camera, this.renderer.domElement);
+      this.controls.enableDamping = true;
+      this.controls.dampingFactor = 0.07;
+      this.controls.maxPolarAngle = Math.PI * 0.495;
+      this.controls.minDistance = 0.6;
+      this.controls.maxDistance = 24;
+
+      // Işıklar
+      this.hemiLight = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 0.72);
+      this.scene.add(this.hemiLight);
+
+      this.sunLight = new THREE.DirectionalLight(0xfff7ed, 1.35);
+      this.sunLight.position.set(3.5, 5.8, 4.2);
+      this.sunLight.castShadow = true;
+      this.sunLight.shadow.mapSize.set(2048, 2048);
+      this.sunLight.shadow.camera.near = 0.5;
+      this.sunLight.shadow.camera.far = 20;
+      this.sunLight.shadow.camera.left = -6;
+      this.sunLight.shadow.camera.right = 6;
+      this.sunLight.shadow.camera.top = 6;
+      this.sunLight.shadow.camera.bottom = -6;
+      this.sunLight.shadow.bias = -0.0005;
+      this.scene.add(this.sunLight);
+
+      this.fillLight = new THREE.DirectionalLight(0xe0f2fe, 0.45);
+      this.fillLight.position.set(-4, 3, -2);
+      this.scene.add(this.fillLight);
+
+      this.rootGroup = new THREE.Group();
+      this.scene.add(this.rootGroup);
+
+      // 3D TransformControls Gizmo (Three.js Resmi Eksen Taşıma/Döndürme)
+      this.transformControls = null;
+      if (typeof window.TransformControls === 'function') {
+        try {
+          this.transformControls = new window.TransformControls(this.camera, this.renderer.domElement);
+          this.transformControls.showY = false;
+          this.transformControls.setSize(0.75);
+          this.transformControls.addEventListener('dragging-changed', (ev) => {
+            if (this.controls) this.controls.enabled = !ev.value;
+          });
+          this.transformControls.addEventListener('mouseUp', () => {
+            const obj = this.transformControls.object;
+            if (!obj || !this.store.ui.selectedId) return;
+            const modId = this.store.ui.selectedId;
+            this.store.mutate((proj) => {
+              const m = proj.modules.find((x) => x.id === modId);
+              if (!m) return;
+              m.x = Math.round(obj.position.x * 1000);
+              m.y = Math.round(obj.position.z * 1000);
+              if (this.store.ui.snapEnabled) global.ADekoGeometry.snapModule(m, proj);
+            }, { reason: '3d_gizmo_move' });
+          });
+          const helper = this.transformControls.getHelper ? this.transformControls.getHelper() : this.transformControls;
+          this.scene.add(helper);
+        } catch (_e) {
+          this.transformControls = null;
+        }
+      }
+
+      // EffectComposer (Foto-Render Stüdyo Post-Processing)
+      this.composer = null;
+      if (window.ThreePost && window.ThreePost.EffectComposer) {
+        try {
+          this.composer = new window.ThreePost.EffectComposer(this.renderer);
+          this.composer.addPass(new window.ThreePost.RenderPass(this.scene, this.camera));
+          this.composer.addPass(new window.ThreePost.OutputPass());
+        } catch (_e) {
+          this.composer = null;
+        }
+      }
+
+      // Seçim & Tıklama
+      const dom = this.renderer.domElement;
+      dom.addEventListener('pointerdown', (e) => {
+        this.pointerDownPos = { x: e.clientX, y: e.clientY };
+      });
+      dom.addEventListener('pointerup', (e) => {
+        if (!this.pointerDownPos) return;
+        const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
+        this.pointerDownPos = null;
+        if (dist > 5) return;
+        this._handlePick(e);
+      });
+
+      // Katalog sürükle-bırak 3D sahneye doğrudan bırakma
+      dom.addEventListener('dragover', (e) => e.preventDefault());
+      dom.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const catId = e.dataTransfer && e.dataTransfer.getData('text/adeko-module');
+        if (catId) {
+          this.store.addModuleFromCatalog(catId, 1600, 1200);
+        }
+      });
+
+      // Resize observer
+      if (typeof ResizeObserver !== 'undefined') {
+        this._ro = new ResizeObserver(() => this.resize());
+        this._ro.observe(this.container);
+      }
+      window.addEventListener('resize', () => this.resize());
+    }
+
+    resize() {
+      if (this.isDisposed) return;
+      const w = Math.max(100, this.container.clientWidth);
+      const h = Math.max(100, this.container.clientHeight);
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(w, h);
+      if (this.composer) this.composer.setSize(w, h);
+    }
+
+    _handlePick(e) {
+      const rect = this.renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      this.raycaster.setFromCamera(ndc, this.camera);
+      const targets = Array.from(this.moduleMeshes.values());
+      const hits = this.raycaster.intersectObjects(targets, true);
+      if (hits.length > 0) {
+        let obj = hits[0].object;
+        while (obj && !obj.userData.moduleId) {
+          obj = obj.parent;
+        }
+        if (obj && obj.userData.moduleId) {
+          this.store.select('module', obj.userData.moduleId);
+          return;
+        }
+      }
+      this.store.select(null, null);
+    }
+
+    setCameraPreset(preset) {
+      const proj = this.store.project;
+      let cx = 1.8, cz = 1.4;
+      if (proj.walls && proj.walls.length) {
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const w of proj.walls) {
+          minX = Math.min(minX, w.x1, w.x2);
+          maxX = Math.max(maxX, w.x1, w.x2);
+          minY = Math.min(minY, w.y1, w.y2);
+          maxY = Math.max(maxY, w.y1, w.y2);
+        }
+        cx = ((minX + maxX) / 2) * S;
+        cz = ((minY + maxY) / 2) * S;
+      }
+      this.controls.target.set(cx, 0.95, cz);
+      if (preset === 'eye') {
+        this.camera.position.set(cx - 0.5, 1.65, cz + 2.5);
+      } else if (preset === 'front') {
+        this.camera.position.set(cx, 1.45, cz + 4.2);
+      } else if (preset === 'top') {
+        this.camera.position.set(cx, 6.2, cz + 0.25);
+      } else {
+        // İzometrik ADeko açısı (mutfak L/U köşesini tam çerçeveler)
+        this.controls.target.set(cx + 0.25, 0.95, cz - 0.35);
+        this.camera.position.set(cx - 1.35, 2.55, cz + 2.95);
+      }
+      this.controls.update();
+    }
+
+    captureSnapshotPNG() {
+      this._updateWallCutaways();
+      const prevPR = this.renderer.getPixelRatio();
+      this.renderer.setPixelRatio(Math.min(2.5, (window.devicePixelRatio || 1) * 1.5));
+      this.renderer.render(this.scene, this.camera);
+      const dataUrl = this.renderer.domElement.toDataURL('image/png');
+      this.renderer.setPixelRatio(prevPR);
+      return dataUrl;
+    }
+
+    requestRebuild() {
+      if (this._rebuildPending) return;
+      this._rebuildPending = true;
+      requestAnimationFrame(() => {
+        this._rebuildPending = false;
+        this.rebuildScene();
+      });
+    }
+
+    _disposeGroup(group) {
+      group.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          if (Array.isArray(obj.material)) {
+            obj.material.forEach((m) => m.dispose());
+          } else {
+            obj.material.dispose();
+          }
+        }
+      });
+      while (group.children.length) group.remove(group.children[0]);
+    }
+
+    rebuildScene() {
+      this._disposeGroup(this.rootGroup);
+      this.moduleMeshes.clear();
+      this.wallEntries = [];
+      this.selectionBox = null;
+
+      const proj = this.store.project;
+      const ui = this.store.ui;
+      const style = proj.globalStyle || {};
+      const isWire = ui.renderMode === 'wireframe';
+      const isRender = ui.renderMode === 'render';
+      const hideDoors = ui.renderMode === 'inside';
+      const rPreset = global.ADekoMaterials.byId(global.ADekoMaterials.RENDER_PRESETS, style.renderPresetId);
+
+      // Render modu & ışık atmosferi
+      this.scene.background = new THREE.Color(isRender ? rPreset.bg : '#E9EEF4');
+      this.sunLight.color.setHex(rPreset.sunHex);
+      if (isRender) {
+        this.renderer.toneMappingExposure = rPreset.exp * 1.1;
+        this.sunLight.intensity = rPreset.sunInt * 1.15;
+        this.hemiLight.intensity = rPreset.hemiInt;
+      } else {
+        this.renderer.toneMappingExposure = 1.05;
+        this.sunLight.intensity = 1.3;
+        this.hemiLight.intensity = 0.72;
+      }
+
+      const mats = this._createSceneMaterials(style, isWire);
+
+      // 1. Zemin
+      this._buildFloor(proj, mats.floorMat);
+
+      // 2. Duvarlar + Kapı/Pencere Boşlukları (Eğimli & Kavisli Desteği)
+      this._buildWalls(proj, mats.wallMat, isWire);
+
+      // 3. Kolonlar & MEP Tesisat Noktaları
+      this._buildColumns(proj, mats.wallMat, isWire);
+      this._buildMepPoints(proj, mats.inoxMat, isWire);
+
+      // 4. Modüller
+      for (const mod of proj.modules || []) {
+        const grp = this._buildModule3D(mod, style, mats, isWire, hideDoors);
+        grp.userData.moduleId = mod.id;
+        this.moduleMeshes.set(mod.id, grp);
+        this.rootGroup.add(grp);
+      }
+
+      // 5. Otomatik Tamamlayıcılar (Tezgah, Baza, Taç, Tezgah Arası, LED)
+      if (style.autoCountertop !== false) {
+        this._buildCountertops(this.store.assemblies.countertops, mats.counterMat, isWire, style);
+      }
+      if (style.autoPlinth !== false) {
+        this._buildSimpleRuns(this.store.assemblies.plinths, mats.plinthMat, isWire);
+      }
+      if (style.autoCrown !== false) {
+        this._buildSimpleRuns(this.store.assemblies.crowns, mats.doorMat, isWire);
+      }
+      if (style.autoBacksplash !== false) {
+        this._buildSimpleRuns(this.store.assemblies.backsplashes, mats.backsplashMat, isWire);
+      }
+      if (style.underCabinetLed !== false && !isWire) {
+        this._buildUnderCabinetLeds(proj);
+      }
+
+      // 6. Seçili Modül Vurgusu
+      this.updateSelectionHighlight();
+    }
+
+    updateSelectionHighlight() {
+      if (this.selectionBox) {
+        this.rootGroup.remove(this.selectionBox);
+        this.selectionBox = null;
+      }
+      if (this.transformControls) {
+        this.transformControls.detach();
+      }
+      if (this.store.ui.selectedType === 'module' && this.store.ui.selectedId) {
+        const grp = this.moduleMeshes.get(this.store.ui.selectedId);
+        if (grp) {
+          this.selectionBox = new THREE.BoxHelper(grp, 0x2563eb);
+          this.rootGroup.add(this.selectionBox);
+          if (this.transformControls) {
+            this.transformControls.attach(grp);
+          }
+        }
+      }
+    }
+
+    _createSceneMaterials(style, isWire) {
+      const M = global.ADekoMaterials;
+      const bodyCfg = M.byId(M.BODY_MATERIALS, style.bodyMaterialId);
+      const doorStyleCfg = M.byId(M.DOOR_STYLES, style.doorStyleId);
+      const doorColorCfg = M.byId(M.DOOR_COLORS, style.doorColorId);
+      const handleCfg = M.byId(M.HANDLE_STYLES, style.handleStyleId);
+      const counterCfg = M.byId(M.COUNTERTOP_MATERIALS, style.countertopMaterialId);
+      const bsCfg = M.byId(M.BACKSPLASH_MATERIALS, style.backsplashMaterialId);
+      const floorCfg = M.byId(M.FLOOR_MATERIALS, style.floorMaterialId);
+
+      const bodyTex = bodyCfg.grain ? this.texFactory.getWood(bodyCfg.color, bodyCfg.grainDark, false) : null;
+      const doorTex = doorColorCfg.grain ? this.texFactory.getWood(doorColorCfg.color, doorColorCfg.grainDark, false) : null;
+
+      return {
+        bodyCfg, doorStyleCfg, doorColorCfg, handleCfg, counterCfg,
+        bodyMat: new THREE.MeshStandardMaterial({
+          color: bodyTex ? 0xffffff : bodyCfg.color,
+          map: bodyTex,
+          roughness: 0.55,
+          metalness: 0.03,
+          wireframe: isWire
+        }),
+        doorMat: new THREE.MeshStandardMaterial({
+          color: doorTex ? 0xffffff : doorColorCfg.color,
+          map: doorTex,
+          roughness: doorColorCfg.roughness || doorStyleCfg.roughness || 0.4,
+          metalness: doorColorCfg.metalness || 0.03,
+          wireframe: isWire
+        }),
+        glassMat: new THREE.MeshPhysicalMaterial({
+          color: 0x334155,
+          transparent: true,
+          opacity: 0.42,
+          roughness: 0.1,
+          metalness: 0.1,
+          wireframe: isWire
+        }),
+        mirrorMat: new THREE.MeshStandardMaterial({
+          color: 0xdbeafe,
+          roughness: 0.06,
+          metalness: 0.92,
+          wireframe: isWire
+        }),
+        handleMat: new THREE.MeshStandardMaterial({
+          color: handleCfg.color,
+          metalness: handleCfg.metalness,
+          roughness: handleCfg.roughness,
+          wireframe: isWire
+        }),
+        inoxMat: new THREE.MeshStandardMaterial({
+          color: 0xd1d5db,
+          metalness: 0.85,
+          roughness: 0.25,
+          wireframe: isWire
+        }),
+        darkGlassMat: new THREE.MeshStandardMaterial({
+          color: 0x111827,
+          metalness: 0.35,
+          roughness: 0.14,
+          wireframe: isWire
+        }),
+        counterMat: new THREE.MeshStandardMaterial({
+          map: this.texFactory.getCountertop(counterCfg),
+          roughness: counterCfg.roughness,
+          metalness: 0.04,
+          wireframe: isWire
+        }),
+        backsplashMat: new THREE.MeshStandardMaterial({
+          map: this.texFactory.getBacksplash(bsCfg),
+          roughness: 0.28,
+          metalness: 0.04,
+          wireframe: isWire
+        }),
+        plinthMat: new THREE.MeshStandardMaterial({
+          color: bodyCfg.id === 'mdf_white' ? '#334155' : bodyCfg.color,
+          roughness: 0.5,
+          metalness: 0.15,
+          wireframe: isWire
+        }),
+        wallMat: new THREE.MeshStandardMaterial({
+          color: style.wallColor || '#F3F4F6',
+          roughness: 0.88,
+          metalness: 0.0,
+          wireframe: isWire
+        }),
+        floorMat: new THREE.MeshStandardMaterial({
+          map: this.texFactory.getFloor(floorCfg),
+          roughness: 0.58,
+          metalness: 0.02,
+          wireframe: isWire
+        })
+      };
+    }
+
+    _buildFloor(proj, floorMat) {
+      let minX = -500, maxX = 4500, minY = -500, maxY = 4000;
+      if (proj.walls && proj.walls.length) {
+        minX = Infinity; maxX = -Infinity; minY = Infinity; maxY = -Infinity;
+        for (const w of proj.walls) {
+          minX = Math.min(minX, w.x1, w.x2);
+          maxX = Math.max(maxX, w.x1, w.x2);
+          minY = Math.min(minY, w.y1, w.y2);
+          maxY = Math.max(maxY, w.y1, w.y2);
+        }
+        minX -= 400; minY -= 400; maxX += 400; maxY += 400;
+      }
+      const wM = (maxX - minX) * S;
+      const dM = (maxY - minY) * S;
+      const geo = new THREE.PlaneGeometry(wM, dM);
+      const mesh = new THREE.Mesh(geo, floorMat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(((minX + maxX) / 2) * S, 0, ((minY + maxY) / 2) * S);
+      mesh.receiveShadow = true;
+      this.rootGroup.add(mesh);
+    }
+
+    _buildWalls(proj, wallMat, isWire) {
+      for (const baseWall of proj.walls || []) {
+        const segs = global.ADekoGeometry.getWallSegments(baseWall);
+        const isCurved = segs.length > 1;
+        for (const wall of segs) {
+          const wm = global.ADekoGeometry.wallMetrics(wall);
+          const lenM = wm.len * S;
+          const hStartM = (wall.heightStartMm != null ? wall.heightStartMm : (wall.height || 2700)) * S;
+          const hEndM = (wall.heightEndMm != null ? wall.heightEndMm : (wall.height || 2700)) * S;
+          const tM = (wall.thickness || 150) * S;
+
+          const shape = new THREE.Shape();
+          shape.moveTo(0, 0);
+          shape.lineTo(lenM, 0);
+          shape.lineTo(lenM, hEndM);
+          shape.lineTo(0, hStartM);
+          shape.closePath();
+
+          const ops = isCurved ? [] : (proj.openings || []).filter((o) => o.wallId === baseWall.id);
+          for (const op of ops) {
+            const x0 = Math.max(0.02, op.offsetMm * S);
+            const x1 = Math.min(lenM - 0.02, (op.offsetMm + op.widthMm) * S);
+            const y0 = Math.max(0.0, (op.sillMm || 0) * S);
+            const y1 = Math.min(Math.min(hStartM, hEndM) - 0.05, y0 + op.heightMm * S);
+            if (x1 > x0 && y1 > y0) {
+              const hole = new THREE.Path();
+              hole.moveTo(x0, y0);
+              hole.lineTo(x1, y0);
+              hole.lineTo(x1, y1);
+              hole.lineTo(x0, y1);
+              hole.closePath();
+              shape.holes.push(hole);
+            }
+          }
+
+          const extrudeGeo = new THREE.ExtrudeGeometry(shape, { depth: tM, bevelEnabled: false });
+          extrudeGeo.translate(0, 0, -tM / 2);
+          const wallMesh = new THREE.Mesh(extrudeGeo, wallMat);
+          wallMesh.castShadow = true;
+          wallMesh.receiveShadow = true;
+
+          const wallGroup = new THREE.Group();
+          wallGroup.position.set(wall.x1 * S, 0, wall.y1 * S);
+          wallGroup.rotation.y = -wm.angleDeg * Math.PI / 180;
+          wallGroup.add(wallMesh);
+
+          for (const op of ops) {
+            const ow = op.widthMm * S;
+            const oh = op.heightMm * S;
+            const oz = (op.sillMm || 0) * S;
+            const ox = op.offsetMm * S + ow / 2;
+            if (op.type === 'window') {
+              const frameMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, wireframe: isWire });
+              const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.32, roughness: 0.08 });
+              const glass = new THREE.Mesh(new THREE.BoxGeometry(ow - 0.06, oh - 0.06, 0.02), glassMat);
+              glass.position.set(ox, oz + oh / 2, 0);
+              wallGroup.add(glass);
+              const sill = new THREE.Mesh(new THREE.BoxGeometry(ow + 0.06, 0.03, tM + 0.06), frameMat);
+              sill.position.set(ox, oz + 0.015, 0);
+              wallGroup.add(sill);
+            } else {
+              const doorLeafMat = new THREE.MeshStandardMaterial({ color: 0xd6cfc4, roughness: 0.5, wireframe: isWire });
+              const leaf = new THREE.Mesh(new THREE.BoxGeometry(ow - 0.04, oh - 0.03, 0.045), doorLeafMat);
+              leaf.position.set(ox, oz + oh / 2, 0);
+              leaf.castShadow = true;
+              wallGroup.add(leaf);
+            }
+          }
+
+          this.rootGroup.add(wallGroup);
+          this.wallEntries.push({
+            group: wallGroup,
+            midX: ((wall.x1 + wall.x2) / 2) * S,
+            midZ: ((wall.y1 + wall.y2) / 2) * S,
+            nx: wm.nx,
+            nz: wm.ny
+          });
+        }
+      }
+    }
+
+    _buildMepPoints(proj, inoxMat, isWire) {
+      for (const mp of proj.mepPoints || []) {
+        const wall = (proj.walls || []).find((w) => w.id === mp.wallId);
+        if (!wall) continue;
+        const wm = global.ADekoGeometry.wallMetrics(wall);
+        const ht = (wall.thickness || 150) / 2;
+        const wx = (wall.x1 + wm.nx * ht + wm.tx * mp.offsetMm) * S;
+        const wz = (wall.y1 + wm.ny * ht + wm.ty * mp.offsetMm) * S;
+        const wy = (mp.zMm || 520) * S;
+        const color = mp.type === 'water' ? 0x0284c7 : (mp.type === 'gas' ? 0xea580c : 0x16a34a);
+        const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.4, wireframe: isWire });
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.025), mat);
+        box.position.set(wx, wy, wz);
+        box.rotation.y = -wm.angleDeg * Math.PI / 180;
+        this.rootGroup.add(box);
+      }
+    }
+
+    _buildColumns(proj, wallMat, isWire) {
+      const colMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.78, wireframe: isWire });
+      for (const col of proj.columns || []) {
+        const w = col.w * S;
+        const d = col.d * S;
+        const h = (col.h || 2700) * S;
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), colMat);
+        mesh.position.set((col.x + col.w / 2) * S, (col.elevationMm || 0) * S + h / 2, (col.y + col.d / 2) * S);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        this.rootGroup.add(mesh);
+      }
+    }
+
+    _addBox(parent, w, h, d, x, y, z, mat, isWire) {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      if (geo.computeBoundsTree) geo.computeBoundsTree();
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      if (isWire) {
+        const edges = new THREE.LineSegments(
+          new THREE.EdgesGeometry(mesh.geometry),
+          new THREE.LineBasicMaterial({ color: 0x334155 })
+        );
+        mesh.add(edges);
+      }
+      parent.add(mesh);
+      return mesh;
+    }
+
+    _buildModule3D(mod, style, mats, isWire, hideDoors) {
+      const grp = new THREE.Group();
+      grp.position.set(mod.x * S, (mod.z || 0) * S, mod.y * S);
+      grp.rotation.y = -(mod.rotDeg || 0) * Math.PI / 180;
+
+      const W = mod.w * S;
+      const D = mod.d * S;
+      const H = mod.h * S;
+      const t = 0.018;
+      const doorT = 0.018;
+      const bodyD = Math.max(0.1, D - doorT);
+
+      // 0. Dekor Objeleri
+      if (mod.isDecor) {
+        this._buildDecor3D(grp, mod, W, D, H, mats, isWire);
+        return grp;
+      }
+
+      // 0b. Eğimli Çatı Altı Kesimli Modül
+      if (mod.slopeCut) {
+        const hL = Math.min(mod.h, mod.slopeCut.leftMaxH) * S;
+        const hR = Math.min(mod.h, mod.slopeCut.rightMaxH) * S;
+        const sh = new THREE.Shape();
+        sh.moveTo(-W / 2, 0);
+        sh.lineTo(W / 2, 0);
+        sh.lineTo(W / 2, hR);
+        sh.lineTo(-W / 2, hL);
+        sh.closePath();
+        const geo = new THREE.ExtrudeGeometry(sh, { depth: bodyD, bevelEnabled: false });
+        const bodyMesh = new THREE.Mesh(geo, mats.bodyMat);
+        bodyMesh.castShadow = true;
+        bodyMesh.receiveShadow = true;
+        grp.add(bodyMesh);
+        if (!hideDoors && mod.doorCount > 0) {
+          const dGeo = new THREE.ExtrudeGeometry(sh, { depth: doorT, bevelEnabled: false });
+          const doorMesh = new THREE.Mesh(dGeo, mats.doorMat);
+          doorMesh.position.z = bodyD;
+          doorMesh.castShadow = true;
+          grp.add(doorMesh);
+        }
+        return grp;
+      }
+
+      // 1. Bağımsız Beyaz Eşya (Buzdolabı / Duvar Davlumbazı)
+      if (mod.isStandaloneAppliance) {
+        if (mod.appliance === 'fridge') {
+          this._addBox(grp, W, H, D - 0.04, 0, H / 2, (D - 0.04) / 2, mats.inoxMat, isWire);
+          // Alt/Üst kapak ayrımı + dikey bar kulplar
+          this._addBox(grp, W - 0.01, H * 0.62, 0.025, 0, H * 0.68, D - 0.015, mats.inoxMat, isWire);
+          this._addBox(grp, W - 0.01, H * 0.35, 0.025, 0, H * 0.18, D - 0.015, mats.inoxMat, isWire);
+          this._addBox(grp, 0.02, H * 0.42, 0.03, -W * 0.38, H * 0.68, D + 0.01, mats.handleMat, isWire);
+          this._addBox(grp, 0.02, H * 0.24, 0.03, -W * 0.38, H * 0.18, D + 0.01, mats.handleMat, isWire);
+        } else if (mod.appliance === 'wall_hood') {
+          // T-Tipi Davlumbaz: Alt davlumbaz gövdesi + üst baca
+          this._addBox(grp, W, 0.08, D, 0, 0.04, D / 2, mats.inoxMat, isWire);
+          this._addBox(grp, W * 0.96, 0.02, D * 0.9, 0, 0.085, D * 0.48, mats.darkGlassMat, isWire);
+          this._addBox(grp, 0.26, H - 0.09, 0.24, 0, 0.09 + (H - 0.09) / 2, 0.12, mats.inoxMat, isWire);
+        }
+        return grp;
+      }
+
+      // 2. Karkas (Gövde Panelleri — Kolon Kertmesi varsa arka köşeden kertilmiş gövde)
+      const notches = mod.notches || [];
+      const hasNotch = notches.length > 0;
+
+      // Sol ve sağ yan dikme
+      const leftNotch = notches.find((n) => n.u0 <= -mod.w / 2 + 40);
+      const rightNotch = notches.find((n) => n.u1 >= mod.w / 2 - 40);
+      const leftPanelD = leftNotch ? Math.max(0.08, bodyD - leftNotch.depthMm * S) : bodyD;
+      const leftPanelZ = leftNotch ? leftNotch.depthMm * S + leftPanelD / 2 : bodyD / 2;
+      const rightPanelD = rightNotch ? Math.max(0.08, bodyD - rightNotch.depthMm * S) : bodyD;
+      const rightPanelZ = rightNotch ? rightNotch.depthMm * S + rightPanelD / 2 : bodyD / 2;
+
+      if (mod.corner === 'L' && mod.armDepth) {
+        const a = Math.min(mod.armDepth, mod.w - 150, mod.d - 150) * S;
+        // L köşe gövde bloğu
+        this._addBox(grp, W, H, a - doorT, 0, H / 2, (a - doorT) / 2, mats.bodyMat, isWire);
+        this._addBox(grp, a - doorT, H, D - a, -W / 2 + (a - doorT) / 2, H / 2, a + (D - a) / 2, mats.bodyMat, isWire);
+      } else if (hasNotch && global.ThreeBVHCSG && !isWire) {
+        // Gerçek three-bvh-csg Katı Boolean Kolon Kertme Geometrisi
+        try {
+          const { Evaluator, Brush, SUBTRACTION } = global.ThreeBVHCSG;
+          const ev = new Evaluator();
+          let shellBrush = new Brush(new THREE.BoxGeometry(W, H, bodyD), mats.bodyMat);
+          shellBrush.position.set(0, H / 2, bodyD / 2);
+          shellBrush.updateMatrixWorld();
+
+          const cavityBrush = new Brush(new THREE.BoxGeometry(W - 2 * t, H - 2 * t, bodyD - 0.014), mats.bodyMat);
+          cavityBrush.position.set(0, H / 2, bodyD / 2 + 0.01);
+          cavityBrush.updateMatrixWorld();
+          shellBrush = ev.evaluate(shellBrush, cavityBrush, SUBTRACTION);
+
+          for (const n of notches) {
+            const nw = (n.widthMm + 4) * S;
+            const nd = (n.depthMm + 4) * S;
+            const nBrush = new Brush(new THREE.BoxGeometry(nw, H + 0.02, nd), mats.bodyMat);
+            nBrush.position.set(((n.u0 + n.u1) / 2) * S, H / 2, ((n.v0 + n.v1) / 2) * S);
+            nBrush.updateMatrixWorld();
+            shellBrush = ev.evaluate(shellBrush, nBrush, SUBTRACTION);
+          }
+          shellBrush.castShadow = true;
+          shellBrush.receiveShadow = true;
+          shellBrush.userData.isCSG = true;
+          if (shellBrush.geometry && shellBrush.geometry.computeBoundsTree) {
+            shellBrush.geometry.computeBoundsTree();
+          }
+          grp.add(shellBrush);
+          const innerD = Math.max(0.12, bodyD - Math.max(...notches.map((n) => n.depthMm)) * S);
+          const innerZ = bodyD - innerD / 2;
+          for (let s = 1; s <= (mod.shelfCount || 0); s++) {
+            const sy = (H / ((mod.shelfCount || 0) + 1)) * s;
+            this._addBox(grp, W - 2 * t - 0.004, t, innerD - 0.03, 0, sy, innerZ + 0.01, mats.bodyMat, isWire);
+          }
+        } catch (_csgErr) {
+          this._addBox(grp, t, H, leftPanelD, -W / 2 + t / 2, H / 2, leftPanelZ, mats.bodyMat, isWire);
+          this._addBox(grp, t, H, rightPanelD, W / 2 - t / 2, H / 2, rightPanelZ, mats.bodyMat, isWire);
+        }
+      } else {
+        // Sol dikme
+        this._addBox(grp, t, H, leftPanelD, -W / 2 + t / 2, H / 2, leftPanelZ, mats.bodyMat, isWire);
+        // Sağ dikme
+        this._addBox(grp, t, H, rightPanelD, W / 2 - t / 2, H / 2, rightPanelZ, mats.bodyMat, isWire);
+        // Alt tabla
+        const innerD = hasNotch ? Math.max(0.12, bodyD - Math.max(...notches.map((n) => n.depthMm)) * S) : bodyD;
+        const innerZ = bodyD - innerD / 2;
+        this._addBox(grp, W - 2 * t, t, innerD, 0, t / 2, innerZ, mats.bodyMat, isWire);
+
+        // Üst tabla veya kayıt
+        if (mod.topRailOnly) {
+          this._addBox(grp, W - 2 * t, t, 0.09, 0, H - t / 2, bodyD - 0.045, mats.bodyMat, isWire);
+          this._addBox(grp, W - 2 * t, t, 0.09, 0, H - t / 2, bodyD - innerD + 0.045, mats.bodyMat, isWire);
+        } else {
+          this._addBox(grp, W - 2 * t, t, innerD, 0, H - t / 2, innerZ, mats.bodyMat, isWire);
+        }
+
+        // Arkalık (8mm)
+        if (mod.hasBack !== false && !hasNotch) {
+          this._addBox(grp, W - 2 * t, H - 2 * t, 0.008, 0, H / 2, 0.012, mats.bodyMat, isWire);
+        }
+
+        // İç raflar
+        const shelves = mod.shelfCount || 0;
+        for (let s = 1; s <= shelves; s++) {
+          const sy = (H / (shelves + 1)) * s;
+          this._addBox(grp, W - 2 * t - 0.004, t, innerD - 0.03, 0, sy, innerZ + 0.01, mats.bodyMat, isWire);
+        }
+
+        // Dikey ara bölmeler
+        const divs = mod.dividerCount || 0;
+        for (let dv = 1; dv <= divs; dv++) {
+          const dx = -W / 2 + (W / (divs + 1)) * dv;
+          this._addBox(grp, t, H - 2 * t, innerD - 0.02, dx, H / 2, innerZ, mats.bodyMat, isWire);
+        }
+
+        // Gardırop askı borusu
+        if (mod.category === 'wardrobe') {
+          this._addBox(grp, W - 2 * t - 0.02, 0.022, 0.022, 0, H * 0.78, bodyD * 0.5, mats.inoxMat, isWire);
+        }
+      }
+
+      // 3. Ankastre Fırın / Mikrodalga Nişi
+      if (mod.appliance === 'oven_hob') {
+        // Fırın gövde içi
+        this._addBox(grp, W - 0.04, 0.58, 0.02, 0, H - 0.30, bodyD + 0.006, mats.darkGlassMat, isWire);
+        this._addBox(grp, W - 0.08, 0.02, 0.035, 0, H - 0.14, bodyD + 0.025, mats.inoxMat, isWire);
+      } else if (mod.appliance === 'tall_oven_mw') {
+        this._addBox(grp, W - 0.04, 0.59, 0.02, 0, 1.05, bodyD + 0.006, mats.darkGlassMat, isWire);
+        this._addBox(grp, W - 0.04, 0.38, 0.02, 0, 1.56, bodyD + 0.006, mats.darkGlassMat, isWire);
+      } else if (mod.appliance === 'fridge_cabinet') {
+        // Buzdolabı kabini içinde inox buzdolabı + sadece üst dolap kapakları
+        this._addBox(grp, W - 0.045, 1.72, D - 0.08, 0, 0.88, (D - 0.08) / 2, mats.inoxMat, isWire);
+      }
+
+      // 4. Evye ve Ocak Tezgah Üstü Detayları (modül h üstüne oturur)
+      if (mod.appliance === 'sink') {
+        const sw = Math.min(W - 0.08, 0.74);
+        const ctTop = H + (style.countertopThickness || 38) * S;
+        // Evye çelik çerçeve & hazne
+        this._addBox(grp, sw, 0.008, 0.46, 0, ctTop + 0.004, D * 0.52, mats.inoxMat, isWire);
+        this._addBox(grp, sw * 0.65, 0.006, 0.38, -sw * 0.12, ctTop + 0.002, D * 0.52, mats.darkGlassMat, isWire);
+        // Batarya musluk
+        this._addBox(grp, 0.035, 0.24, 0.035, 0, ctTop + 0.12, D * 0.24, mats.inoxMat, isWire);
+        this._addBox(grp, 0.025, 0.025, 0.16, 0, ctTop + 0.23, D * 0.31, mats.inoxMat, isWire);
+      } else if (mod.appliance === 'oven_hob') {
+        const ctTop = H + (style.countertopThickness || 38) * S;
+        this._addBox(grp, 0.58, 0.012, 0.50, 0, ctTop + 0.006, D * 0.5, mats.darkGlassMat, isWire);
+        const ocakPts = [[-0.14, 0.38], [0.14, 0.38], [-0.14, 0.62], [0.14, 0.62]];
+        for (const [ox, oz] of ocakPts) {
+          this._addBox(grp, 0.14, 0.008, 0.14, ox, ctTop + 0.014, D * oz, mats.handleMat, isWire);
+        }
+      } else if (mod.appliance === 'bath_sink') {
+        const ceramicMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.12, metalness: 0.05 });
+        this._addBox(grp, W + 0.01, 0.04, D + 0.01, 0, H + 0.02, D / 2, ceramicMat, isWire);
+        this._addBox(grp, 0.03, 0.15, 0.03, 0, H + 0.11, 0.10, mats.inoxMat, isWire);
+      }
+
+      if (hideDoors || mod.openShelf) {
+        if (hideDoors) return grp;
+      }
+
+      // 5. Kapaklar & Çekmeceler
+      const openDeg = mod.openAngle || 0;
+      const openRad = openDeg * Math.PI / 180;
+      const gap = 0.003;
+      const doorMat = mod.mirrorFront ? mats.mirrorMat : (mod.glass ? mats.glassMat : mats.doorMat);
+      const styleId = mod.doorStyleOverride || style.doorStyleId || 'flat';
+
+      if (mod.sliding && mod.doorCount >= 2) {
+        // Sürgü kapaklı gardırop
+        const dw = W / mod.doorCount + 0.02;
+        for (let i = 0; i < mod.doorCount; i++) {
+          const slideOff = i === 0 ? (openDeg / 65) * (dw * 0.7) : 0;
+          const dx = -W / 2 + (i + 0.5) * (W / mod.doorCount) + slideOff;
+          const dz = bodyD + (i % 2 === 0 ? 0.009 : 0.029);
+          this._buildStyledDoorLeaf(grp, dw, H - gap, doorT, dx, H / 2, dz, styleId, doorMat, mats, isWire, 'vertical');
+        }
+      } else if (mod.drawerCount > 0 && mod.doorCount === 0 && mod.appliance !== 'oven_hob') {
+        // Çekmeceli modüller
+        const dc = mod.drawerCount;
+        const dh = (H - gap * (dc + 1)) / dc;
+        for (let i = 0; i < dc; i++) {
+          const dy = gap + dh / 2 + i * (dh + gap);
+          const pullZ = i === dc - 1 ? (openDeg / 65) * 0.28 : 0;
+          this._buildStyledDoorLeaf(grp, W - gap * 2, dh, doorT, 0, dy, bodyD + doorT / 2 + pullZ, styleId, doorMat, mats, isWire, 'drawer');
+        }
+      } else if (mod.doorCount > 0 && !mod.corner) {
+        const dc = mod.doorCount;
+        let doorY0 = 0;
+        let doorH = H;
+        if (mod.appliance === 'fridge_cabinet') {
+          doorY0 = 1.74;
+          doorH = Math.max(0.25, H - 1.74);
+        } else if (mod.appliance === 'tall_oven_mw') {
+          // Sadece alt çekmece ve üst kapak
+          this._buildStyledDoorLeaf(grp, W - gap * 2, 0.34, doorT, 0, 0.17, bodyD + doorT / 2, styleId, doorMat, mats, isWire, 'drawer');
+          this._buildStyledDoorLeaf(grp, W - gap * 2, 0.34, doorT, 0, 0.52, bodyD + doorT / 2, styleId, doorMat, mats, isWire, 'drawer');
+          doorY0 = 1.78;
+          doorH = Math.max(0.25, H - 1.78);
+        }
+
+        if (mod.liftDoor) {
+          // Kalkar kapak (yatay pivot)
+          const halfH = (doorH - gap * 2) / 2;
+          for (let i = 0; i < 2; i++) {
+            const pivot = new THREE.Group();
+            pivot.position.set(0, doorY0 + doorH - gap - (i === 0 ? 0 : halfH), bodyD + doorT / 2);
+            pivot.rotation.x = i === 0 ? -openRad * 0.85 : openRad * 0.35;
+            this._buildStyledDoorLeaf(pivot, W - gap * 2, halfH, doorT, 0, -halfH / 2, 0, styleId, doorMat, mats, isWire, 'horizontal');
+            grp.add(pivot);
+          }
+        } else {
+          const dw = (W - gap * (dc + 1)) / dc;
+          for (let i = 0; i < dc; i++) {
+            const isLeftHinge = dc === 1 ? (mod.hingeSide !== 'R') : (i === 0);
+            const hingeX = -W / 2 + gap + i * (dw + gap) + (isLeftHinge ? 0 : dw);
+            const pivot = new THREE.Group();
+            pivot.position.set(hingeX, doorY0 + doorH / 2, bodyD + doorT / 2);
+            pivot.rotation.y = isLeftHinge ? -openRad : openRad;
+            const leafOffsetX = isLeftHinge ? dw / 2 : -dw / 2;
+            const handleSide = isLeftHinge ? 'right' : 'left';
+            this._buildStyledDoorLeaf(pivot, dw, doorH - gap * 2, doorT, leafOffsetX, 0, 0, styleId, doorMat, mats, isWire, handleSide, mod.z >= 1000);
+            grp.add(pivot);
+          }
+        }
+      } else if (mod.corner === 'L' && mod.armDepth) {
+        const a = Math.min(mod.armDepth, mod.w - 150, mod.d - 150) * S;
+        // L köşe kapakları (iki iç yüze kapak)
+        this._buildStyledDoorLeaf(grp, W - a - gap * 2, H - gap * 2, doorT, a / 2, H / 2, a - doorT / 2, styleId, doorMat, mats, isWire, 'left');
+      }
+
+      return grp;
+    }
+
+    _buildStyledDoorLeaf(parent, w, h, t, x, y, z, styleId, doorMat, mats, isWire, handleMode, isUpper) {
+      const leafGrp = new THREE.Group();
+      leafGrp.position.set(x, y, z);
+
+      if (styleId === 'shaker' && w > 0.16 && h > 0.16) {
+        const f = 0.055;
+        this._addBox(leafGrp, w - 2 * f, h - 2 * f, t * 0.65, 0, 0, -t * 0.12, doorMat, isWire);
+        this._addBox(leafGrp, f, h, t, -w / 2 + f / 2, 0, 0, doorMat, isWire);
+        this._addBox(leafGrp, f, h, t, w / 2 - f / 2, 0, 0, doorMat, isWire);
+        this._addBox(leafGrp, w - 2 * f, f, t, 0, h / 2 - f / 2, 0, doorMat, isWire);
+        this._addBox(leafGrp, w - 2 * f, f, t, 0, -h / 2 + f / 2, 0, doorMat, isWire);
+      } else if (styleId === 'glass') {
+        const f = 0.025;
+        this._addBox(leafGrp, w - 2 * f, h - 2 * f, 0.006, 0, 0, 0, mats.glassMat, isWire);
+        this._addBox(leafGrp, f, h, t, -w / 2 + f / 2, 0, 0, mats.handleMat, isWire);
+        this._addBox(leafGrp, f, h, t, w / 2 - f / 2, 0, 0, mats.handleMat, isWire);
+        this._addBox(leafGrp, w - 2 * f, f, t, 0, h / 2 - f / 2, 0, mats.handleMat, isWire);
+        this._addBox(leafGrp, w - 2 * f, f, t, 0, -h / 2 + f / 2, 0, mats.handleMat, isWire);
+      } else if (styleId === 'grooved' && w > 0.14) {
+        this._addBox(leafGrp, w, h, t * 0.78, 0, 0, -t * 0.1, doorMat, isWire);
+        const slatCount = Math.max(3, Math.floor(w / 0.045));
+        const sw = w / slatCount - 0.004;
+        for (let i = 0; i < slatCount; i++) {
+          const sx = -w / 2 + (i + 0.5) * (w / slatCount);
+          this._addBox(leafGrp, sw, h, t * 0.35, sx, 0, t * 0.32, doorMat, isWire);
+        }
+      } else {
+        this._addBox(leafGrp, w, h, t, 0, 0, 0, doorMat, isWire);
+      }
+
+      // Kulp ekleme (jpull veya none hariç)
+      if (mats.handleCfg.id !== 'none' && styleId !== 'jpull') {
+        const hz = t / 2 + 0.012;
+        if (handleMode === 'drawer' || handleMode === 'horizontal') {
+          this._addBox(leafGrp, Math.min(0.18, w * 0.45), 0.014, 0.02, 0, handleMode === 'horizontal' ? -h / 2 + 0.05 : 0, hz, mats.handleMat, isWire);
+        } else if (handleMode === 'left' || handleMode === 'right') {
+          const hx = handleMode === 'left' ? -w / 2 + 0.035 : w / 2 - 0.035;
+          const hy = isUpper ? -h / 2 + 0.13 : h / 2 - 0.13;
+          if (mats.handleCfg.id === 'knob') {
+            this._addBox(leafGrp, 0.024, 0.024, 0.022, hx, hy, hz, mats.handleMat, isWire);
+          } else {
+            this._addBox(leafGrp, 0.014, 0.16, 0.02, hx, hy, hz, mats.handleMat, isWire);
+          }
+        }
+      }
+
+      parent.add(leafGrp);
+    }
+
+    _buildDecor3D(grp, mod, W, D, H, mats, isWire) {
+      const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.35, wireframe: isWire });
+      if (mod.decorType === 'bar_stool') {
+        const seatMat = new THREE.MeshStandardMaterial({ color: 0x9a6f42, roughness: 0.55, wireframe: isWire });
+        this._addBox(grp, W * 0.85, 0.045, D * 0.85, 0, H - 0.025, D / 2, seatMat, isWire);
+        this._addBox(grp, 0.03, H - 0.04, 0.03, -W * 0.34, (H - 0.04) / 2, D * 0.16, darkMetal, isWire);
+        this._addBox(grp, 0.03, H - 0.04, 0.03, W * 0.34, (H - 0.04) / 2, D * 0.16, darkMetal, isWire);
+        this._addBox(grp, 0.03, H - 0.04, 0.03, -W * 0.34, (H - 0.04) / 2, D * 0.84, darkMetal, isWire);
+        this._addBox(grp, 0.03, H - 0.04, 0.03, W * 0.34, (H - 0.04) / 2, D * 0.84, darkMetal, isWire);
+      } else if (mod.decorType === 'coffee_station') {
+        this._addBox(grp, W * 0.85, H * 0.85, D * 0.8, 0, H * 0.425, D / 2, mats.inoxMat, isWire);
+        this._addBox(grp, W * 0.75, H * 0.2, D * 0.7, 0, H * 0.1, D * 0.58, darkMetal, isWire);
+      } else if (mod.decorType === 'plant_pot') {
+        const potMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.65, wireframe: isWire });
+        const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f6f44, roughness: 0.5, wireframe: isWire });
+        const pot = new THREE.Mesh(new THREE.CylinderGeometry(W * 0.35, W * 0.28, H * 0.42, 16), potMat);
+        pot.position.set(0, H * 0.21, D / 2);
+        grp.add(pot);
+        for (let i = 0; i < 5; i++) {
+          const ang = (i / 5) * Math.PI * 2;
+          const lf = new THREE.Mesh(new THREE.SphereGeometry(W * 0.24, 10, 8), leafMat);
+          lf.scale.set(1.2, 0.45, 0.9);
+          lf.position.set(Math.cos(ang) * W * 0.16, H * 0.62 + (i % 2) * 0.08, D / 2 + Math.sin(ang) * D * 0.16);
+          grp.add(lf);
+        }
+      } else if (mod.decorType === 'pendant_light') {
+        this._addBox(grp, W, 0.05, 0.07, 0, 0.025, D / 2, darkMetal, isWire);
+        this._addBox(grp, 0.015, H - 0.05, 0.015, -W * 0.35, H / 2, D / 2, darkMetal, isWire);
+        this._addBox(grp, 0.015, H - 0.05, 0.015, W * 0.35, H / 2, D / 2, darkMetal, isWire);
+        if (!isWire) {
+          const glow = new THREE.Mesh(new THREE.BoxGeometry(W * 0.95, 0.012, 0.04), new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
+          glow.position.set(0, 0.0, D / 2);
+          grp.add(glow);
+        }
+      }
+    }
+
+    _buildCountertops(countertops, counterMat, isWire, style) {
+      for (const ct of countertops || []) {
+        const W = ct.w * S;
+        const D = ct.d * S;
+        const H = ct.h * S;
+
+        const shape = new THREE.Shape();
+        shape.moveTo(-W / 2, 0);
+        shape.lineTo(W / 2, 0);
+        shape.lineTo(W / 2, -D);
+        shape.lineTo(-W / 2, -D);
+        shape.closePath();
+
+        // Gerçek Evye & Ocak Boşlukları!
+        for (const cut of ct.cutouts || []) {
+          const cw = cut.cutW * S;
+          const cd = cut.cutD * S;
+          const cx = cut.uCenter * S;
+          const cz = -cut.vCenter * S;
+          const hole = new THREE.Path();
+          hole.moveTo(cx - cw / 2, cz + cd / 2);
+          hole.lineTo(cx + cw / 2, cz + cd / 2);
+          hole.lineTo(cx + cw / 2, cz - cd / 2);
+          hole.lineTo(cx - cw / 2, cz - cd / 2);
+          hole.closePath();
+          shape.holes.push(hole);
+        }
+
+        const isBullnose = style && style.countertopProfileId === 'bullnose';
+        const geo = new THREE.ExtrudeGeometry(shape, {
+          depth: H,
+          bevelEnabled: true,
+          bevelThickness: isBullnose ? 0.008 : 0.002,
+          bevelSize: isBullnose ? 0.006 : 0.002,
+          bevelSegments: isBullnose ? 3 : 1
+        });
+        geo.rotateX(-Math.PI / 2);
+        const mesh = new THREE.Mesh(geo, counterMat);
+        mesh.position.set(ct.x * S, ct.z * S, ct.y * S);
+        mesh.rotation.y = -(ct.rotDeg || 0) * Math.PI / 180;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        this.rootGroup.add(mesh);
+
+        // Şelale (Waterfall) yan iniş plakaları
+        if (style && style.countertopProfileId === 'waterfall' && !ct.wallId) {
+          const wfGrp = new THREE.Group();
+          wfGrp.position.set(ct.x * S, 0, ct.y * S);
+          wfGrp.rotation.y = -(ct.rotDeg || 0) * Math.PI / 180;
+          this._addBox(wfGrp, H, ct.z * S, D, -W / 2 + H / 2, (ct.z * S) / 2, D / 2, counterMat, isWire);
+          this._addBox(wfGrp, H, ct.z * S, D, W / 2 - H / 2, (ct.z * S) / 2, D / 2, counterMat, isWire);
+          this.rootGroup.add(wfGrp);
+        }
+
+        // Süpürgelik (40mm)
+        if (ct.hasUpstand) {
+          const up = new THREE.Mesh(new THREE.BoxGeometry(W, 0.04, 0.018), counterMat);
+          const grp = new THREE.Group();
+          grp.position.set(ct.x * S, ct.z * S + H + 0.02, ct.y * S);
+          grp.rotation.y = -(ct.rotDeg || 0) * Math.PI / 180;
+          up.position.set(0, 0, 0.009);
+          grp.add(up);
+          this.rootGroup.add(grp);
+        }
+      }
+    }
+
+    _buildSimpleRuns(runs, mat, isWire) {
+      for (const r of runs || []) {
+        const grp = new THREE.Group();
+        grp.position.set(r.x * S, r.z * S, r.y * S);
+        grp.rotation.y = -(r.rotDeg || 0) * Math.PI / 180;
+        this._addBox(grp, r.w * S, r.h * S, r.d * S, 0, (r.h * S) / 2, (r.d * S) / 2, mat, isWire);
+        this.rootGroup.add(grp);
+      }
+    }
+
+    _buildUnderCabinetLeds(proj) {
+      const ledMat = new THREE.MeshBasicMaterial({ color: 0xfff3d6 });
+      for (const m of proj.modules || []) {
+        if (m.category === 'wall' && (m.z || 0) >= 1200) {
+          const grp = new THREE.Group();
+          grp.position.set(m.x * S, m.z * S - 0.004, m.y * S);
+          grp.rotation.y = -(m.rotDeg || 0) * Math.PI / 180;
+          const strip = new THREE.Mesh(new THREE.BoxGeometry((m.w - 40) * S, 0.006, 0.014), ledMat);
+          strip.position.set(0, 0, 0.05);
+          grp.add(strip);
+          this.rootGroup.add(grp);
+        }
+      }
+    }
+
+    _updateWallCutaways() {
+      if (!this.wallEntries.length) return;
+      const cx = this.camera.position.x;
+      const cz = this.camera.position.z;
+      for (const entry of this.wallEntries) {
+        if (!this.autoCutawayWalls) {
+          entry.group.visible = true;
+          continue;
+        }
+        // Tepe görünümünde tüm duvarları göster
+        if (this.camera.position.y > 4.6) {
+          entry.group.visible = true;
+          continue;
+        }
+        const dot = (cx - entry.midX) * entry.nx + (cz - entry.midZ) * entry.nz;
+        entry.group.visible = dot > -0.1;
+      }
+    }
+
+    _animate() {
+      if (this.isDisposed) return;
+      requestAnimationFrame(() => this._animate());
+      if (this.controls) this.controls.update();
+      this._updateWallCutaways();
+      if (this.composer && this.store.ui.renderMode === 'render') {
+        this.composer.render();
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
+    }
+
+    dispose() {
+      this.isDisposed = true;
+      if (this._ro) this._ro.disconnect();
+      this.renderer.dispose();
+    }
+  }
+
+  global.ADekoScene3D = ADekoScene3D;
+})(window);

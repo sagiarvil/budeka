@@ -1,0 +1,310 @@
+/**
+ * BUDEKA CAD/CAM — Parametrik Modül, Dekorasyon & Özel Modül Kütüphanesi
+ */
+(function (global) {
+  'use strict';
+
+  const CUSTOM_STORAGE_KEY = 'BUDEKA_CUSTOM_MODULES_V1';
+
+  const MODULE_CATEGORIES = [
+    { id: 'all', name: 'Tümü' },
+    { id: 'base', name: 'Alt Dolaplar' },
+    { id: 'wall', name: 'Üst Dolaplar' },
+    { id: 'tall', name: 'Boy & Kiler' },
+    { id: 'appliance', name: 'Ankastre & Evye' },
+    { id: 'island', name: 'Ada & Bar' },
+    { id: 'wardrobe', name: 'Gardırop & Ray' },
+    { id: 'bath', name: 'Banyo & TV' },
+    { id: 'decor', name: 'Dekor & Işık' },
+    { id: 'custom', name: 'Özel Modüllerim' }
+  ];
+
+  const MODULE_CATALOG = [
+    {
+      id: 'base_1d_45', code: 'A45', category: 'base', name: 'Tek Kapaklı Alt Dolap (45)',
+      w: 450, d: 580, h: 720, z: 100, minW: 250, maxW: 600, minD: 350, maxD: 750, minH: 500, maxH: 900,
+      doorCount: 1, drawerCount: 0, shelfCount: 1, dividerCount: 0, hasPlinth: true, countertopEligible: true,
+      topRailOnly: false, appliance: null, desc: 'Standart tek kapaklı, 1 ara raflı alt modül'
+    },
+    {
+      id: 'base_1d_60', code: 'A60', category: 'base', name: 'Tek Kapaklı Alt Dolap (60)',
+      w: 600, d: 580, h: 720, z: 100, minW: 300, maxW: 650, minD: 350, maxD: 750, minH: 500, maxH: 900,
+      doorCount: 1, drawerCount: 0, shelfCount: 1, dividerCount: 0, hasPlinth: true, countertopEligible: true,
+      appliance: null, desc: 'Geniş tek kapaklı alt dolap modülü'
+    },
+    {
+      id: 'base_2d_80', code: 'A80', category: 'base', name: 'Çift Kapaklı Alt Dolap (80)',
+      w: 800, d: 580, h: 720, z: 100, minW: 600, maxW: 1200, minD: 350, maxD: 750, minH: 500, maxH: 900,
+      doorCount: 2, drawerCount: 0, shelfCount: 1, dividerCount: 0, hasPlinth: true, countertopEligible: true,
+      appliance: null, desc: 'Çift kapaklı, 1 raflı standart alt modül'
+    },
+    {
+      id: 'base_3dr_60', code: 'Ç3-60', category: 'base', name: '3 Çekmeceli Alt Modül (60)',
+      w: 600, d: 580, h: 720, z: 100, minW: 400, maxW: 1000, minD: 400, maxD: 750, minH: 600, maxH: 900,
+      doorCount: 0, drawerCount: 3, shelfCount: 0, dividerCount: 0, hasPlinth: true, countertopEligible: true,
+      appliance: null, desc: '1 kaşıklık + 2 derin tencere çekmecesi (Tandem ray)'
+    },
+    {
+      id: 'base_3dr_90', code: 'Ç3-90', category: 'base', name: '3 Çekmeceli Geniş Modül (90)',
+      w: 900, d: 580, h: 720, z: 100, minW: 600, maxW: 1200, minD: 400, maxD: 750, minH: 600, maxH: 900,
+      doorCount: 0, drawerCount: 3, shelfCount: 0, dividerCount: 0, hasPlinth: true, countertopEligible: true,
+      appliance: null, desc: '90 cm geniş tencere-tava çekmeceli modül'
+    },
+    {
+      id: 'base_4dr_45', code: 'Ç4-45', category: 'base', name: '4 Çekmeceli Kaşıklık (45)',
+      w: 450, d: 580, h: 720, z: 100, minW: 350, maxW: 700, minD: 400, maxD: 750, minH: 600, maxH: 900,
+      doorCount: 0, drawerCount: 4, shelfCount: 0, dividerCount: 0, hasPlinth: true, countertopEligible: true,
+      appliance: null, desc: '4 eşit/kademeli çekmeceli alt dolap'
+    },
+    {
+      id: 'base_bottle_20', code: 'Ş20', category: 'base', name: 'Şişelik / Raylı Kiler (20)',
+      w: 200, d: 580, h: 720, z: 100, minW: 150, maxW: 350, minD: 400, maxD: 700, minH: 600, maxH: 900,
+      doorCount: 0, drawerCount: 1, shelfCount: 2, dividerCount: 0, hasPlinth: true, countertopEligible: true,
+      pullOut: true, appliance: null, desc: 'Teleskopik raylı dar yağdanlık/şişelik'
+    },
+    {
+      id: 'base_sink_80', code: 'EV80', category: 'base', name: 'Evye Altı Dolabı + Evye (80)',
+      w: 800, d: 580, h: 720, z: 100, minW: 600, maxW: 1200, minD: 450, maxD: 750, minH: 600, maxH: 900,
+      doorCount: 2, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: true, countertopEligible: true,
+      topRailOnly: true, hasBack: false, appliance: 'sink', desc: 'Üst kayıtlı, su tesisatı açık, paslanmaz evye + bataryalı'
+    },
+    {
+      id: 'base_oven_60', code: 'FR60', category: 'base', name: 'Ankastre Fırın + Ocak Modülü (60)',
+      w: 600, d: 580, h: 720, z: 100, minW: 580, maxW: 900, minD: 540, maxD: 750, minH: 680, maxH: 850,
+      doorCount: 0, drawerCount: 1, shelfCount: 1, dividerCount: 0, hasPlinth: true, countertopEligible: true,
+      topRailOnly: true, appliance: 'oven_hob', desc: '60 cm ankastre fırın nişi, alt tava çekmecesi + 4 gözlü ocak'
+    },
+    {
+      id: 'base_dw_60', code: 'BM60', category: 'base', name: 'Ankastre Bulaşık Makinesi (60)',
+      w: 600, d: 580, h: 720, z: 100, minW: 450, maxW: 650, minD: 550, maxD: 650, minH: 700, maxH: 850,
+      doorCount: 1, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: true, countertopEligible: true,
+      isApplianceSlot: true, appliance: 'dishwasher', desc: 'Tam ankastre bulaşık makinesi kapağı ve gizli kontrol'
+    },
+    {
+      id: 'base_corner_l90', code: 'K90', category: 'base', name: 'L Köşe Alt Dolap (90×90)',
+      w: 900, d: 900, h: 720, z: 100, minW: 800, maxW: 1100, minD: 800, maxD: 1100, minH: 600, maxH: 900,
+      doorCount: 2, drawerCount: 0, shelfCount: 1, dividerCount: 0, hasPlinth: true, countertopEligible: true,
+      corner: 'L', armDepth: 580, appliance: null, desc: 'L tipi köşe dönüş alt dolap (sepet mekanizma uyumlu)'
+    },
+    {
+      id: 'base_blind_105', code: 'KK105', category: 'base', name: 'Kör Köşe Alt Dolap (105)',
+      w: 1050, d: 580, h: 720, z: 100, minW: 950, maxW: 1250, minD: 500, maxD: 650, minH: 600, maxH: 900,
+      doorCount: 1, drawerCount: 0, shelfCount: 1, dividerCount: 0, hasPlinth: true, countertopEligible: true,
+      blindCorner: true, appliance: null, desc: 'Kör köşe fasulye/kiler mekanizmalı alt dolap'
+    },
+    {
+      id: 'wall_1d_45', code: 'Ü45', category: 'wall', name: 'Tek Kapaklı Üst Dolap (45)',
+      w: 450, d: 330, h: 720, z: 1450, minW: 250, maxW: 600, minD: 280, maxD: 450, minH: 400, maxH: 1100,
+      doorCount: 1, drawerCount: 0, shelfCount: 2, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      hasCrown: true, appliance: null, desc: '2 raflı tek kapaklı standart duvar dolabı'
+    },
+    {
+      id: 'wall_2d_80', code: 'Ü80', category: 'wall', name: 'Çift Kapaklı Üst Dolap (80)',
+      w: 800, d: 330, h: 720, z: 1450, minW: 600, maxW: 1200, minD: 280, maxD: 450, minH: 400, maxH: 1100,
+      doorCount: 2, drawerCount: 0, shelfCount: 2, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      hasCrown: true, appliance: null, desc: '2 raflı çift kapaklı üst modül'
+    },
+    {
+      id: 'wall_lift_80', code: 'ÜK80', category: 'wall', name: 'Kalkar Kapaklı Üst Dolap (80)',
+      w: 800, d: 330, h: 720, z: 1450, minW: 500, maxW: 1200, minD: 280, maxD: 450, minH: 450, maxH: 950,
+      doorCount: 2, drawerCount: 0, shelfCount: 1, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      liftDoor: true, hasCrown: true, appliance: null, desc: 'Aventos HF çift katlanır kalkar kapaklı üst dolap'
+    },
+    {
+      id: 'wall_glass_60', code: 'ÜC60', category: 'wall', name: 'Cam Kapaklı Vitrin Üst (60)',
+      w: 600, d: 330, h: 720, z: 1450, minW: 400, maxW: 1000, minD: 280, maxD: 450, minH: 450, maxH: 1050,
+      doorCount: 2, drawerCount: 0, shelfCount: 2, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      glass: true, hasCrown: true, appliance: null, desc: 'Alüminyum çerçeveli füme camlı ve iç aydınlatmalı vitrin'
+    },
+    {
+      id: 'wall_hood_60', code: 'ÜD60', category: 'wall', name: 'Davlumbaz Üst Dolabı (60)',
+      w: 600, d: 330, h: 580, z: 1590, minW: 550, maxW: 900, minD: 280, maxD: 450, minH: 350, maxH: 850,
+      doorCount: 2, drawerCount: 0, shelfCount: 1, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      hasCrown: true, appliance: 'built_hood', desc: 'Ocak üstü gömme aspiratör/davlumbaz dolabı'
+    },
+    {
+      id: 'wall_corner_60', code: 'ÜK60', category: 'wall', name: 'Köşe Üst Dolap (60×60)',
+      w: 600, d: 600, h: 720, z: 1450, minW: 550, maxW: 750, minD: 550, maxD: 750, minH: 450, maxH: 1050,
+      doorCount: 1, drawerCount: 0, shelfCount: 2, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      corner: 'L', armDepth: 330, hasCrown: true, appliance: null, desc: 'L köşe dönüş duvar dolabı'
+    },
+    {
+      id: 'wall_open_30', code: 'ÜR30', category: 'wall', name: 'Açık Raf / Baharatlık (30)',
+      w: 300, d: 310, h: 720, z: 1450, minW: 150, maxW: 600, minD: 220, maxD: 400, minH: 400, maxH: 1050,
+      doorCount: 0, drawerCount: 0, shelfCount: 3, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      openShelf: true, hasCrown: true, appliance: null, desc: 'Kapaksız dekoratif ahşap açık raf modülü'
+    },
+    {
+      id: 'tall_pantry_60', code: 'B60', category: 'tall', name: 'Boy Kiler Dolabı (60)',
+      w: 600, d: 580, h: 2070, z: 100, minW: 350, maxW: 900, minD: 400, maxD: 700, minH: 1800, maxH: 2500,
+      doorCount: 2, drawerCount: 0, shelfCount: 5, dividerCount: 0, hasPlinth: true, countertopEligible: false,
+      hasCrown: true, appliance: null, desc: 'Çift parçalı kapaklı tam boy kiler dolabı'
+    },
+    {
+      id: 'tall_oven_60', code: 'BF60', category: 'tall', name: 'Boy Ankastre Fırın + Mikrodalga (60)',
+      w: 600, d: 580, h: 2070, z: 100, minW: 580, maxW: 700, minD: 550, maxD: 700, minH: 1900, maxH: 2500,
+      doorCount: 2, drawerCount: 2, shelfCount: 2, dividerCount: 0, hasPlinth: true, countertopEligible: false,
+      hasCrown: true, appliance: 'tall_oven_mw', desc: 'Ergonomik boy fırın + mikrodalga + alt 2 çekmece kulesi'
+    },
+    {
+      id: 'tall_fridge_80', code: 'BZ80', category: 'tall', name: 'Buzdolabı Kabini & Üst Dolap (80)',
+      w: 800, d: 650, h: 2070, z: 100, minW: 650, maxW: 1050, minD: 580, maxD: 800, minH: 1950, maxH: 2500,
+      doorCount: 2, drawerCount: 0, shelfCount: 1, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      hasCrown: true, appliance: 'fridge_cabinet', desc: 'Yan dikmeli buzdolabı nişi + üst kapaklı dolap'
+    },
+    {
+      id: 'app_fridge_75', code: 'BZ-75', category: 'appliance', name: 'Inox Buzdolabı (75)',
+      w: 750, d: 700, h: 1900, z: 0, minW: 600, maxW: 1000, minD: 600, maxD: 850, minH: 1650, maxH: 2150,
+      doorCount: 2, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isStandaloneAppliance: true, appliance: 'fridge', desc: 'Kombi no-frost paslanmaz çelik buzdolabı'
+    },
+    {
+      id: 'app_hood_60', code: 'DV60', category: 'appliance', name: 'T-Tipi Duvar Davlumbazı (60)',
+      w: 600, d: 480, h: 750, z: 1450, minW: 550, maxW: 950, minD: 420, maxD: 600, minH: 500, maxH: 1100,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isStandaloneAppliance: true, appliance: 'wall_hood', desc: 'Cam/Inox baca tip dekoratif davlumbaz'
+    },
+    {
+      id: 'island_180', code: 'ADA180', category: 'island', name: 'Mutfak Ada Modülü (180×90)',
+      w: 1800, d: 900, h: 720, z: 100, minW: 1000, maxW: 3000, minD: 700, maxD: 1200, minH: 680, maxH: 950,
+      doorCount: 3, drawerCount: 3, shelfCount: 2, dividerCount: 1, hasPlinth: true, countertopEligible: true,
+      islandBarOverhang: 280, appliance: null, desc: 'Ön çekmeceli, arka oturma çıkıntılı ada ünitesi'
+    },
+    {
+      id: 'island_sink_180', code: 'ADA-EV', category: 'island', name: 'Evyeli Mutfak Adası (180×95)',
+      w: 1800, d: 950, h: 720, z: 100, minW: 1200, maxW: 3000, minD: 750, maxD: 1250, minH: 680, maxH: 950,
+      doorCount: 4, drawerCount: 2, shelfCount: 1, dividerCount: 1, hasPlinth: true, countertopEligible: true,
+      islandBarOverhang: 280, appliance: 'sink', desc: 'Ada üstü evyeli ve bar oturmalı merkez ünite'
+    },
+    {
+      id: 'wardrobe_slide_180', code: 'GD-R180', category: 'wardrobe', name: 'Sürgü Kapaklı Gardırop (180)',
+      w: 1800, d: 620, h: 2300, z: 100, minW: 1200, maxW: 3000, minD: 520, maxD: 750, minH: 1900, maxH: 2700,
+      doorCount: 2, drawerCount: 3, shelfCount: 6, dividerCount: 1, hasPlinth: true, countertopEligible: false,
+      sliding: true, hasCrown: false, appliance: null, desc: 'Alüminyum raylı sürgü kapak, iç dikey bölmeli, raf ve askı borulu'
+    },
+    {
+      id: 'wardrobe_hinged_100', code: 'GD100', category: 'wardrobe', name: 'Menteşeli Çift Kapak Gardırop (100)',
+      w: 1000, d: 580, h: 2200, z: 100, minW: 700, maxW: 1300, minD: 480, maxD: 700, minH: 1800, maxH: 2700,
+      doorCount: 2, drawerCount: 2, shelfCount: 4, dividerCount: 0, hasPlinth: true, countertopEligible: false,
+      appliance: null, desc: 'Askı borulu, 2 iç çekmeceli ve üst yüklüklü gardırop'
+    },
+    {
+      id: 'bath_vanity_100', code: 'BN100', category: 'bath', name: 'Asma Banyo Lavabo Dolabı (100)',
+      w: 1000, d: 480, h: 520, z: 330, minW: 550, maxW: 1500, minD: 380, maxD: 560, minH: 400, maxH: 750,
+      doorCount: 0, drawerCount: 2, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      appliance: 'bath_sink', desc: 'Duvara asılı çift çekmeceli seramik lavabolu banyo dolabı'
+    },
+    {
+      id: 'bath_mirror_100', code: 'BNA100', category: 'bath', name: 'LED Ayna Dolabı (100)',
+      w: 1000, d: 160, h: 700, z: 1200, minW: 500, maxW: 1500, minD: 120, maxD: 220, minH: 500, maxH: 1000,
+      doorCount: 2, drawerCount: 0, shelfCount: 2, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      mirrorFront: true, appliance: null, desc: 'Gizli etraf LED aydınlatmalı aynalı üst banyo dolabı'
+    },
+    {
+      id: 'tv_console_200', code: 'TV200', category: 'bath', name: 'TV Alt Konsol Ünitesi (200)',
+      w: 2000, d: 420, h: 420, z: 220, minW: 1200, maxW: 3200, minD: 320, maxD: 550, minH: 300, maxH: 600,
+      doorCount: 2, drawerCount: 2, shelfCount: 1, dividerCount: 1, hasPlinth: false, countertopEligible: false,
+      appliance: null, desc: 'Modern asma/ayaklı salon TV alt konsol modülü'
+    },
+    {
+      id: 'decor_stool', code: 'TAB1', category: 'decor', name: 'Bar Taburesi (Ada Oturma)',
+      w: 420, d: 420, h: 760, z: 0, minW: 350, maxW: 550, minD: 350, maxD: 550, minH: 600, maxH: 850,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'bar_stool', desc: 'Ada önüne yerleştirilen ahşap/metal bar taburesi'
+    },
+    {
+      id: 'decor_coffee', code: 'KAH1', category: 'decor', name: 'Espresso Makinesi & Fincan Seti',
+      w: 320, d: 340, h: 360, z: 858, minW: 250, maxW: 450, minD: 250, maxD: 450, minH: 250, maxH: 450,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'coffee_station', desc: 'Tezgah üstü kahve köşesi dekor objesi'
+    },
+    {
+      id: 'decor_plant', code: 'BTK1', category: 'decor', name: 'Seramik Saksıda Monstera Bitkisi',
+      w: 340, d: 340, h: 680, z: 0, minW: 240, maxW: 550, minD: 240, maxD: 550, minH: 350, maxH: 1300,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'plant_pot', desc: 'İç mekan canlı yeşil saksı dekoru'
+    },
+    {
+      id: 'decor_pendant', code: 'SRK1', category: 'decor', name: 'Sarkıt Lineer Avize (120)',
+      w: 1200, d: 140, h: 650, z: 1850, minW: 500, maxW: 2200, minD: 100, maxD: 350, minH: 300, maxH: 1000,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'pendant_light', desc: 'Ada / masa üstü sıcak LED lineer sarkıt avize'
+    }
+  ];
+
+  function loadCustomModules() {
+    try {
+      const raw = global.localStorage.getItem(CUSTOM_STORAGE_KEY);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : [];
+    } catch (_e) {
+      return [];
+    }
+  }
+
+  function saveCustomModule(modSpec) {
+    const list = loadCustomModules().filter((m) => m.id !== modSpec.id);
+    list.unshift(modSpec);
+    try {
+      global.localStorage.setItem(CUSTOM_STORAGE_KEY, JSON.stringify(list));
+    } catch (_e) {}
+    return list;
+  }
+
+  function deleteCustomModule(id) {
+    const list = loadCustomModules().filter((m) => m.id !== id);
+    try {
+      global.localStorage.setItem(CUSTOM_STORAGE_KEY, JSON.stringify(list));
+    } catch (_e) {}
+    return list;
+  }
+
+  function getAllModules() {
+    return [...loadCustomModules(), ...MODULE_CATALOG];
+  }
+
+  function getById(id) {
+    return getAllModules().find((m) => m.id === id) || null;
+  }
+
+  const PINNED_STORAGE_KEY = 'BUDEKA_PINNED_MODULES_V1';
+  const DEFAULT_PINNED_IDS = ['base_1d_60', 'base_3dr_60', 'base_sink_80', 'wall_2d_80', 'base_corner_90', 'base_oven_60'];
+
+  function getPinnedIds() {
+    try {
+      const raw = global.localStorage.getItem(PINNED_STORAGE_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return arr;
+      }
+    } catch (_e) {}
+    return [...DEFAULT_PINNED_IDS];
+  }
+
+  function pinModule(id) {
+    const list = getPinnedIds().filter((x) => x !== id);
+    list.unshift(id);
+    try { global.localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(list)); } catch (_e) {}
+    return list;
+  }
+
+  function unpinModule(id) {
+    const list = getPinnedIds().filter((x) => x !== id);
+    try { global.localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(list)); } catch (_e) {}
+    return list;
+  }
+
+  global.ADekoCatalog = {
+    MODULE_CATEGORIES,
+    MODULE_CATALOG,
+    loadCustomModules,
+    saveCustomModule,
+    deleteCustomModule,
+    getAllModules,
+    getById,
+    getPinnedIds,
+    pinModule,
+    unpinModule
+  };
+})(window);
