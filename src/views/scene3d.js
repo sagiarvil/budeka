@@ -1066,9 +1066,10 @@
       }
 
       // 0b. Eğimli Çatı Altı Kesimli Modül
+      if(mod.slopeCut&&global.BudekaSlope){try{const design=global.BudekaSlope.layout(mod);for(const p of design.parts){if(p.group==='door'&&hideDoors)continue;const shape=new THREE.Shape();p.profileXY.forEach(([x,y],i)=>i?shape.lineTo(x*S,y*S):shape.moveTo(x*S,y*S));shape.closePath();const geo=new THREE.ExtrudeGeometry(shape,{depth:(p.z1-p.z0)*S,bevelEnabled:false});const mesh=new THREE.Mesh(geo,p.group==='door'?mats.doorMat:p.group==='back'?mats.bodyMat:mats.bodyMat);mesh.position.z=p.z0*S;mesh.castShadow=true;mesh.receiveShadow=true;grp.add(mesh);}return grp;}catch(e){console.warn('Eğimli panel:',e.message);}}
       if (mod.slopeCut) {
-        const hL = Math.min(mod.h, mod.slopeCut.leftMaxH) * S;
-        const hR = Math.min(mod.h, mod.slopeCut.rightMaxH) * S;
+        const hL = Math.max(0,Math.min(mod.h, mod.slopeCut.leftMaxH)) * S;
+        const hR = Math.max(0,Math.min(mod.h, mod.slopeCut.rightMaxH)) * S;
         const sh = new THREE.Shape();
         sh.moveTo(-W / 2, 0);
         sh.lineTo(W / 2, 0);

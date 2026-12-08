@@ -309,22 +309,10 @@
     if (Math.abs(h0 - h1) < 10) return null;
 
     const wm = wallMetrics(wall);
-    const halfT = (wall.thickness || 150) / 2;
-    const ix1 = wall.x1 + wm.nx * halfT;
-    const iy1 = wall.y1 + wm.ny * halfT;
-    const along = (mod.x - ix1) * wm.tx + (mod.y - iy1) * wm.ty;
-    const tL = (along - mod.w / 2) / wm.len;
-    const tR = (along + mod.w / 2) / wm.len;
-    const ceilL = getWallHeightAt(wall, tL);
-    const ceilR = getWallHeightAt(wall, tR);
-    const modTop = (mod.z || 0) + mod.h;
-    if (modTop <= ceilL && modTop <= ceilR) return null;
-
-    return {
-      leftMaxH: Math.max(200, ceilL - (mod.z || 0)),
-      rightMaxH: Math.max(200, ceilR - (mod.z || 0)),
-      wallName: wall.name || wall.id
-    };
+    const heightAt=(u,v)=>{const p=moduleLocalToWorld(mod,u,v),t=((p.x-wall.x1)*wm.tx+(p.y-wall.y1)*wm.ty)/wm.len;return h0+(h1-h0)*Math.max(0,Math.min(1,t))-(mod.z||0);};
+    const L=heightAt(-mod.w/2,0),R=heightAt(mod.w/2,0),FL=heightAt(-mod.w/2,mod.d),FR=heightAt(mod.w/2,mod.d);
+    if(Math.min(L,R,FL,FR)>=mod.h)return null;
+    return {leftMaxH:Math.min(L,FL),rightMaxH:Math.min(R,FR),nonParallel:Math.abs(L-FL)>.1||Math.abs(R-FR)>.1,wallName:wall.name||wall.id};
   }
 
   function detectIssues(project) {

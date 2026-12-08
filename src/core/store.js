@@ -151,6 +151,7 @@
       if(global.BudekaProject){global.BudekaProject.ensure(this.project);global.BudekaProject.sync(this.project);}
       this.issues = global.ADekoGeometry.detectIssues(this.project);
       if(global.BudekaPlacement)this.issues.push(...global.BudekaPlacement.warnings(this.project));
+      if(global.BudekaSlope)for(const m of this.project.modules){if(!m.slopeCut||m.isDecor||m.isStandaloneAppliance)continue;try{global.BudekaSlope.layout(m);this.issues.push({type:'slope_review',severity:'warn',moduleIds:[m.id],message:(m.name||m.code)+': eğimli panel birleşimleri üretim öncesi doğrulanmalıdır'});}catch(e){this.issues.push({type:'slope_invalid',severity:'error',moduleIds:[m.id],message:(m.name||m.code)+': '+e.message});}}
       if(global.BudekaFurniture)for(const m of this.project.modules){if(!m.panelConfig)continue;try{if(!global.BudekaFurniture.supports(m))throw Error('Özel panel dolabı engel, eğim veya desteklenmeyen bölme içeriyor');global.BudekaFurniture.panels(m,this.project.globalStyle||{},global.ADekoMaterials);}catch(e){this.issues.push({type:'panel_invalid',severity:'error',moduleIds:[m.id],message:(m.name||m.code)+': '+e.message});}}
       if (walls.length && !walls.some((w) => w.id === this.ui.elevationWallId)) {
         this.ui.elevationWallId = walls[0].id;

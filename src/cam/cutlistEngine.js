@@ -48,6 +48,7 @@
 
     for (const mod of project.modules || []) {
       if (mod.isStandaloneAppliance || mod.isDecor) continue;
+      if(mod.slopeCut)throw Error((mod.name||mod.code)+': eğimli panel için otomatik dikdörtgen kesim listesi güvenli değil. Teknik teslim > Eğimli panel geometrisi raporunu kullanın.');
       if(mod.panelConfig){
         const F=global.BudekaFurniture;if(!F||!F.supports(mod))throw Error((mod.name||mod.code)+': özel panel geometrisi desteklenmiyor');
         for(const p of F.panels(mod,style,M)){
