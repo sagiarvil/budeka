@@ -29,8 +29,11 @@ def render(raw,width,height,samples):
         with tempfile.TemporaryDirectory(prefix='budeka-cycles-') as d:
             source=Path(d)/'scene.glb';target=Path(d)/'render.png';log=Path(d)/'render.log'
             source.write_bytes(raw)
+            env=os.environ.copy()
+            for key in ('PYTHONHOME','PYTHONPATH','PYTHONUSERBASE'):env.pop(key,None)
+            if os.name!='nt' and blender.startswith('/usr/bin/'):env.pop('LD_LIBRARY_PATH',None)
             with log.open('wb') as out:
-                r=subprocess.run([blender,'--background','--factory-startup','--disable-autoexec','--python-exit-code','1','--python',str(ROOT/'studio_cycles_worker.py'),'--',str(source),str(target),str(width),str(height),str(samples)],stdout=out,stderr=subprocess.STDOUT,timeout=1800)
+                r=subprocess.run([blender,'--background','--factory-startup','--disable-autoexec','--python-exit-code','1','--python',str(ROOT/'studio_cycles_worker.py'),'--',str(source),str(target),str(width),str(height),str(samples)],stdout=out,stderr=subprocess.STDOUT,timeout=1800,env=env)
             if r.returncode or not target.is_file():
                 tail=log.read_bytes()[-3000:].decode('utf-8','replace')
                 raise RuntimeError('Cycles render başarısız: '+tail)
