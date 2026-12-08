@@ -1,0 +1,19 @@
+import functools,threading,socketserver,sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+ROOT=Path(__file__).resolve().parent.parent
+sys.path.insert(0,str(ROOT))
+from serve_budeka import StudioHandler
+with socketserver.TCPServer(('127.0.0.1',0),functools.partial(StudioHandler,directory=str(ROOT))) as server:
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    with sync_playwright() as p:
+        browser=p.chromium.launch(headless=True,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+        page=browser.new_page(viewport={'width':1200,'height':800})
+        page.goto(f'http://127.0.0.1:{server.server_address[1]}/index.html')
+        page.wait_for_selector('.studio-nav')
+        assert page.evaluate('()=>BudekaPro.availability()')
+        info=page.evaluate("""async()=>{const T=THREE,a=BUDEKAAppInstance;const root=new T.Group();root.add(new T.Mesh(new T.BoxGeometry(.5,.5,.5),new T.MeshStandardMaterial({color:0xe0b890})));const bytes=await new Promise((res,rej)=>new ThreeExporters.GLTFExporter().parse(root,res,rej,{binary:true}));const file=new File([bytes],'test.glb',{type:'model/gltf-binary'});const m=await BudekaPro.importFile(file,a.store);if(m.w!==500||m.h!==500||m.d!==500||!m.assetGLB)throw Error('GLB dimensions');a.scene3d.rebuildScene();const mesh=a.scene3d.moduleMeshes.get(m.id);if(!mesh.children.length)throw Error('GLB not mounted');const scene=new T.Scene();scene.add(root);const light=new T.DirectionalLight(0xffffff,3);light.position.set(2,4,3);scene.add(light);const camera=new T.PerspectiveCamera(45,1,.1,20);camera.position.set(1,1,2);camera.lookAt(0,0,0);const r=await BudekaPro.trace({scene,rootGroup:root,camera,renderer:{toneMappingExposure:1}},{width:64,height:64,samples:2});const image=new Image();image.src=r.uri;await image.decode();const c=document.createElement('canvas');c.width=64;c.height=64;const ctx=c.getContext('2d');ctx.drawImage(image,0,0);const data=ctx.getImageData(0,0,64,64).data;let min=255,max=0;for(let i=0;i<data.length;i+=4){min=Math.min(min,data[i]);max=Math.max(max,data[i]);}return {samples:r.samples,width:image.naturalWidth,range:max-min};}""")
+        assert info['samples']>=2 and info['width']==64 and info['range']>10,info
+        print('PASS: real GLB parse/mount and non-uniform physical GPU samples',info)
+        browser.close()
+    server.shutdown()

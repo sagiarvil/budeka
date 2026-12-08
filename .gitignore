@@ -6,3 +6,7 @@ __pycache__/
 .env.*
 *.mp4
 *.log
+
+vendor/three-pro-bundle.js
+vendor/three-pro-bundle.stamp
+vendor/three-pro-bundle.tmp.js
