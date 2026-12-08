@@ -154,6 +154,54 @@
       this.cache.set(key, tex);
       return tex;
     }
+
+    getPBRBump(kind) {
+      const key = `bump_${kind}`;
+      if (this.cache.has(key)) return this.cache.get(key);
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, 256, 256);
+      if (kind === 'wood') {
+        ctx.strokeStyle = '#606060';
+        ctx.globalAlpha = 0.45;
+        for (let i = 0; i < 64; i++) {
+          const x = (i / 64) * 256;
+          ctx.lineWidth = 1 + (i % 2);
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.bezierCurveTo(x + Math.sin(i) * 4, 85, x - Math.cos(i) * 4, 170, x, 256);
+          ctx.stroke();
+        }
+      } else if (kind === 'tile' || kind === 'subway') {
+        ctx.strokeStyle = '#2A2A2A';
+        ctx.lineWidth = 3;
+        const rows = kind === 'subway' ? 8 : 2;
+        const cols = kind === 'subway' ? 4 : 2;
+        const rh = 256 / rows;
+        const cw = 256 / cols;
+        for (let r = 0; r < rows; r++) {
+          const y = r * rh;
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+          const off = kind === 'subway' ? (r % 2) * (cw / 2) : 0;
+          for (let col = 0; col <= cols; col++) {
+            const x = (col * cw + off) % 256;
+            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + rh); ctx.stroke();
+          }
+        }
+      } else {
+        for (let i = 0; i < 420; i++) {
+          ctx.fillStyle = i % 2 === 0 ? '#929292' : '#6E6E6E';
+          ctx.fillRect((i * 53) % 256, (i * 97) % 256, 2, 2);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      if (kind === 'tile' || kind === 'subway') tex.repeat.set(4, 4);
+      this.cache.set(key, tex);
+      return tex;
+    }
   }
 
   class ADekoScene3D {
@@ -370,14 +418,51 @@
       this.controls.update();
     }
 
-    captureSnapshotPNG() {
+    captureSnapshotPNG(scaleMult) {
       this._updateWallCutaways();
       const prevPR = this.renderer.getPixelRatio();
-      this.renderer.setPixelRatio(Math.min(2.5, (window.devicePixelRatio || 1) * 1.5));
-      this.renderer.render(this.scene, this.camera);
+      const mult = Math.max(1, Math.min(3, Number(scaleMult) || 1.5));
+      this.renderer.setPixelRatio(Math.min(3, (window.devicePixelRatio || 1) * mult));
+      if (this.composer && this.store.ui.renderMode === 'render') {
+        this.composer.render();
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
       const dataUrl = this.renderer.domElement.toDataURL('image/png');
       this.renderer.setPixelRatio(prevPR);
       return dataUrl;
+    }
+
+    exportOBJ() {
+      if (!window.ThreeExporters || typeof window.ThreeExporters.OBJExporter !== 'function') {
+        throw new Error('OBJExporter yüklenemedi');
+      }
+      const exporter = new window.ThreeExporters.OBJExporter();
+      return exporter.parse(this.rootGroup);
+    }
+
+    exportSTL() {
+      if (!window.ThreeExporters || typeof window.ThreeExporters.STLExporter !== 'function') {
+        throw new Error('STLExporter yüklenemedi');
+      }
+      const exporter = new window.ThreeExporters.STLExporter();
+      return exporter.parse(this.rootGroup, { binary: false });
+    }
+
+    exportGLB() {
+      return new Promise((resolve, reject) => {
+        if (!window.ThreeExporters || typeof window.ThreeExporters.GLTFExporter !== 'function') {
+          reject(new Error('GLTFExporter yüklenemedi'));
+          return;
+        }
+        const exporter = new window.ThreeExporters.GLTFExporter();
+        exporter.parse(
+          this.rootGroup,
+          (res) => resolve(res),
+          (err) => reject(err),
+          { binary: true }
+        );
+      });
     }
 
     requestRebuild() {
@@ -431,23 +516,36 @@
       }
 
       const mats = this._createSceneMaterials(style, isWire);
+      const layerVis = (id) => this.store.isLayerVisible(id);
 
-      // 1. Zemin
+      // 1. Zemin (Kapalı Oda Poligonları + Genel Döşeme)
       this._buildFloor(proj, mats.floorMat);
 
       // 2. Duvarlar + Kapı/Pencere Boşlukları (Eğimli & Kavisli Desteği)
-      this._buildWalls(proj, mats.wallMat, isWire);
+      if (layerVis('walls')) {
+        this._buildWalls(proj, mats.wallMat, isWire);
+        this._buildColumns(proj, mats.wallMat, isWire);
+      }
+      if (layerVis('mep')) {
+        this._buildMepPoints(proj, mats.inoxMat, isWire);
+      }
 
-      // 3. Kolonlar & MEP Tesisat Noktaları
-      this._buildColumns(proj, mats.wallMat, isWire);
-      this._buildMepPoints(proj, mats.inoxMat, isWire);
+      // 3b. Mimari 3D Katılar & Asma Tavanlar
+      this._buildSolids(proj, mats, isWire, isRender);
+
+      // 3c. İç Mekan Spot & LED Aydınlatmalar
+      if (layerVis('lights') && !isWire) {
+        this._buildCustomLights(proj, isRender);
+      }
 
       // 4. Modüller
-      for (const mod of proj.modules || []) {
-        const grp = this._buildModule3D(mod, style, mats, isWire, hideDoors);
-        grp.userData.moduleId = mod.id;
-        this.moduleMeshes.set(mod.id, grp);
-        this.rootGroup.add(grp);
+      if (layerVis('modules')) {
+        for (const mod of proj.modules || []) {
+          const grp = this._buildModule3D(mod, style, mats, isWire, hideDoors);
+          grp.userData.moduleId = mod.id;
+          this.moduleMeshes.set(mod.id, grp);
+          this.rootGroup.add(grp);
+        }
       }
 
       // 5. Otomatik Tamamlayıcılar (Tezgah, Baza, Taç, Tezgah Arası, LED)
@@ -509,6 +607,8 @@
         bodyMat: new THREE.MeshStandardMaterial({
           color: bodyTex ? 0xffffff : bodyCfg.color,
           map: bodyTex,
+          bumpMap: bodyTex ? this.texFactory.getPBRBump('wood') : null,
+          bumpScale: bodyTex ? 0.004 : 0,
           roughness: 0.55,
           metalness: 0.03,
           wireframe: isWire
@@ -516,6 +616,8 @@
         doorMat: new THREE.MeshStandardMaterial({
           color: doorTex ? 0xffffff : doorColorCfg.color,
           map: doorTex,
+          bumpMap: doorTex ? this.texFactory.getPBRBump('wood') : null,
+          bumpScale: doorTex ? 0.005 : 0,
           roughness: doorColorCfg.roughness || doorStyleCfg.roughness || 0.4,
           metalness: doorColorCfg.metalness || 0.03,
           wireframe: isWire
@@ -554,12 +656,16 @@
         }),
         counterMat: new THREE.MeshStandardMaterial({
           map: this.texFactory.getCountertop(counterCfg),
+          bumpMap: this.texFactory.getPBRBump(counterCfg.pattern === 'wood' ? 'wood' : 'stone'),
+          bumpScale: 0.0025,
           roughness: counterCfg.roughness,
           metalness: 0.04,
           wireframe: isWire
         }),
         backsplashMat: new THREE.MeshStandardMaterial({
           map: this.texFactory.getBacksplash(bsCfg),
+          bumpMap: this.texFactory.getPBRBump(bsCfg.pattern === 'subway' ? 'subway' : 'stone'),
+          bumpScale: 0.004,
           roughness: 0.28,
           metalness: 0.04,
           wireframe: isWire
@@ -572,20 +678,45 @@
         }),
         wallMat: new THREE.MeshStandardMaterial({
           color: style.wallColor || '#F3F4F6',
+          bumpMap: this.texFactory.getPBRBump('stone'),
+          bumpScale: 0.0012,
           roughness: 0.88,
           metalness: 0.0,
           wireframe: isWire
         }),
         floorMat: new THREE.MeshStandardMaterial({
           map: this.texFactory.getFloor(floorCfg),
+          bumpMap: this.texFactory.getPBRBump(floorCfg.pattern === 'parquet' ? 'wood' : 'tile'),
+          bumpScale: 0.0035,
           roughness: 0.58,
           metalness: 0.02,
+          side: THREE.DoubleSide,
           wireframe: isWire
         })
       };
     }
 
     _buildFloor(proj, floorMat) {
+      const rooms = this.store.rooms || [];
+      if (rooms.length) {
+        for (const room of rooms) {
+          if (!room.polygon || room.polygon.length < 3) continue;
+          const shape = new THREE.Shape();
+          shape.moveTo(room.polygon[0].x * S, -room.polygon[0].y * S);
+          for (let i = 1; i < room.polygon.length; i++) {
+            shape.lineTo(room.polygon[i].x * S, -room.polygon[i].y * S);
+          }
+          shape.closePath();
+          const geo = new THREE.ShapeGeometry(shape);
+          geo.rotateX(-Math.PI / 2);
+          const mesh = new THREE.Mesh(geo, floorMat);
+          mesh.position.y = 0.001;
+          mesh.receiveShadow = true;
+          mesh.userData.roomId = room.id;
+          this.rootGroup.add(mesh);
+        }
+      }
+
       let minX = -500, maxX = 4500, minY = -500, maxY = 4000;
       if (proj.walls && proj.walls.length) {
         minX = Infinity; maxX = -Infinity; minY = Infinity; maxY = -Infinity;
@@ -600,11 +731,138 @@
       const wM = (maxX - minX) * S;
       const dM = (maxY - minY) * S;
       const geo = new THREE.PlaneGeometry(wM, dM);
-      const mesh = new THREE.Mesh(geo, floorMat);
+      const baseFloorMat = rooms.length
+        ? new THREE.MeshStandardMaterial({ color: 0xdfe4ea, roughness: 0.9 })
+        : floorMat;
+      const mesh = new THREE.Mesh(geo, baseFloorMat);
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set(((minX + maxX) / 2) * S, 0, ((minY + maxY) / 2) * S);
       mesh.receiveShadow = true;
       this.rootGroup.add(mesh);
+    }
+
+    _buildSolids(proj, mats, isWire, isRender) {
+      const layerVis = (id) => this.store.isLayerVisible(id);
+      for (const sol of proj.solids || []) {
+        if (!layerVis(sol.layer || 'solids')) continue;
+        if (!sol.polygon || sol.polygon.length < 3) continue;
+        const shape = new THREE.Shape();
+        shape.moveTo(sol.polygon[0].x * S, -sol.polygon[0].y * S);
+        for (let i = 1; i < sol.polygon.length; i++) {
+          shape.lineTo(sol.polygon[i].x * S, -sol.polygon[i].y * S);
+        }
+        shape.closePath();
+
+        for (const hole of sol.cutouts || []) {
+          if (!hole || hole.length < 3) continue;
+          const hPath = new THREE.Path();
+          hPath.moveTo(hole[0].x * S, -hole[0].y * S);
+          for (let i = 1; i < hole.length; i++) {
+            hPath.lineTo(hole[i].x * S, -hole[i].y * S);
+          }
+          hPath.closePath();
+          shape.holes.push(hPath);
+        }
+
+        const hM = Math.max(0.01, (sol.heightMm || 200) * S);
+        const bevM = Math.max(0, (sol.bevelMm || 0) * S);
+        const geo = new THREE.ExtrudeGeometry(shape, {
+          depth: hM,
+          bevelEnabled: bevM > 0,
+          bevelThickness: bevM,
+          bevelSize: bevM,
+          bevelSegments: bevM > 0 ? 2 : 0
+        });
+        geo.rotateX(-Math.PI / 2);
+        if (typeof geo.computeBoundsTree === 'function') geo.computeBoundsTree();
+
+        let mat;
+        if (sol.kind === 'drop_ceiling' || sol.layer === 'ceiling') {
+          mat = new THREE.MeshStandardMaterial({
+            color: sol.color || '#F8FAFC',
+            roughness: 0.72,
+            metalness: 0.02,
+            wireframe: isWire
+          });
+        } else if (sol.materialId === 'calacatta') {
+          mat = mats.counterMat;
+        } else if (sol.materialId === 'mdf_oak') {
+          mat = mats.bodyMat;
+        } else {
+          mat = new THREE.MeshStandardMaterial({
+            color: sol.color || '#CBD5E1',
+            roughness: 0.48,
+            metalness: 0.05,
+            wireframe: isWire
+          });
+        }
+
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.y = (sol.zMm || 0) * S;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.userData.solidId = sol.id;
+        this.rootGroup.add(mesh);
+
+        // Gizli ışık bandı (Asma tavan cove LED)
+        if (sol.hasCoveLed && sol.cutouts && sol.cutouts[0] && !isWire) {
+          const inner = sol.cutouts[0];
+          const ledMat = new THREE.MeshBasicMaterial({ color: sol.ledColor || '#FFE8B8' });
+          for (let i = 0; i < inner.length; i++) {
+            const a = inner[i];
+            const b = inner[(i + 1) % inner.length];
+            const dx = (b.x - a.x) * S;
+            const dz = (b.y - a.y) * S;
+            const len = Math.hypot(dx, dz);
+            if (len < 0.05) continue;
+            const strip = new THREE.Mesh(new THREE.BoxGeometry(len, 0.012, 0.018), ledMat);
+            strip.position.set(((a.x + b.x) / 2) * S, (sol.zMm || 2500) * S + 0.015, ((a.y + b.y) / 2) * S);
+            strip.rotation.y = -Math.atan2(dz, dx);
+            this.rootGroup.add(strip);
+          }
+          if (isRender) {
+            const pm = global.ADekoGeometry.polygonMetrics(sol.polygon);
+            const ptLight = new THREE.PointLight(sol.ledColor || '#FFE8B8', 0.9, 6);
+            ptLight.position.set(pm.centroid.x * S, ((sol.zMm || 2500) - 80) * S, pm.centroid.y * S);
+            this.rootGroup.add(ptLight);
+          }
+        }
+      }
+    }
+
+    _buildCustomLights(proj, isRender) {
+      for (const l of proj.lights || []) {
+        const lx = l.x * S;
+        const ly = (l.zMm || 2620) * S;
+        const lz = l.y * S;
+        const fixture = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.055, 0.065, 0.025, 16),
+          new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.3 })
+        );
+        fixture.position.set(lx, ly, lz);
+        this.rootGroup.add(fixture);
+
+        const bulb = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.042, 0.042, 0.008, 16),
+          new THREE.MeshBasicMaterial({ color: l.color || '#FFF3D6' })
+        );
+        bulb.position.set(lx, ly - 0.012, lz);
+        this.rootGroup.add(bulb);
+
+        const spot = new THREE.SpotLight(
+          l.color || '#FFF3D6',
+          (l.intensity || 2.2) * (isRender ? 2.4 : 1.1),
+          l.distanceM || 6,
+          ((l.angleDeg || 48) * Math.PI) / 180,
+          0.45,
+          1.2
+        );
+        spot.position.set(lx, ly - 0.02, lz);
+        spot.target.position.set(lx, 0, lz);
+        spot.castShadow = !!isRender;
+        this.rootGroup.add(spot);
+        this.rootGroup.add(spot.target);
+      }
     }
 
     _buildWalls(proj, wallMat, isWire) {

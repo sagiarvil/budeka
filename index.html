@@ -153,6 +153,53 @@
         </button>
 
         <div class="rail-sep"></div>
+        <div class="rail-sec-label">2D CAD &amp; 3D KATI</div>
+        <button class="rail-btn" data-tool="line" type="button" onclick="window.BUDEKAAppInstance.setActiveTool('line')" title="2D Çizgi (LINE)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="2"><path d="M4 20L20 4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/></svg>
+          <span class="rail-label">Çizgi (Line)</span>
+        </button>
+        <button class="rail-btn" data-tool="polyline" type="button" onclick="window.BUDEKAAppInstance.setActiveTool('polyline')" title="Çoklu Çizgi (POLYLINE)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="2"><path d="M4 18l6-10 6 7 4-9"/></svg>
+          <span class="rail-label">Çoklu Çizgi</span>
+        </button>
+        <button class="rail-btn" data-tool="rect" type="button" onclick="window.BUDEKAAppInstance.setActiveTool('rect')" title="Dikdörtgen (REC)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="2"><rect x="4" y="6" width="16" height="12"/></svg>
+          <span class="rail-label">Dikdörtgen</span>
+        </button>
+        <button class="rail-btn" data-tool="circle" type="button" onclick="window.BUDEKAAppInstance.setActiveTool('circle')" title="Daire (CIRCLE)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>
+          <span class="rail-label">Daire</span>
+        </button>
+        <button class="rail-btn" data-tool="trim" type="button" onclick="window.BUDEKAAppInstance.setActiveTool('trim')" title="Çizgi Buda (TRIM)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#EA580C" stroke-width="2"><path d="M4 12h16M12 4v16" stroke-dasharray="3 3"/><path d="M4 20L20 4"/></svg>
+          <span class="rail-label">Budama (Trim)</span>
+        </button>
+        <button class="rail-btn" data-tool="extend" type="button" onclick="window.BUDEKAAppInstance.setActiveTool('extend')" title="Çizgi Uzat (EXTEND)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2"><path d="M4 12h14m-4-4l4 4-4 4M20 4v16"/></svg>
+          <span class="rail-label">Uzat (Extend)</span>
+        </button>
+        <button class="rail-btn" data-tool="hatch" type="button" onclick="window.BUDEKAAppInstance.setActiveTool('hatch')" title="Alan Tarama (HATCH)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8"><rect x="4" y="4" width="16" height="16"/><path d="M4 10l6-6M4 16l12-12M6 20L20 6M12 20l8-8"/></svg>
+          <span class="rail-label">Tarama (Hatch)</span>
+        </button>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.openExtrudeModal()" title="Seçili 2D Şekli 3D Katıya Yükselt (EXTRUDE)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>
+          <span class="rail-label">3D Yükselt</span>
+        </button>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.addDropCeilingToActiveRoom()" title="Odaya Gizli LED'li Asma Tavan Ekle">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0E7490" stroke-width="2"><rect x="3" y="5" width="18" height="14"/><rect x="7" y="9" width="10" height="6" stroke-dasharray="2 2"/></svg>
+          <span class="rail-label">Asma Tavan</span>
+        </button>
+        <button class="rail-btn" data-tool="light" type="button" onclick="window.BUDEKAAppInstance.setActiveTool('light')" title="Tavan Spot / LED Işık Yerleştir">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#D97706" stroke-width="2"><circle cx="12" cy="12" r="5" fill="#FEF08A"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+          <span class="rail-label">Spot Işık</span>
+        </button>
+        <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.openLayersModal()" title="Katman Yöneticisi (LAYERS)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0F172A" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 12l10 5 10-5M2 17l10 5 10-5"/></svg>
+          <span class="rail-label">Katmanlar</span>
+        </button>
+
+        <div class="rail-sep"></div>
         <div class="rail-sec-label">MODÜL GRUPLARI</div>
 
         <!-- ADeko Modül Grupları (Tıklayınca Modül Listesi Penceresi Açılır!) -->
@@ -277,7 +324,7 @@
       <div class="cmd-log-line" id="cmd-log-line">Yükleme tamamlandı.</div>
       <div class="cmd-prompt-row">
         <span class="cmd-colon">:</span>
-        <input id="cmd-input" class="cmd-input" type="text" placeholder="Komut girin (ör: duvar, oda, alt, ust, btool, cnc, render, dxf)…" autocomplete="off" />
+        <input id="cmd-input" class="cmd-input" type="text" placeholder="Komut girin (duvar, oda, line, rec, circle, trim, extend, hatch, extrude, tavan, isik, katman, btool, cnc, render, dxf, glb)…" autocomplete="off" />
       </div>
     </div>
 
@@ -489,6 +536,45 @@
       <div class="modal-foot">
         <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.closeCompanySettings()">İptal</button>
         <button class="btn-primary-cad" type="button" onclick="window.BUDEKAAppInstance.applyCompanySettings()">Tamam (Uygula)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- KATMAN YÖNETİCİSİ MODALI (LAYERS) -->
+  <div id="layers-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>Katman Yöneticisi (ADeko / AutoCAD Layers)</span>
+        <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.closeLayersModal()">✕</button>
+      </div>
+      <div class="modal-body" id="layers-modal-body"></div>
+      <div class="modal-foot">
+        <button class="btn-primary-cad" type="button" onclick="window.BUDEKAAppInstance.closeLayersModal()">Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3D EXTRUDE (2D'DEN KATI MODELLEME) MODALI -->
+  <div id="extrude-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>3D Katı Modelleme (EXTRUDE)</span>
+        <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.closeExtrudeModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="prop-field"><label>3D Katı Adı</label><input id="ext-name" value="Özel Mimari Katı" /></div>
+        <div class="prop-row">
+          <div class="prop-field"><label>Yükseklik H (mm)</label><input id="ext-h" type="number" step="10" min="10" max="4500" value="750" /></div>
+          <div class="prop-field"><label>Zemin Kotu Z (mm)</label><input id="ext-z" type="number" step="10" min="0" max="4000" value="0" /></div>
+        </div>
+        <div class="prop-row">
+          <div class="prop-field"><label>Pah / Bevel (mm)</label><input id="ext-bevel" type="number" step="1" min="0" max="25" value="2" /></div>
+          <div class="prop-field"><label>Renk</label><input id="ext-color" type="color" value="#D7CFC4" /></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.closeExtrudeModal()">İptal</button>
+        <button class="btn-primary-cad" type="button" onclick="window.BUDEKAAppInstance.applyExtrudeSolid()">3D Katı Oluştur</button>
       </div>
     </div>
   </div>

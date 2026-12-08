@@ -5,6 +5,9 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
+import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
 import { MeshBVH, acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
 import { Evaluator, Brush, SUBTRACTION, ADDITION, INTERSECTION } from 'three-bvh-csg';
 import * as DxfKit from '@tarikjabiri/dxf';
@@ -23,6 +26,7 @@ window.OrbitControls = OrbitControls;
 window.TransformControls = TransformControls;
 window.RoomEnvironment = RoomEnvironment;
 window.ThreePost = { EffectComposer, RenderPass, OutputPass };
+window.ThreeExporters = { GLTFExporter, OBJExporter, STLExporter };
 window.ThreeMeshBVH = { MeshBVH };
 window.ThreeBVHCSG = { Evaluator, Brush, SUBTRACTION, ADDITION, INTERSECTION };
 window.DxfKit = DxfKit;

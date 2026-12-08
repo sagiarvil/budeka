@@ -574,6 +574,301 @@
     return { countertops, plinths, crowns, backsplashes, miterSeams };
   }
 
+  function lineIntersection(p1, p2, p3, p4, allowOutsideA, allowOutsideB) {
+    const x1 = p1.x, y1 = p1.y, x2 = p2.x, y2 = p2.y;
+    const x3 = p3.x, y3 = p3.y, x4 = p4.x, y4 = p4.y;
+    const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+    if (Math.abs(denom) < 1e-6) return null;
+    const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
+    const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom;
+    if (!allowOutsideA && (t < -1e-4 || t > 1 + 1e-4)) return null;
+    if (!allowOutsideB && (u < -1e-4 || u > 1 + 1e-4)) return null;
+    return {
+      x: x1 + t * (x2 - x1),
+      y: y1 + t * (y2 - y1),
+      t,
+      u
+    };
+  }
+
+  function pointInPolygon(pt, poly) {
+    if (!poly || poly.length < 3) return false;
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i].x, yi = poly[i].y;
+      const xj = poly[j].x, yj = poly[j].y;
+      const intersect = ((yi > pt.y) !== (yj > pt.y)) &&
+        (pt.x < (xj - xi) * (pt.y - yi) / ((yj - yi) || 1e-9) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function polygonMetrics(pts) {
+    if (!pts || pts.length < 3) return { areaMm2: 0, areaM2: 0, perimeterM: 0, centroid: { x: 0, y: 0 }, signedArea: 0 };
+    let signed = 0;
+    let cx = 0;
+    let cy = 0;
+    let perim = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      const cross = a.x * b.y - b.x * a.y;
+      signed += cross;
+      cx += (a.x + b.x) * cross;
+      cy += (a.y + b.y) * cross;
+      perim += Math.hypot(b.x - a.x, b.y - a.y);
+    }
+    signed *= 0.5;
+    const areaMm2 = Math.abs(signed);
+    const centroid = Math.abs(signed) > 1
+      ? { x: Math.round(cx / (6 * signed)), y: Math.round(cy / (6 * signed)) }
+      : { x: Math.round(pts[0].x), y: Math.round(pts[0].y) };
+    return {
+      signedArea: signed,
+      areaMm2,
+      areaM2: Math.round((areaMm2 / 1e6) * 100) / 100,
+      perimeterM: Math.round((perim / 1000) * 100) / 100,
+      centroid
+    };
+  }
+
+  /**
+   * Kapalı duvar döngülerini (Mahal / Oda) planar yüz çıkarma ile otomatik algılar ve m² hesaplar.
+   */
+  function detectClosedRooms(walls) {
+    if (!walls || walls.length < 3) return [];
+    const snapKey = (x, y) => `${Math.round(x / 20) * 20}_${Math.round(y / 20) * 20}`;
+    const nodes = new Map();
+    const getOrAddNode = (x, y) => {
+      const rx = Math.round(x / 20) * 20;
+      const ry = Math.round(y / 20) * 20;
+      const k = `${rx}_${ry}`;
+      if (!nodes.has(k)) nodes.set(k, { id: k, x: rx, y: ry, edges: [] });
+      return nodes.get(k);
+    };
+
+    const halfEdges = [];
+    for (const w of walls) {
+      const n1 = getOrAddNode(w.x1, w.y1);
+      const n2 = getOrAddNode(w.x2, w.y2);
+      if (n1.id === n2.id) continue;
+      const heFwd = { from: n1, to: n2, angle: Math.atan2(n2.y - n1.y, n2.x - n1.x), wall: w, used: false };
+      const heRev = { from: n2, to: n1, angle: Math.atan2(n1.y - n2.y, n1.x - n2.x), wall: w, used: false };
+      heFwd.twin = heRev;
+      heRev.twin = heFwd;
+      n1.edges.push(heFwd);
+      n2.edges.push(heRev);
+      halfEdges.push(heFwd, heRev);
+    }
+
+    for (const node of nodes.values()) {
+      node.edges.sort((a, b) => a.angle - b.angle);
+    }
+
+    const rooms = [];
+    const seenCycles = new Set();
+    for (const startEdge of halfEdges) {
+      if (startEdge.used) continue;
+      const cycle = [];
+      let curr = startEdge;
+      let guard = 0;
+      while (curr && !curr.used && guard++ < 48) {
+        curr.used = true;
+        cycle.push(curr);
+        const targetNode = curr.to;
+        const list = targetNode.edges;
+        if (!list.length) { curr = null; break; }
+        const twinIdx = list.indexOf(curr.twin);
+        const nextIdx = (twinIdx - 1 + list.length) % list.length;
+        curr = list[nextIdx];
+        if (curr === startEdge) break;
+      }
+      if (curr === startEdge && cycle.length >= 3) {
+        const pts = cycle.map((e) => ({ x: e.from.x, y: e.from.y }));
+        const metrics = polygonMetrics(pts);
+        // Yalnızca pozitif yönelimli (ekran/dünya koordinatında iç yüzler) ve >= 0.4 m2 odalar
+        if (metrics.signedArea > 400000) {
+          const sig = pts.map((p) => snapKey(p.x, p.y)).sort().join('|');
+          if (!seenCycles.has(sig)) {
+            seenCycles.add(sig);
+            const avgH = Math.round(cycle.reduce((s, e) => s + (e.wall.height || 2700), 0) / cycle.length);
+            rooms.push({
+              id: `room_${rooms.length + 1}`,
+              name: `Mahal ${rooms.length + 1}`,
+              polygon: pts,
+              areaM2: metrics.areaM2,
+              perimeterM: metrics.perimeterM,
+              centroid: metrics.centroid,
+              ceilingHeightMm: avgH
+            });
+          }
+        }
+      }
+    }
+    return rooms;
+  }
+
+  function cadEntityToPolygon(ent) {
+    if (!ent) return null;
+    if (ent.type === 'rect') {
+      const x0 = Math.min(ent.x1, ent.x2);
+      const x1 = Math.max(ent.x1, ent.x2);
+      const y0 = Math.min(ent.y1, ent.y2);
+      const y1 = Math.max(ent.y1, ent.y2);
+      if (x1 - x0 < 10 || y1 - y0 < 10) return null;
+      return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+    }
+    if (ent.type === 'circle' && ent.r > 10) {
+      const pts = [];
+      const segs = 28;
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        pts.push({ x: Math.round(ent.cx + Math.cos(a) * ent.r), y: Math.round(ent.cy + Math.sin(a) * ent.r) });
+      }
+      return pts;
+    }
+    if (ent.type === 'polyline' && ent.closed && Array.isArray(ent.points) && ent.points.length >= 3) {
+      return ent.points.map((p) => ({ x: p.x, y: p.y }));
+    }
+    return null;
+  }
+
+  function offsetPolylinePoints(pts, distMm, closed) {
+    if (!pts || pts.length < 2) return pts || [];
+    const n = pts.length;
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const prev = pts[(i - 1 + n) % n];
+      const curr = pts[i];
+      const next = pts[(i + 1) % n];
+      let nx = 0, ny = 0;
+      if (closed || (i > 0 && i < n - 1)) {
+        const dx1 = curr.x - prev.x, dy1 = curr.y - prev.y;
+        const l1 = Math.hypot(dx1, dy1) || 1;
+        const dx2 = next.x - curr.x, dy2 = next.y - curr.y;
+        const l2 = Math.hypot(dx2, dy2) || 1;
+        const n1x = -dy1 / l1, n1y = dx1 / l1;
+        const n2x = -dy2 / l2, n2y = dx2 / l2;
+        nx = n1x + n2x;
+        ny = n1y + n2y;
+        const nl = Math.hypot(nx, ny);
+        if (nl > 1e-4) {
+          nx /= nl;
+          ny /= nl;
+          const dot = nx * n1x + ny * n1y;
+          const scale = Math.min(2.5, 1 / Math.max(0.4, dot));
+          out.push({ x: Math.round(curr.x + nx * distMm * scale), y: Math.round(curr.y + ny * distMm * scale) });
+          continue;
+        }
+      }
+      const pA = i === 0 ? curr : prev;
+      const pB = i === n - 1 ? curr : next;
+      const dx = pB.x - pA.x, dy = pB.y - pA.y;
+      const l = Math.hypot(dx, dy) || 1;
+      out.push({ x: Math.round(curr.x + (-dy / l) * distMm), y: Math.round(curr.y + (dx / l) * distMm) });
+    }
+    return out;
+  }
+
+  function _collectBoundarySegments(walls, cadEntities, excludeId) {
+    const segs = [];
+    for (const w of walls || []) {
+      if (w.id === excludeId) continue;
+      segs.push({ x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 });
+    }
+    for (const ent of cadEntities || []) {
+      if (ent.id === excludeId) continue;
+      if (ent.type === 'line') {
+        segs.push({ x1: ent.x1, y1: ent.y1, x2: ent.x2, y2: ent.y2 });
+      } else if (ent.type === 'rect') {
+        const poly = cadEntityToPolygon(ent);
+        if (poly) {
+          for (let i = 0; i < 4; i++) {
+            const b = poly[(i + 1) % 4];
+            segs.push({ x1: poly[i].x, y1: poly[i].y, x2: b.x, y2: b.y });
+          }
+        }
+      } else if (ent.type === 'polyline' && Array.isArray(ent.points)) {
+        for (let i = 0; i < ent.points.length - 1; i++) {
+          segs.push({ x1: ent.points[i].x, y1: ent.points[i].y, x2: ent.points[i + 1].x, y2: ent.points[i + 1].y });
+        }
+      }
+    }
+    return segs;
+  }
+
+  /**
+   * AutoCAD TRIM: Tıklanan parçayı kesen sınırlar arasındaki kısmı budar veya iki parça döndürür.
+   */
+  function trimSegmentAgainstBoundaries(seg, walls, cadEntities, clickPt) {
+    const p1 = { x: seg.x1, y: seg.y1 };
+    const p2 = { x: seg.x2, y: seg.y2 };
+    const boundaries = _collectBoundarySegments(walls, cadEntities, seg.id);
+    const ts = [0, 1];
+    for (const b of boundaries) {
+      const hit = lineIntersection(p1, p2, { x: b.x1, y: b.y1 }, { x: b.x2, y: b.y2 }, false, false);
+      if (hit && hit.t > 0.01 && hit.t < 0.99) ts.push(hit.t);
+    }
+    ts.sort((a, b) => a - b);
+    const uniqueT = [];
+    for (const t of ts) {
+      if (!uniqueT.length || Math.abs(t - uniqueT[uniqueT.length - 1]) > 0.005) uniqueT.push(t);
+    }
+    if (uniqueT.length < 3) return null; // Kesişim yok
+
+    const proj = pointToSegmentDist(clickPt.x, clickPt.y, p1.x, p1.y, p2.x, p2.y);
+    let clickSegIdx = 0;
+    for (let i = 0; i < uniqueT.length - 1; i++) {
+      if (proj.t >= uniqueT[i] - 0.001 && proj.t <= uniqueT[i + 1] + 0.001) {
+        clickSegIdx = i;
+        break;
+      }
+    }
+    const kept = [];
+    for (let i = 0; i < uniqueT.length - 1; i++) {
+      if (i === clickSegIdx) continue;
+      const ta = uniqueT[i], tb = uniqueT[i + 1];
+      if (tb - ta < 0.01) continue;
+      kept.push({
+        x1: Math.round(p1.x + (p2.x - p1.x) * ta),
+        y1: Math.round(p1.y + (p2.y - p1.y) * ta),
+        x2: Math.round(p1.x + (p2.x - p1.x) * tb),
+        y2: Math.round(p1.y + (p2.y - p1.y) * tb)
+      });
+    }
+    return kept;
+  }
+
+  /**
+   * AutoCAD EXTEND: Tıklanan uca en yakın sınır çizgisine kadar uzatır.
+   */
+  function extendSegmentToBoundaries(seg, walls, cadEntities, clickPt) {
+    const p1 = { x: seg.x1, y: seg.y1 };
+    const p2 = { x: seg.x2, y: seg.y2 };
+    const d1 = Math.hypot(clickPt.x - p1.x, clickPt.y - p1.y);
+    const d2 = Math.hypot(clickPt.x - p2.x, clickPt.y - p2.y);
+    const extendEnd = d2 <= d1; // true: p2 ucunu uzat (t > 1), false: p1 ucunu uzat (t < 0)
+    const boundaries = _collectBoundarySegments(walls, cadEntities, seg.id);
+    let bestHit = null;
+    let bestDist = Infinity;
+    for (const b of boundaries) {
+      const hit = lineIntersection(p1, p2, { x: b.x1, y: b.y1 }, { x: b.x2, y: b.y2 }, true, false);
+      if (!hit) continue;
+      if (extendEnd && hit.t > 1.005) {
+        const d = hit.t - 1;
+        if (d < bestDist) { bestDist = d; bestHit = hit; }
+      } else if (!extendEnd && hit.t < -0.005) {
+        const d = -hit.t;
+        if (d < bestDist) { bestDist = d; bestHit = hit; }
+      }
+    }
+    if (!bestHit) return null;
+    return extendEnd
+      ? { x1: seg.x1, y1: seg.y1, x2: Math.round(bestHit.x), y2: Math.round(bestHit.y) }
+      : { x1: Math.round(bestHit.x), y1: Math.round(bestHit.y), x2: seg.x2, y2: seg.y2 };
+  }
+
   global.ADekoGeometry = {
     wallMetrics,
     getWallSegments,
@@ -587,6 +882,14 @@
     computeModuleNotches,
     computeModuleSlopeCut,
     detectIssues,
-    buildAutoAssemblies
+    buildAutoAssemblies,
+    lineIntersection,
+    pointInPolygon,
+    polygonMetrics,
+    detectClosedRooms,
+    cadEntityToPolygon,
+    offsetPolylinePoints,
+    trimSegmentAgainstBoundaries,
+    extendSegmentToBoundaries
   };
 })(window);

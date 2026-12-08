@@ -284,6 +284,9 @@
           { sep: true },
           { label: 'AutoCAD DXF İçe Aktar (.dxf)…', fn: () => document.getElementById('import-dxf-input')?.click() },
           { label: 'AutoCAD DXF İhracı (.dxf)', fn: () => this.exportDXF() },
+          { label: '3D Sahne İhracı (.glb)', fn: () => this.export3D('glb') },
+          { label: '3D Model İhracı (.obj)', fn: () => this.export3D('obj') },
+          { label: '3D Baskı / CAD (.stl)', fn: () => this.export3D('stl') },
           { label: 'Teknik Pafta PDF İndir (.pdf)', fn: () => this.exportLayoutPDF() },
           { label: 'CSV Kesim Listesi (.csv)', fn: () => this.exportCutlistCSV() },
           { label: 'Yazdır / PDF Teklif', sc: 'Ctrl+P', fn: () => window.print() }
@@ -312,6 +315,18 @@
           { label: 'Kapı Yerleştir', fn: () => this.setActiveTool('door') },
           { label: 'Pencere Yerleştir', fn: () => this.setActiveTool('window') },
           { sep: true },
+          { label: '2D Çizgi (LINE)', fn: () => this.setActiveTool('line') },
+          { label: 'Çoklu Çizgi (POLYLINE)', fn: () => this.setActiveTool('polyline') },
+          { label: 'Dikdörtgen (REC)', fn: () => this.setActiveTool('rect') },
+          { label: 'Daire (CIRCLE)', fn: () => this.setActiveTool('circle') },
+          { label: 'Yay (ARC)', fn: () => this.setActiveTool('arc') },
+          { label: 'Alan Tarama (HATCH)', fn: () => this.setActiveTool('hatch') },
+          { label: 'Mimari Yazı / Not (TEXT)', fn: () => this.setActiveTool('text') },
+          { sep: true },
+          { label: 'Seçili 2D Şekli 3D Yükselt (EXTRUDE)', fn: () => this.openExtrudeModal() },
+          { label: 'Odaya Asma Tavan + Gizli LED Ekle', fn: () => this.addDropCeilingToActiveRoom() },
+          { label: 'Tavan Spot Işık Yerleştir', fn: () => this.setActiveTool('light') },
+          { sep: true },
           { label: 'Su & Gider Tesisatı', fn: () => this.setActiveTool('mep_water') },
           { label: 'Doğalgaz Noktası', fn: () => this.setActiveTool('mep_gas') },
           { label: 'Elektrik Prizi', fn: () => this.setActiveTool('mep_socket') }
@@ -326,7 +341,8 @@
           { label: 'Banyo & TV Üniteleri…', fn: () => this.openModuleDialog('bath') },
           { label: 'Dekor & Aydınlatma…', fn: () => this.openModuleDialog('decor') },
           { sep: true },
-          { label: 'Sihirli Otomatik Yerleşim', fn: () => this.runMagicAutoKitchen() }
+          { label: 'Sihirli Otomatik Mutfak Yerleşimi', fn: () => this.runMagicAutoKitchen('kitchen') },
+          { label: 'Sihirli Otomatik Gardırop Yerleşimi', fn: () => this.runMagicAutoKitchen('wardrobe') }
         ],
         degistir: [
           { label: 'Seçili Modülü Duvara Yasla', fn: () => this.contextAction('snap') },
@@ -334,6 +350,9 @@
           { label: 'Menteşe Yönünü Çevir', fn: () => this.store.mirrorSelected() },
           { label: 'Kapakları Aç / Kapat', fn: () => this.store.toggleDoorsGlobal() },
           { sep: true },
+          { label: 'Budama (TRIM)', fn: () => this.setActiveTool('trim') },
+          { label: 'Uzat (EXTEND)', fn: () => this.setActiveTool('extend') },
+          { label: 'Seçili 2D Çizimi Ofsetle', fn: () => this.runCadOffset() },
           { label: 'Seçili Duvarı Ofsetle (OFFSET)', fn: () => this.runWallOffset() },
           { label: 'Duvar Köşelerini Birleştir (FILLET)', fn: () => this.runWallFillet() },
           { sep: true },
@@ -354,6 +373,7 @@
           { label: 'Render Fotoğrafı İndir (PNG)', fn: () => this.downloadRenderPNG() }
         ],
         ayarlar: [
+          { label: 'Katman Yöneticisi (LAYERS)…', fn: () => this.openLayersModal() },
           { label: 'Firma Ayarları (Standart Ölçüler)…', fn: () => this.openCompanySettings() },
           { label: 'Tek Tuşla Giydirme & Malzemeler', fn: () => this.toggleRightPanel('style', true) },
           { label: 'Özel Modül Tanımla (Modül Yaratıcı)', fn: () => this.openModuleBuilder() },
@@ -446,8 +466,25 @@
         else if (cmd === '2d') this.setViewMode('2d');
         else if (cmd === '3d') this.setViewMode('3d');
         else if (cmd === 'cephe') this.setViewMode('elevation');
+        else if (cmd === 'line' || cmd === 'cizgi' || cmd === 'çizgi') this.setActiveTool('line');
+        else if (cmd === 'pline' || cmd === 'polyline') this.setActiveTool('polyline');
+        else if (cmd === 'rec' || cmd === 'rect' || cmd === 'dikdortgen') this.setActiveTool('rect');
+        else if (cmd === 'circle' || cmd === 'daire') this.setActiveTool('circle');
+        else if (cmd === 'arc' || cmd === 'yay') this.setActiveTool('arc');
+        else if (cmd === 'trim' || cmd === 'buda') this.setActiveTool('trim');
+        else if (cmd === 'extend' || cmd === 'uzat') this.setActiveTool('extend');
+        else if (cmd === 'hatch' || cmd === 'tarama') this.setActiveTool('hatch');
+        else if (cmd === 'text' || cmd === 'yazi' || cmd === 'yazı') this.setActiveTool('text');
+        else if (cmd === 'extrude' || cmd === 'yukselt' || cmd === 'yükselt') this.openExtrudeModal();
+        else if (cmd === 'tavan' || cmd === 'ceiling') this.addDropCeilingToActiveRoom();
+        else if (cmd === 'isik' || cmd === 'ışık' || cmd === 'light') this.setActiveTool('light');
+        else if (cmd === 'katman' || cmd === 'layer' || cmd === 'layers') this.openLayersModal();
+        else if (cmd === 'glb') this.export3D('glb');
+        else if (cmd === 'obj') this.export3D('obj');
+        else if (cmd === 'stl') this.export3D('stl');
+        else if (cmd === 'sihir' || cmd === 'magic') this.runMagicAutoKitchen('kitchen');
         else if (cmd === 'firma' || cmd === 'ayarlar') this.openCompanySettings();
-        else this.toast(`Komut anlaşıldı: "${cmd}" — (duvar, oda, olcu, alt, ust, firma, btool, cnc, render, dxf)`);
+        else this.toast(`Komut anlaşıldı: "${cmd}" — (duvar, line, rec, circle, trim, extend, extrude, tavan, katman, btool, cnc, render, dxf, glb)`);
         inp.blur();
       });
     }
@@ -676,21 +713,21 @@
       this.toast(`Özel modül "${code}" kaydedildi ve sahneye eklendi!`);
     }
 
-    runMagicAutoKitchen() {
+    runMagicAutoKitchen(mode) {
       const walls = this.store.project.walls || [];
-      let maxW = 3600, maxD = 2800, maxH = 2700;
-      if (walls.length) {
-        let minX = Infinity, xMax = -Infinity, minY = Infinity, yMax = -Infinity;
-        for (const w of walls) {
-          minX = Math.min(minX, w.x1, w.x2); xMax = Math.max(xMax, w.x1, w.x2);
-          minY = Math.min(minY, w.y1, w.y2); yMax = Math.max(yMax, w.y1, w.y2);
-          maxH = w.height || 2700;
+      if (walls.length >= 1) {
+        let count = 0;
+        this.store.mutate((proj) => {
+          count = global.ADekoWizards.autoPopulateExistingRoom(proj, mode || 'kitchen');
+        }, { reason: 'magic_auto_populate' });
+        if (count > 0) {
+          this.canvas2d && this.canvas2d.fitView();
+          this.toast(`Mevcut duvarlara ${count} modül akıllı yerleştirildi!`);
+          return;
         }
-        maxW = Math.max(2400, Math.round(xMax - minX - 150));
-        maxD = Math.max(2200, Math.round(yMax - minY - 150));
       }
-      const shape = walls.length === 1 ? 'I' : (walls.length >= 3 && maxW >= 3600 ? 'U' : 'L');
-      const gen = global.ADekoWizards.generateAutoKitchenProject({ shape, roomW: maxW, roomD: maxD, roomH: maxH, name: this.store.project.meta.name });
+      const maxW = 3600, maxD = 2800, maxH = 2700;
+      const gen = global.ADekoWizards.generateAutoKitchenProject({ shape: 'L', roomW: maxW, roomD: maxD, roomH: maxH, name: this.store.project.meta.name });
       gen.globalStyle = Object.assign({}, this.store.project.globalStyle);
       this.store.loadProjectObject(gen);
       this.canvas2d && this.canvas2d.fitView();
@@ -1018,12 +1055,60 @@
             <button class="btn-danger" id="act-del-ent">Kolonu Sil</button>
           </div>
         `;
+      } else if (selType === 'cad' && entity) {
+        const canExtrude = !!global.ADekoGeometry.cadEntityToPolygon(entity);
+        html += `
+          <div class="prop-section">
+            <div class="prop-section-title">2D CAD Elemanı (${escHtml(entity.type.toUpperCase())})</div>
+            <div class="prop-field"><label>Çizgi / Dolgu Rengi</label><input id="prop-cad-color" type="color" value="${escHtml(entity.color || '#1D4ED8')}" /></div>
+            ${entity.type === 'circle' ? `<div class="prop-field"><label>Yarıçap R (mm)</label><input id="prop-cad-r" type="number" step="10" min="20" value="${entity.r}" /></div>` : ''}
+            ${entity.type === 'text' ? `<div class="prop-field"><label>Metin</label><input id="prop-cad-text" value="${escHtml(entity.text || '')}" /></div>` : ''}
+            <div class="action-grid">
+              ${canExtrude ? `<button class="btn-primary-cad" id="act-cad-extrude">3D Yükselt</button>` : ''}
+              <button class="btn-sec" id="act-cad-offset">Ofsetle</button>
+              <button class="btn-danger" id="act-del-ent">Sil</button>
+            </div>
+          </div>
+        `;
+      } else if (selType === 'solid' && entity) {
+        html += `
+          <div class="prop-section">
+            <div class="prop-section-title">3D Mimari Katı (${escHtml(entity.kind || 'extrude')})</div>
+            <div class="prop-field"><label>Katı Adı</label><input id="prop-sol-name" value="${escHtml(entity.name || '')}" /></div>
+            <div class="prop-row">
+              <div class="prop-field"><label>Yükseklik H (mm)</label><input id="prop-sol-h" type="number" step="10" min="10" value="${entity.heightMm || 200}" /></div>
+              <div class="prop-field"><label>Kot Z (mm)</label><input id="prop-sol-z" type="number" step="10" min="0" value="${entity.zMm || 0}" /></div>
+            </div>
+            <div class="prop-row">
+              <div class="prop-field"><label>Pah / Bevel (mm)</label><input id="prop-sol-bev" type="number" step="1" min="0" max="25" value="${entity.bevelMm || 0}" /></div>
+              <div class="prop-field"><label>Renk</label><input id="prop-sol-color" type="color" value="${escHtml(entity.color || '#D7CFC4')}" /></div>
+            </div>
+            <button class="btn-danger" id="act-del-ent">3D Katıyı Sil</button>
+          </div>
+        `;
+      } else if (selType === 'light' && entity) {
+        html += `
+          <div class="prop-section">
+            <div class="prop-section-title">Spot / LED Işık Kaynağı</div>
+            <div class="prop-field"><label>Işık Adı</label><input id="prop-lgt-name" value="${escHtml(entity.name || '')}" /></div>
+            <div class="prop-row">
+              <div class="prop-field"><label>Kot Z (mm)</label><input id="prop-lgt-z" type="number" step="50" value="${entity.zMm || 2620}" /></div>
+              <div class="prop-field"><label>Şiddet</label><input id="prop-lgt-int" type="number" step="0.2" min="0.2" max="10" value="${entity.intensity || 2.2}" /></div>
+            </div>
+            <div class="prop-row">
+              <div class="prop-field"><label>Açı (°)</label><input id="prop-lgt-ang" type="number" step="5" min="15" max="85" value="${entity.angleDeg || 48}" /></div>
+              <div class="prop-field"><label>Işık Rengi</label><input id="prop-lgt-color" type="color" value="${escHtml(entity.color || '#FFF3D6')}" /></div>
+            </div>
+            <button class="btn-danger" id="act-del-ent">Işığı Sil</button>
+          </div>
+        `;
       } else {
+        const rooms = this.store.rooms || [];
         html += `
           <div class="guide-card">
             <b>3 Adımda Hızlı Tasarım</b><br>
-            1. <b>Oda Sihirbazı</b> veya <b>Duvar</b> aracıyla mekanı çizin.<br>
-            2. Soldaki ikonlardan modül seçip yerleştirin.<br>
+            1. <b>Oda Sihirbazı</b> veya <b>2D CAD</b> araçlarıyla mekanı çizin.<br>
+            2. Modül dizin veya 2D şekli <b>3D Yükselt</b> ile modelledikten sonra Asma Tavan/Spot ekleyin.<br>
             3. Alt sekmeden <b>BTOOL Kesim &amp; CNC</b> açın.
           </div>
           <div class="prop-section">
@@ -1033,10 +1118,10 @@
               <input id="prop-meta-customer" value="${escHtml(this.store.project.meta.customer || '')}" />
             </div>
             <div style="font-size:12px;color:#475569;line-height:1.5">
-              • Duvarlar: <b>${this.store.project.walls.length}</b><br>
-              • Modüller: <b>${this.store.project.modules.length}</b><br>
-              • Tesisat / Priz Noktası: <b>${(this.store.project.mepPoints || []).length}</b><br>
+              • Duvar: <b>${this.store.project.walls.length}</b> · Modül: <b>${this.store.project.modules.length}</b><br>
+              • 2D CAD: <b>${(this.store.project.cadEntities || []).length}</b> · 3D Katı: <b>${(this.store.project.solids || []).length}</b> · Spot: <b>${(this.store.project.lights || []).length}</b><br>
               • Otomatik Tezgah: <b>${this.store.assemblies.countertops.length} parça</b>
+              ${rooms.length ? `<br>• Mahaller: <b>${rooms.map((r) => `${escHtml(r.name)} (${r.areaM2} m²)`).join(', ')}</b>` : ''}
             </div>
           </div>
         `;
@@ -1110,6 +1195,26 @@
         bindCol('prop-col-d', 'd');
         bindCol('prop-col-x', 'x');
         bindCol('prop-col-y', 'y');
+      } else if (selType === 'cad' && entity) {
+        document.getElementById('prop-cad-color')?.addEventListener('change', (e) => this.store.mutate((p) => { const c = (p.cadEntities || []).find((x) => x.id === entity.id); if (c) c.color = e.target.value; }));
+        document.getElementById('prop-cad-r')?.addEventListener('change', (e) => this.store.mutate((p) => { const c = (p.cadEntities || []).find((x) => x.id === entity.id); if (c) c.r = Math.max(20, Number(e.target.value) || 100); }));
+        document.getElementById('prop-cad-text')?.addEventListener('change', (e) => this.store.mutate((p) => { const c = (p.cadEntities || []).find((x) => x.id === entity.id); if (c) c.text = e.target.value; }));
+        document.getElementById('act-cad-extrude')?.addEventListener('click', () => this.openExtrudeModal());
+        document.getElementById('act-cad-offset')?.addEventListener('click', () => this.runCadOffset());
+      } else if (selType === 'solid' && entity) {
+        const bindSol = (id, key, isNum) => document.getElementById(id)?.addEventListener('change', (e) => this.store.mutate((p) => { const s = (p.solids || []).find((x) => x.id === entity.id); if (s) s[key] = isNum ? (Number(e.target.value) || 0) : e.target.value; }));
+        bindSol('prop-sol-name', 'name', false);
+        bindSol('prop-sol-h', 'heightMm', true);
+        bindSol('prop-sol-z', 'zMm', true);
+        bindSol('prop-sol-bev', 'bevelMm', true);
+        bindSol('prop-sol-color', 'color', false);
+      } else if (selType === 'light' && entity) {
+        const bindLgt = (id, key, isNum) => document.getElementById(id)?.addEventListener('change', (e) => this.store.mutate((p) => { const l = (p.lights || []).find((x) => x.id === entity.id); if (l) l[key] = isNum ? (Number(e.target.value) || 0) : e.target.value; }));
+        bindLgt('prop-lgt-name', 'name', false);
+        bindLgt('prop-lgt-z', 'zMm', true);
+        bindLgt('prop-lgt-int', 'intensity', true);
+        bindLgt('prop-lgt-ang', 'angleDeg', true);
+        bindLgt('prop-lgt-color', 'color', false);
       } else {
         document.getElementById('prop-meta-customer')?.addEventListener('change', (e) => {
           this.store.mutate((p) => { p.meta.customer = e.target.value; });
@@ -1313,8 +1418,11 @@
         if (!p) {
           html += '<div>Parça bulunamadı.</div>';
         } else {
-          const cnc = global.BUDEKA_CNC.generateBoardCNC(p);
+          const tp = global.BUDEKA_CNC.buildToolpathPreview(p);
+          const cnc = tp.cnc;
           const pad = 40;
+          const rapidSvg = tp.segments.filter((s) => s.mode === 'rapid').map((s) => `<line x1="${s.x1}" y1="${s.y1}" x2="${s.x2}" y2="${s.y2}" stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="6,4" />`).join('');
+          const contourSvg = tp.segments.filter((s) => s.mode === 'contour').map((s) => `<line x1="${s.x1}" y1="${s.y1}" x2="${s.x2}" y2="${s.y2}" stroke="#16A34A" stroke-width="3" stroke-dasharray="10,4" />`).join('');
           const holesSvg = cnc.holes.filter((h) => h.face === 'TOP').map((h) => {
             const col = h.d >= 30 ? '#DC2626' : (h.d >= 12 ? '#2563EB' : '#059669');
             return `<circle cx="${h.x}" cy="${h.y}" r="${Math.max(4, h.d / 2)}" fill="none" stroke="${col}" stroke-width="2.5" /><circle cx="${h.x}" cy="${h.y}" r="1.8" fill="${col}" />`;
@@ -1333,17 +1441,23 @@
                 <button class="tool-btn accent" id="cnc-dl-mpr" type="button">Homag WoodWOP (.mpr)</button>
                 <button class="tool-btn accent" id="cnc-dl-cix" type="button">Biesse (.cix)</button>
                 <button class="tool-btn accent" id="cnc-dl-nc" type="button">ISO G-Code (.nc)</button>
+                <button class="btn-sec" id="cnc-dl-batch" type="button">Toplu Tüm Parçalar (.nc)</button>
               </div>
             </div>
             <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:14px;align-items:start">
               <div style="border:1px solid #CBD5E1;border-radius:8px;padding:12px;background:#fff">
-                <div style="font-weight:700;margin-bottom:8px">2D CNC Delik &amp; Kanal Haritası (${cnc.lengthMm} × ${cnc.widthMm} × ${cnc.thickness} mm)</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                  <span style="font-weight:700">CNC Delik &amp; Takım Yolu (${cnc.lengthMm} × ${cnc.widthMm} × ${cnc.thickness} mm)</span>
+                  <span style="font-size:11px;color:#059669;font-weight:700">Hızlı: ${(tp.rapidMm / 1000).toFixed(1)}m · Kesim: ${(tp.cutMm / 1000).toFixed(1)}m · ~${tp.estSeconds} sn</span>
+                </div>
                 <svg viewBox="${-pad} ${-pad} ${cnc.lengthMm + pad * 2} ${cnc.widthMm + pad * 2}" style="width:100%;max-height:360px;background:#F8FAFC;border:1px solid #CBD5E1">
                   <rect x="0" y="0" width="${cnc.lengthMm}" height="${cnc.widthMm}" fill="#FFFFFF" stroke="#0F172A" stroke-width="3" />
+                  ${rapidSvg}
+                  ${contourSvg}
                   ${groovesSvg}
                   ${holesSvg}
                 </svg>
-                <div style="font-size:11px;color:#475569;margin-top:6px">🔴 Ø35 Tas Menteşe · 🔵 Ø15 Minifiks · 🟢 Ø5/Ø8 Sistem-32 &amp; Kavelye · 🟠 Arkalık Freze Kanalı</div>
+                <div style="font-size:11px;color:#475569;margin-top:6px">🔴 Ø35 Tas Menteşe · 🔵 Ø15 Minifiks · 🟢 Ø5/Ø8 Sistem-32 · 🟠 Kanal · 🟩 G41 Kontur · ⬜ G00 Hızlı Geçiş</div>
               </div>
               <table class="cad-table">
                 <thead><tr><th>Operasyon</th><th>Yüz</th><th class="num">X</th><th class="num">Y</th><th class="num">Çap</th><th class="num">Der.</th></tr></thead>
@@ -1463,6 +1577,9 @@
         const pt = parts[this.selectedCncPartIdx || 0];
         if (pt) downloadFile(`${pt.moduleCode}-${pt.lengthMm}x${pt.widthMm}.nc`, global.BUDEKA_CNC.exportISOGCode(pt));
       });
+      document.getElementById('cnc-dl-batch')?.addEventListener('click', () => {
+        if (parts.length) downloadFile('budeka-tum-parcalar.nc', global.BUDEKA_CNC.exportBatchGCode(parts));
+      });
       document.getElementById('save-remnants-btn')?.addEventListener('click', () => {
         global.BUDEKA_CNC.saveRemnantsToStock(remnants);
         this.toast(`${remnants.length} artık parça fire stoğuna kaydedildi`);
@@ -1502,7 +1619,17 @@
           mep_water: 'Su & Gider: Duvara sıhhi tesisat noktası yerleştirin.',
           mep_gas: 'Doğalgaz: Duvara doğalgaz/ocak noktası yerleştirin.',
           mep_socket: 'Elektrik Prizi: Duvara priz noktası yerleştirin.',
-          measure: 'Ölçü Çiz: İki nokta tıklayarak kalıcı mm ölçüsü ekleyin.'
+          measure: 'Ölçü Çiz: İki nokta tıklayarak kalıcı mm ölçüsü ekleyin.',
+          line: 'Çizgi (LINE): Başlangıç/bitiş tıkla veya mm yazıp Enter ile çiz. Esc bitirir.',
+          polyline: 'Çoklu Çizgi (PLINE): Köşeleri tıkla. C ile kapat, Enter/Sağ tık bitirir.',
+          rect: 'Dikdörtgen (REC): İki köşe tıklayın (sonra 3D Yükselt ile katıya çevirebilirsiniz).',
+          circle: 'Daire (CIRCLE): Merkez tıkla, yarıçap belirle veya mm yazıp Enter tuşuna bas.',
+          arc: 'Yay (ARC): Başlangıç, tepe ve bitiş noktalarını sırayla tıklayın.',
+          trim: 'Budama (TRIM): Kesişen iki çizgiden budamak istediğiniz parçaya tıklayın.',
+          extend: 'Uzat (EXTEND): En yakın duvar/çizgiye uzatmak istediğiniz çizgi ucuna tıklayın.',
+          hatch: 'Tarama (HATCH): Oda veya kapalı bir 2D şeklin içine tıklayarak seramik/parke taraması atın.',
+          text: 'Yazı (TEXT): Plan üzerine mimari not yerleştirmek için tıklayın.',
+          light: 'Spot Işık: Tavan spotu yerleştirmek istediğiniz noktaya tıklayın.'
         };
         hintEl.textContent = hints[this.store.ui.activeTool] || '';
       }
@@ -1586,6 +1713,118 @@
     runWallFillet() {
       const joined = this.store.filletWallCorners(600);
       this.toast(joined > 0 ? `${joined} duvar köşesi tam birleştirildi (FILLET)` : 'Birleştirilecek açık köşe bulunamadı');
+    }
+
+    runCadOffset() {
+      if (this.store.ui.selectedType !== 'cad') {
+        this.toast('Önce bir 2D CAD çizimi (çizgi, dikdörtgen, daire, polyline) seçin');
+        return;
+      }
+      const val = window.prompt('2D Ofset mesafesi (mm):', '100');
+      if (val === null) return;
+      const dist = Number(val);
+      if (!dist || Number.isNaN(dist)) return;
+      const res = this.store.offsetSelectedCadEntity(dist);
+      this.toast(res ? `2D çizim ${dist} mm ofsetlendi` : 'Ofset uygulanamadı');
+    }
+
+    openLayersModal() {
+      const body = document.getElementById('layers-modal-body');
+      const modal = document.getElementById('layers-modal');
+      if (!body || !modal) return;
+      const layers = this.store.project.layers || [];
+      body.innerHTML = `
+        <table class="cad-table">
+          <thead><tr><th>Katman</th><th>Göster</th><th>Kilitle</th></tr></thead>
+          <tbody>
+            ${layers.map((l) => `
+              <tr>
+                <td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${escHtml(l.color)};margin-right:6px"></span><b>${escHtml(l.name)}</b></td>
+                <td><input type="checkbox" data-layer-vis="${escHtml(l.id)}" ${l.visible !== false ? 'checked' : ''} /></td>
+                <td><input type="checkbox" data-layer-lock="${escHtml(l.id)}" ${l.locked ? 'checked' : ''} /></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+      body.querySelectorAll('[data-layer-vis]').forEach((chk) => {
+        chk.addEventListener('change', () => this.store.toggleLayerProp(chk.dataset.layerVis, 'visible'));
+      });
+      body.querySelectorAll('[data-layer-lock]').forEach((chk) => {
+        chk.addEventListener('change', () => this.store.toggleLayerProp(chk.dataset.layerLock, 'locked'));
+      });
+      modal.classList.remove('hidden');
+    }
+
+    closeLayersModal() {
+      document.getElementById('layers-modal')?.classList.add('hidden');
+    }
+
+    openExtrudeModal() {
+      const selType = this.store.ui.selectedType;
+      const ent = this.store.getSelectedEntity();
+      if (selType !== 'cad' || !ent || !global.ADekoGeometry.cadEntityToPolygon(ent)) {
+        this.toast('Önce kapalı bir 2D şekil (Dikdörtgen, Daire veya kapalı Polyline) seçin');
+        return;
+      }
+      document.getElementById('extrude-modal')?.classList.remove('hidden');
+    }
+
+    closeExtrudeModal() {
+      document.getElementById('extrude-modal')?.classList.add('hidden');
+    }
+
+    applyExtrudeSolid() {
+      const selId = this.store.ui.selectedId;
+      const name = document.getElementById('ext-name')?.value?.trim() || 'Özel 3D Katı';
+      const heightMm = Math.max(10, Number(document.getElementById('ext-h')?.value) || 750);
+      const zMm = Math.max(0, Number(document.getElementById('ext-z')?.value) || 0);
+      const bevelMm = Math.max(0, Number(document.getElementById('ext-bevel')?.value) || 0);
+      const color = document.getElementById('ext-color')?.value || '#D7CFC4';
+      const solid = this.store.addSolidFromCadEntity(selId, { name, heightMm, zMm, bevelMm, color });
+      this.closeExtrudeModal();
+      if (solid) {
+        this.toast(`3D Katı oluşturuldu: ${solid.name} (${solid.heightMm} mm)`);
+      }
+    }
+
+    addDropCeilingToActiveRoom() {
+      const rooms = this.store.rooms || [];
+      if (!rooms.length) {
+        this.toast('Asma tavan için önce kapalı 4 duvarlı bir oda oluşturun');
+        return;
+      }
+      const sol = this.store.addDropCeilingForRoom(rooms[0].id);
+      if (sol) this.toast(`${rooms[0].name} için Gizli LED'li Asma Tavan oluşturuldu`);
+    }
+
+    async export3D(fmt) {
+      if (!this.scene3d) return;
+      this.scene3d.rebuildScene();
+      const slug = (this.store.project.meta.name || 'budeka-sahne').toLowerCase().replace(/[^a-z0-9]+/gi, '-');
+      try {
+        if (fmt === 'obj') {
+          const txt = this.scene3d.exportOBJ();
+          downloadFile(`${slug}.obj`, txt, 'text/plain;charset=utf-8');
+          this.toast('3D OBJ modeli indirildi (.obj)');
+        } else if (fmt === 'stl') {
+          const txt = this.scene3d.exportSTL();
+          downloadFile(`${slug}.stl`, txt, 'text/plain;charset=utf-8');
+          this.toast('3D STL modeli indirildi (.stl)');
+        } else {
+          const buf = await this.scene3d.exportGLB();
+          const blob = new Blob([buf], { type: 'model/gltf-binary' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${slug}.glb`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          this.toast('3D GLB modeli indirildi (.glb)');
+        }
+      } catch (err) {
+        this.toast('3D export hatası: ' + err.message);
+      }
     }
 
     runAlign(mode) {

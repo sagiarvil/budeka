@@ -508,6 +508,127 @@
     ];
   }
 
+  /**
+   * Mevcut kullanıcının çizdiği duvar, kapı, pencere ve kolonlara dokunmadan
+   * açık duvar aralıklarını analiz edip akıllı mutfak veya gardırop yerleşimi kurar.
+   */
+  function autoPopulateExistingRoom(proj, mode) {
+    const walls = proj.walls || [];
+    if (!walls.length) return 0;
+    const openings = proj.openings || [];
+    const kind = mode === 'wardrobe' ? 'wardrobe' : 'kitchen';
+    const nextModules = [];
+
+    const wallSpans = walls.map((w) => {
+      const wm = global.ADekoGeometry.wallMetrics(w);
+      const halfT = (w.thickness || 150) / 2;
+      const blocked = openings
+        .filter((o) => o.wallId === w.id && o.type === 'door')
+        .map((o) => ({ s: o.offsetMm - 100, e: o.offsetMm + o.widthMm + 100 }));
+      // Köşe payları (75mm + komşu dolap derinliği için baştan 620mm güvenlik eğer bitişik duvar varsa)
+      let s0 = halfT + 20;
+      let s1 = wm.len - halfT - 20;
+      // Serbest aralıkları çıkar
+      let spans = [{ s: s0, e: s1 }];
+      for (const b of blocked) {
+        const next = [];
+        for (const sp of spans) {
+          if (b.e <= sp.s || b.s >= sp.e) next.push(sp);
+          else {
+            if (b.s - sp.s >= 450) next.push({ s: sp.s, e: b.s });
+            if (sp.e - b.e >= 450) next.push({ s: b.e, e: sp.e });
+          }
+        }
+        spans = next;
+      }
+      const bestSpan = spans.sort((a, b) => (b.e - b.s) - (a.e - a.s))[0];
+      const hasWindow = openings.find((o) => o.wallId === w.id && o.type === 'window');
+      return { wall: w, wm, bestSpan, len: bestSpan ? bestSpan.e - bestSpan.s : 0, hasWindow };
+    }).filter((x) => x.len >= 600).sort((a, b) => b.len - a.len);
+
+    if (!wallSpans.length) return 0;
+
+    if (kind === 'wardrobe') {
+      const target = wallSpans[0];
+      let rem = target.len;
+      let cursor = target.bestSpan.s;
+      while (rem >= 900) {
+        const w = rem >= 2000 ? 1800 : Math.min(1800, rem);
+        nextModules.push(...placeSequenceAlongWall(target.wall, cursor, [{ catalogId: 'wardrobe_slide_180', w, h: 2400 }]).placed);
+        cursor += w;
+        rem -= w;
+      }
+      if (rem >= 450) {
+        nextModules.push(...placeSequenceAlongWall(target.wall, cursor, [{ catalogId: 'wardrobe_hinged_100', w: rem, h: 2400 }]).placed);
+      }
+      proj.modules = nextModules;
+      return nextModules.length;
+    }
+
+    // Akıllı Mutfak Yerleşimi: En uzun duvara ana hat (Buzdolabı + Evye + BM + Ocak + Çekmece), ikinci duvara ek hat
+    const primary = wallSpans[0];
+    let pCursor = primary.bestSpan.s;
+    let pRem = primary.len;
+    const baseSeq = [];
+    const upperSeq = [];
+
+    if (pRem >= 2400) {
+      baseSeq.push({ catalogId: 'tall_fridge_80', w: 750 });
+      upperSeq.push({ skip: true, w: 750 });
+      pRem -= 750;
+    }
+    if (pRem >= 800) {
+      baseSeq.push({ catalogId: 'base_sink_80', w: 800 });
+      upperSeq.push({ catalogId: 'wall_lift_80', w: 800 });
+      pRem -= 800;
+    }
+    if (pRem >= 600) {
+      baseSeq.push({ catalogId: 'base_dw_60', w: 600 });
+      upperSeq.push({ catalogId: 'wall_glass_60', w: 600 });
+      pRem -= 600;
+    }
+    if (pRem >= 600) {
+      baseSeq.push({ catalogId: 'base_oven_60', w: 600 });
+      upperSeq.push({ catalogId: 'wall_hood_60', w: 600 });
+      pRem -= 600;
+    }
+    while (pRem >= 400) {
+      const cw = pRem >= 900 ? 800 : (pRem >= 600 ? 600 : pRem);
+      baseSeq.push({ catalogId: cw >= 600 ? 'base_3dr_60' : 'base_1d_45', w: cw });
+      upperSeq.push({ catalogId: 'wall_1d_45', w: cw });
+      pRem -= cw;
+    }
+    nextModules.push(...placeSequenceAlongWall(primary.wall, pCursor, baseSeq).placed);
+
+    let uCursor = pCursor;
+    for (const u of upperSeq) {
+      if (!u.skip) {
+        // Pencere çakışması varsa üst dolap koyma
+        const win = primary.hasWindow;
+        const hitsWin = win && Math.min(uCursor + u.w, win.offsetMm + win.widthMm) - Math.max(uCursor, win.offsetMm) > 80;
+        if (!hitsWin) {
+          nextModules.push(...placeSequenceAlongWall(primary.wall, uCursor, [u]).placed);
+        }
+      }
+      uCursor += u.w;
+    }
+
+    // İkinci duvar uygunsa L ek tezgah & boy kiler koy
+    if (wallSpans.length >= 2 && wallSpans[1].len >= 1300) {
+      const sec = wallSpans[1];
+      const secStart = sec.bestSpan.s + 620;
+      const secAvail = sec.bestSpan.e - secStart;
+      if (secAvail >= 600) {
+        const sw = Math.min(900, secAvail);
+        nextModules.push(...placeSequenceAlongWall(sec.wall, secStart, [{ catalogId: 'base_3dr_60', w: sw }]).placed);
+        nextModules.push(...placeSequenceAlongWall(sec.wall, secStart, [{ catalogId: 'wall_1d_45', w: sw }]).placed);
+      }
+    }
+
+    proj.modules = nextModules;
+    return nextModules.length;
+  }
+
   global.ADekoWizards = {
     uid,
     createModuleFromCatalog,
@@ -515,6 +636,7 @@
     buildRoomWalls,
     placeSequenceAlongWall,
     generateAutoKitchenProject,
+    autoPopulateExistingRoom,
     getPresetProjects
   };
 })(window);

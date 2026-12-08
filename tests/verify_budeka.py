@@ -53,7 +53,7 @@ def run_e2e():
         page.wait_for_function("() => !!window.BUDEKAAppInstance && !!window.BUDEKA_CNC")
         page.wait_for_timeout(450)
 
-        assert page.evaluate("() => !!window.ThreeBVHCSG && !!window.ThreeMeshBVH && !!window.DxfKit"), "GitHub kütüphaneleri yüklenmedi!"
+        assert page.evaluate("() => !!window.ThreeBVHCSG && !!window.ThreeMeshBVH && !!window.DxfKit && !!window.ThreeExporters && !!window.ThreeExporters.GLTFExporter"), "GitHub/Three.js kütüphaneleri yüklenmedi!"
         dxf_check = page.evaluate("() => window.ADekoCAM.exportDXF(window.BUDEKAAppInstance.store.project, window.BUDEKAAppInstance.store.assemblies)")
         assert "DUVARLAR" in dxf_check and "TESISAT" in dxf_check and "AcDbPolyline" in dxf_check, "DxfWriter çıktısı eksik!"
         # Fiziksel BVH + CSG canlı sahne doğrulaması (kolon çakışmasında gerçek boolean kesim)
@@ -176,6 +176,71 @@ def run_e2e():
         }""")
         assert cnc_exports["mprOk"] and cnc_exports["cixOk"] and cnc_exports["ncOk"] and cnc_exports["stepsCount"] >= 2, f"CNC çıktı hatası: {cnc_exports}"
         print(f"[PASS] AdekoCAM CNC (.mpr/.cix/.nc), Giyotin Kesim Sırası & Fire Stoğu doğrulandı: {cnc_exports}")
+
+        # 4b. ADeko Mimari CAD (Mahal m², Line/Rect/Trim/Extend/Hatch, 3D Extrude, Asma Tavan, Spot Işık, Layer, GLB/OBJ/STL, Toolpath)
+        adeko_full = page.evaluate("""async () => {
+          const app = window.BUDEKAAppInstance;
+          const st = app.store;
+          const roomsCount = (st.rooms || []).length;
+          const roomArea = roomsCount ? st.rooms[0].areaM2 : 0;
+
+          // 2D CAD çizim + TRIM + EXTEND + OFFSET
+          const l1 = st.addCadEntity({ type: 'line', x1: 500, y1: 500, x2: 2000, y2: 500 });
+          st.addCadEntity({ type: 'line', x1: 1200, y1: 200, x2: 1200, y2: 900 });
+          const trimmed = st.trimAtPoint({ x: 1700, y: 500 });
+          const lShort = st.addCadEntity({ type: 'line', x1: 600, y1: 800, x2: 1000, y2: 800 });
+          const extended = st.extendAtPoint({ x: 990, y: 800 });
+
+          // Dikdörtgen -> Offset -> 3D Extrude Katı
+          const rect = st.addCadEntity({ type: 'rect', x1: 1300, y1: 1100, x2: 2100, y2: 1700 });
+          const rectOff = st.offsetSelectedCadEntity(80);
+          const solid = st.addSolidFromCadEntity(rect.id, { name: 'Orta Ada Platform', heightMm: 180, zMm: 0, bevelMm: 3 });
+
+          // Asma Tavan + Spot Işık
+          const ceil = roomsCount ? st.addDropCeilingForRoom(st.rooms[0].id) : null;
+          const light = st.addLight({ x: 1600, y: 1200, zMm: 2620 });
+
+          // Katman görünürlüğü toggle
+          st.toggleLayerProp('cad2d', 'visible');
+          const cadVisAfterToggle = st.isLayerVisible('cad2d');
+          st.toggleLayerProp('cad2d', 'visible');
+
+          // 3D sahneyi kur ve GLB/OBJ/STL + Toolpath doğrula
+          app.setViewMode('3d');
+          app.scene3d.rebuildScene();
+          const objTxt = app.scene3d.exportOBJ();
+          const stlTxt = app.scene3d.exportSTL();
+          const glbBuf = await app.scene3d.exportGLB();
+
+          const parts = window.ADekoCAM.generateCutlist(st.project);
+          const tp = window.BUDEKA_CNC.buildToolpathPreview(parts[0]);
+          const g41 = window.BUDEKA_CNC.exportISOGCode(parts[0]);
+
+          return {
+            roomsCount,
+            roomArea,
+            trimmed,
+            extended,
+            rectOffOk: !!rectOff,
+            solidOk: !!solid && st.project.solids.length >= 1,
+            ceilOk: !!ceil && !!ceil.hasCoveLed,
+            lightOk: !!light && st.project.lights.length >= 1,
+            cadVisAfterToggle,
+            objLen: objTxt.length,
+            stlLen: stlTxt.length,
+            glbBytes: glbBuf.byteLength,
+            tpSegs: tp.segments.length,
+            hasG41: g41.includes('G41 D1')
+          };
+        }""")
+        assert adeko_full["roomsCount"] >= 1 and adeko_full["roomArea"] > 4, f"Oda/Mahal m² algılanmadı: {adeko_full}"
+        assert adeko_full["trimmed"] and adeko_full["extended"] and adeko_full["rectOffOk"], f"2D CAD Trim/Extend/Offset hatası: {adeko_full}"
+        assert adeko_full["solidOk"] and adeko_full["ceilOk"] and adeko_full["lightOk"], f"3D Katı/Tavan/Spot hatası: {adeko_full}"
+        assert adeko_full["cadVisAfterToggle"] is False, f"Katman kilitleme/gizleme hatası: {adeko_full}"
+        assert adeko_full["objLen"] > 500 and adeko_full["stlLen"] > 500 and adeko_full["glbBytes"] > 1000, f"3D Export hatası: {adeko_full}"
+        assert adeko_full["tpSegs"] >= 5 and adeko_full["hasG41"], f"CNC Toolpath/G41 hatası: {adeko_full}"
+        print(f"[PASS] ADeko Mimari CAD, 3D Extrude/Tavan/Spot, Katman, GLB/OBJ/STL ve Toolpath doğrulandı: {adeko_full}")
+        app_view_back = page.evaluate("() => window.BUDEKAAppInstance.openBTOOL('labels')")
 
         page.locator('[data-camtab="labels"]').click()
         page.wait_for_timeout(150)

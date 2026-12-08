@@ -136,22 +136,23 @@
   }
 
   /**
-   * Standart ISO G-Code (.nc) Router Kesim + Delik Programı
+   * Standart ISO G-Code (.nc) Router Kesim + Delik Programı (G41 Telafi & Spindle Opsiyonlu)
    */
-  function exportISOGCode(part) {
+  function exportISOGCode(part, opts) {
+    const cfg = Object.assign({ spindleRpm: 18000, feedCut: 3200, feedPlunge: 900, toolComp: true, toolDiaMm: 8 }, opts || {});
     const cnc = generateBoardCNC(part);
     const out = [
       `%`,
       `(BUDEKA CNC - ${part.moduleCode} ${part.partName} ${cnc.lengthMm}x${cnc.widthMm}x${cnc.thickness}mm)`,
       `G21 G90 G17`,
       `T1 M06 (5MM / SYSTEM-32 & DELIK)`,
-      `S18000 M03`,
+      `S${cfg.spindleRpm} M03`,
       `G00 Z25.0`
     ];
     for (const h of cnc.holes.filter((x) => x.face === 'TOP')) {
       out.push(`( ${h.kind} D${h.d}mm )`);
       out.push(`G00 X${h.x.toFixed(2)} Y${h.y.toFixed(2)}`);
-      out.push(`G01 Z-${h.depth.toFixed(2)} F900`);
+      out.push(`G01 Z-${h.depth.toFixed(2)} F${cfg.feedPlunge}`);
       out.push(`G00 Z15.0`);
     }
     for (const g of cnc.grooves) {
@@ -161,8 +162,73 @@
       out.push(`G01 X${g.x2.toFixed(2)} Y${g.y2.toFixed(2)} F2600`);
       out.push(`G00 Z25.0`);
     }
-    out.push(`(CEVRE KONTUR KESIMI)`, `G00 X0.00 Y0.00`, `G01 Z-${cnc.thickness.toFixed(2)} F1400`, `G01 X${cnc.lengthMm.toFixed(2)} Y0.00 F3200`, `G01 X${cnc.lengthMm.toFixed(2)} Y${cnc.widthMm.toFixed(2)}`, `G01 X0.00 Y${cnc.widthMm.toFixed(2)}`, `G01 X0.00 Y0.00`, `G00 Z35.0`, `M05`, `M30`, `%`);
+    const compStart = cfg.toolComp ? `G41 D1 ` : '';
+    const compEnd = cfg.toolComp ? `G40 ` : '';
+    out.push(
+      `(CEVRE KONTUR KESIMI - T2 ${cfg.toolDiaMm}MM FREZE)`,
+      `T2 M06`,
+      `G00 X-12.00 Y-12.00`,
+      `${compStart}G01 X0.00 Y0.00 F${cfg.feedPlunge}`,
+      `G01 Z-${cnc.thickness.toFixed(2)} F${cfg.feedPlunge}`,
+      `G01 X${cnc.lengthMm.toFixed(2)} Y0.00 F${cfg.feedCut}`,
+      `G01 X${cnc.lengthMm.toFixed(2)} Y${cnc.widthMm.toFixed(2)}`,
+      `G01 X0.00 Y${cnc.widthMm.toFixed(2)}`,
+      `G01 X0.00 Y0.00`,
+      `${compEnd}G00 Z35.0`,
+      `M05`,
+      `M30`,
+      `%`
+    );
     return out.join('\n');
+  }
+
+  /**
+   * CNC Takım Yolu Simülasyonu (Rapid G00 + Delik + Kanal + Kontur + Tahmini İşleme Süresi)
+   */
+  function buildToolpathPreview(part, opts) {
+    const cfg = Object.assign({ feedCut: 3200, feedPlunge: 900, rapidRate: 12000 }, opts || {});
+    const cnc = generateBoardCNC(part);
+    const segments = [];
+    let cx = 0, cy = 0;
+    let rapidDist = 0, cutDist = 0;
+
+    for (const h of cnc.holes.filter((x) => x.face === 'TOP')) {
+      const rd = Math.hypot(h.x - cx, h.y - cy);
+      rapidDist += rd;
+      segments.push({ mode: 'rapid', x1: cx, y1: cy, x2: h.x, y2: h.y, label: h.kind });
+      cutDist += h.depth * 2;
+      segments.push({ mode: 'drill', x: h.x, y: h.y, d: h.d, depth: h.depth, label: h.kind });
+      cx = h.x; cy = h.y;
+    }
+    for (const g of cnc.grooves) {
+      rapidDist += Math.hypot(g.x1 - cx, g.y1 - cy);
+      segments.push({ mode: 'rapid', x1: cx, y1: cy, x2: g.x1, y2: g.y1 });
+      const gd = Math.hypot(g.x2 - g.x1, g.y2 - g.y1);
+      cutDist += gd;
+      segments.push({ mode: 'groove', x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2, width: g.width, label: g.kind });
+      cx = g.x2; cy = g.y2;
+    }
+    const L = cnc.lengthMm, W = cnc.widthMm;
+    rapidDist += Math.hypot(cx, cy);
+    segments.push({ mode: 'rapid', x1: cx, y1: cy, x2: 0, y2: 0 });
+    const contourPts = [[0, 0], [L, 0], [L, W], [0, W], [0, 0]];
+    for (let i = 0; i < 4; i++) {
+      const a = contourPts[i], b = contourPts[i + 1];
+      cutDist += Math.hypot(b[0] - a[0], b[1] - a[1]);
+      segments.push({ mode: 'contour', x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+    }
+    const estSeconds = Math.max(4, Math.round((rapidDist / cfg.rapidRate) * 60 + (cutDist / cfg.feedCut) * 60 + cnc.holes.length * 0.6));
+    return {
+      cnc,
+      segments,
+      rapidMm: Math.round(rapidDist),
+      cutMm: Math.round(cutDist),
+      estSeconds
+    };
+  }
+
+  function exportBatchGCode(parts, opts) {
+    return (parts || []).map((p, idx) => `(=== PARCA ${idx + 1}: ${p.moduleCode} ${p.partName} ===)\n${exportISOGCode(p, opts)}`).join('\n\n');
   }
 
   /**
@@ -234,6 +300,8 @@
     exportHomagMPR,
     exportBiesseCIX,
     exportISOGCode,
+    buildToolpathPreview,
+    exportBatchGCode,
     buildGuillotineSteps,
     extractRemnantsFromPlates,
     loadSavedRemnants,

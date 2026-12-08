@@ -6,6 +6,17 @@
 
   const STORAGE_KEY = 'BUDEKA_STUDIO_ACTIVE_PROJECT_V3';
 
+  const DEFAULT_LAYERS = [
+    { id: 'walls', name: 'Duvar & Kolonlar', color: '#334155', visible: true, locked: false },
+    { id: 'modules', name: 'Mobilya & Modüller', color: '#B45309', visible: true, locked: false },
+    { id: 'cad2d', name: '2D CAD Çizim', color: '#1D4ED8', visible: true, locked: false },
+    { id: 'solids', name: '3D Katı & Mimari', color: '#7C3AED', visible: true, locked: false },
+    { id: 'ceiling', name: 'Tavan & Kartonpiyer', color: '#0E7490', visible: true, locked: false },
+    { id: 'lights', name: 'Aydınlatma & Spot', color: '#EAB308', visible: true, locked: false },
+    { id: 'mep', name: 'Tesisat (MEP)', color: '#0284C7', visible: true, locked: false },
+    { id: 'dimensions', name: 'Ölçü & Mahal', color: '#DC2626', visible: true, locked: false }
+  ];
+
   class ADekoStore {
     constructor() {
       this.listeners = new Set();
@@ -13,6 +24,7 @@
       this.redoStack = [];
       this.project = null;
       this.assemblies = { countertops: [], plinths: [], crowns: [], backsplashes: [] };
+      this.rooms = [];
       this.issues = [];
       this.ui = {
         viewMode: '2d',
@@ -32,6 +44,23 @@
         lastToast: ''
       };
       this.init();
+    }
+
+    _ensureProjectSchema(proj) {
+      if (!proj) return;
+      if (!Array.isArray(proj.walls)) proj.walls = [];
+      if (!Array.isArray(proj.openings)) proj.openings = [];
+      if (!Array.isArray(proj.columns)) proj.columns = [];
+      if (!Array.isArray(proj.mepPoints)) proj.mepPoints = [];
+      if (!Array.isArray(proj.modules)) proj.modules = [];
+      if (!Array.isArray(proj.dimensions)) proj.dimensions = [];
+      if (!Array.isArray(proj.cadEntities)) proj.cadEntities = [];
+      if (!Array.isArray(proj.solids)) proj.solids = [];
+      if (!Array.isArray(proj.lights)) proj.lights = [];
+      if (!Array.isArray(proj.layers) || !proj.layers.length) {
+        proj.layers = DEFAULT_LAYERS.map((l) => Object.assign({}, l));
+      }
+      if (!proj.roomMeta || typeof proj.roomMeta !== 'object') proj.roomMeta = {};
     }
 
     init() {
@@ -82,6 +111,7 @@
     }
 
     _recomputeDerived() {
+      this._ensureProjectSchema(this.project);
       const cols = this.project.columns || [];
       const walls = this.project.walls || [];
       const autoNotch = !(this.project.globalStyle && this.project.globalStyle.autoColumnNotch === false);
@@ -90,10 +120,38 @@
         mod.slopeCut = global.ADekoGeometry.computeModuleSlopeCut(mod, walls);
       }
       this.assemblies = global.ADekoGeometry.buildAutoAssemblies(this.project);
+      const detectedRooms = global.ADekoGeometry.detectClosedRooms(walls);
+      for (const r of detectedRooms) {
+        const meta = this.project.roomMeta[r.id];
+        if (meta && meta.name) r.name = meta.name;
+        if (meta && typeof meta.ceilingHeightMm === 'number') r.ceilingHeightMm = meta.ceilingHeightMm;
+        if (meta && meta.hasDropCeiling) r.hasDropCeiling = true;
+      }
+      this.rooms = detectedRooms;
+      this.project.rooms = detectedRooms;
       this.issues = global.ADekoGeometry.detectIssues(this.project);
       if (walls.length && !walls.some((w) => w.id === this.ui.elevationWallId)) {
         this.ui.elevationWallId = walls[0].id;
       }
+    }
+
+    isLayerVisible(layerId) {
+      const layers = (this.project && this.project.layers) || [];
+      const l = layers.find((x) => x.id === layerId);
+      return l ? l.visible !== false : true;
+    }
+
+    isLayerLocked(layerId) {
+      const layers = (this.project && this.project.layers) || [];
+      const l = layers.find((x) => x.id === layerId);
+      return !!(l && l.locked);
+    }
+
+    toggleLayerProp(layerId, prop) {
+      this.mutate((proj) => {
+        const l = (proj.layers || []).find((x) => x.id === layerId);
+        if (l) l[prop] = !l[prop];
+      }, { history: false, reason: 'layer_updated' });
     }
 
     pushHistory() {
@@ -139,6 +197,9 @@
       if (selectedType === 'column') return (this.project.columns || []).find((c) => c.id === selectedId) || null;
       if (selectedType === 'mep') return (this.project.mepPoints || []).find((m) => m.id === selectedId) || null;
       if (selectedType === 'dimension') return (this.project.dimensions || []).find((d) => d.id === selectedId) || null;
+      if (selectedType === 'cad') return (this.project.cadEntities || []).find((e) => e.id === selectedId) || null;
+      if (selectedType === 'solid') return (this.project.solids || []).find((s) => s.id === selectedId) || null;
+      if (selectedType === 'light') return (this.project.lights || []).find((l) => l.id === selectedId) || null;
       return null;
     }
 
@@ -284,6 +345,12 @@
           proj.mepPoints = (proj.mepPoints || []).filter((m) => m.id !== selectedId);
         } else if (selectedType === 'dimension') {
           proj.dimensions = (proj.dimensions || []).filter((d) => d.id !== selectedId);
+        } else if (selectedType === 'cad') {
+          proj.cadEntities = (proj.cadEntities || []).filter((e) => e.id !== selectedId);
+        } else if (selectedType === 'solid') {
+          proj.solids = (proj.solids || []).filter((s) => s.id !== selectedId);
+        } else if (selectedType === 'light') {
+          proj.lights = (proj.lights || []).filter((l) => l.id !== selectedId);
         }
       }, { reason: 'deleted' });
       this.select(null, null);
@@ -458,6 +525,185 @@
         }
       }, { reason: 'align_modules' });
       return count;
+    }
+
+    addCadEntity(ent) {
+      if (!ent) return null;
+      const item = Object.assign({ id: global.ADekoWizards.uid('cad'), layer: 'cad2d', color: '#1D4ED8' }, ent);
+      this.mutate((proj) => {
+        proj.cadEntities.push(item);
+      }, { reason: 'cad_added' });
+      this.select('cad', item.id);
+      return item;
+    }
+
+    addSolidFromPolygon(polygon, opts) {
+      if (!polygon || polygon.length < 3) return null;
+      const cfg = Object.assign({
+        name: 'Özel 3D Katı',
+        kind: 'extrude',
+        zMm: 0,
+        heightMm: 750,
+        bevelMm: 2,
+        materialId: 'mdf_oak',
+        color: '#D7CFC4'
+      }, opts || {});
+      const solid = Object.assign({
+        id: global.ADekoWizards.uid('sol'),
+        layer: cfg.kind === 'drop_ceiling' ? 'ceiling' : 'solids',
+        polygon: polygon.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })),
+        cutouts: []
+      }, cfg);
+      this.mutate((proj) => {
+        proj.solids.push(solid);
+      }, { reason: 'solid_added' });
+      this.select('solid', solid.id);
+      return solid;
+    }
+
+    addSolidFromCadEntity(cadId, opts) {
+      const ent = (this.project.cadEntities || []).find((e) => e.id === cadId);
+      if (!ent) return null;
+      const poly = global.ADekoGeometry.cadEntityToPolygon(ent);
+      if (!poly) return null;
+      return this.addSolidFromPolygon(poly, opts);
+    }
+
+    addDropCeilingForRoom(roomId, opts) {
+      const room = (this.rooms || []).find((r) => r.id === roomId) || (this.rooms || [])[0];
+      if (!room || !room.polygon || room.polygon.length < 3) return null;
+      const cfg = Object.assign({
+        dropMm: 180,
+        coveInsetMm: 380,
+        ledColor: '#FFE8B8'
+      }, opts || {});
+      const ceilH = room.ceilingHeightMm || 2700;
+      const inner = global.ADekoGeometry.offsetPolylinePoints(room.polygon, cfg.coveInsetMm, true);
+      const solid = {
+        id: global.ADekoWizards.uid('ceil'),
+        layer: 'ceiling',
+        kind: 'drop_ceiling',
+        name: `${room.name} Asma Tavan`,
+        polygon: room.polygon,
+        cutouts: inner && inner.length >= 3 ? [inner] : [],
+        zMm: ceilH - cfg.dropMm,
+        heightMm: cfg.dropMm,
+        bevelMm: 0,
+        color: '#F8FAFC',
+        hasCoveLed: true,
+        ledColor: cfg.ledColor
+      };
+      this.mutate((proj) => {
+        proj.solids.push(solid);
+      }, { reason: 'drop_ceiling_added' });
+      this.select('solid', solid.id);
+      return solid;
+    }
+
+    addLight(lightCfg) {
+      const l = Object.assign({
+        id: global.ADekoWizards.uid('lgt'),
+        layer: 'lights',
+        type: 'spot',
+        name: 'Tavan Spot Işığı',
+        x: 1600,
+        y: 1400,
+        zMm: 2620,
+        color: '#FFF3D6',
+        intensity: 2.2,
+        distanceM: 6,
+        angleDeg: 48
+      }, lightCfg || {});
+      this.mutate((proj) => {
+        proj.lights.push(l);
+      }, { reason: 'light_added' });
+      this.select('light', l.id);
+      return l;
+    }
+
+    trimAtPoint(clickPt) {
+      let changed = false;
+      this.mutate((proj) => {
+        const list = proj.cadEntities || [];
+        let best = null;
+        let bestD = 120;
+        for (const ent of list) {
+          if (ent.type !== 'line') continue;
+          const res = global.ADekoGeometry.pointToSegmentDist(clickPt.x, clickPt.y, ent.x1, ent.y1, ent.x2, ent.y2);
+          if (res.dist < bestD) { bestD = res.dist; best = ent; }
+        }
+        if (!best) return;
+        const kept = global.ADekoGeometry.trimSegmentAgainstBoundaries(best, proj.walls, list, clickPt);
+        if (!kept) return;
+        proj.cadEntities = list.filter((e) => e.id !== best.id);
+        for (const seg of kept) {
+          proj.cadEntities.push({
+            id: global.ADekoWizards.uid('cad'),
+            type: 'line',
+            layer: best.layer || 'cad2d',
+            color: best.color || '#1D4ED8',
+            x1: seg.x1, y1: seg.y1, x2: seg.x2, y2: seg.y2
+          });
+        }
+        changed = true;
+      }, { reason: 'cad_trimmed' });
+      return changed;
+    }
+
+    extendAtPoint(clickPt) {
+      let changed = false;
+      this.mutate((proj) => {
+        const list = proj.cadEntities || [];
+        let best = null;
+        let bestD = 120;
+        for (const ent of list) {
+          if (ent.type !== 'line') continue;
+          const res = global.ADekoGeometry.pointToSegmentDist(clickPt.x, clickPt.y, ent.x1, ent.y1, ent.x2, ent.y2);
+          if (res.dist < bestD) { bestD = res.dist; best = ent; }
+        }
+        if (!best) return;
+        const ext = global.ADekoGeometry.extendSegmentToBoundaries(best, proj.walls, list, clickPt);
+        if (!ext) return;
+        best.x1 = ext.x1; best.y1 = ext.y1; best.x2 = ext.x2; best.y2 = ext.y2;
+        changed = true;
+      }, { reason: 'cad_extended' });
+      return changed;
+    }
+
+    offsetSelectedCadEntity(distMm) {
+      const dist = Number(distMm) || 150;
+      const ent = this.getSelectedEntity();
+      if (!ent || this.ui.selectedType !== 'cad') return null;
+      let created = null;
+      if (ent.type === 'line') {
+        const dx = ent.x2 - ent.x1, dy = ent.y2 - ent.y1;
+        const l = Math.hypot(dx, dy) || 1;
+        const nx = -dy / l, ny = dx / l;
+        created = this.addCadEntity({
+          type: 'line',
+          color: ent.color,
+          x1: Math.round(ent.x1 + nx * dist),
+          y1: Math.round(ent.y1 + ny * dist),
+          x2: Math.round(ent.x2 + nx * dist),
+          y2: Math.round(ent.y2 + ny * dist)
+        });
+      } else if (ent.type === 'rect') {
+        const x0 = Math.min(ent.x1, ent.x2) - dist;
+        const x1 = Math.max(ent.x1, ent.x2) + dist;
+        const y0 = Math.min(ent.y1, ent.y2) - dist;
+        const y1 = Math.max(ent.y1, ent.y2) + dist;
+        if (x1 > x0 + 20 && y1 > y0 + 20) {
+          created = this.addCadEntity({ type: 'rect', color: ent.color, x1: Math.round(x0), y1: Math.round(y0), x2: Math.round(x1), y2: Math.round(y1) });
+        }
+      } else if (ent.type === 'circle') {
+        if (ent.r + dist > 15) {
+          created = this.addCadEntity({ type: 'circle', color: ent.color, cx: ent.cx, cy: ent.cy, r: Math.round(ent.r + dist) });
+        }
+      } else if (ent.type === 'polyline') {
+        const pts = global.ADekoGeometry.offsetPolylinePoints(ent.points, dist, !!ent.closed);
+        created = this.addCadEntity({ type: 'polyline', color: ent.color, points: pts, closed: !!ent.closed });
+      }
+      return created;
     }
   }
 

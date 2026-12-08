@@ -14,6 +14,7 @@
       this.dragState = null;
       this.wallDraft = null; // { x1, y1, x2, y2, typedDigits }
       this.measureDraft = null;
+      this.cadDraft = null; // { tool, x1, y1, x2, y2, points, typedDigits }
       this.marqueeRect = null;
       this.multiSelectedIds = [];
       this.activeSnapMarker = null;
@@ -33,6 +34,7 @@
       this.mode = mode;
       this.wallDraft = null;
       this.measureDraft = null;
+      this.cadDraft = null;
       this.fitView();
       this.requestDraw();
     }
@@ -253,12 +255,81 @@
 
     _hitTestPlan(wx, wy) {
       const proj = this.store.project;
+      const vis = (l) => this.store.isLayerVisible(l) && !this.store.isLayerLocked(l);
       // 1. Önce üst/alt/boy modülleri (en küçük alan veya üstte olan öncelikli)
-      const mods = [...(proj.modules || [])].sort((a, b) => (b.z || 0) - (a.z || 0));
-      for (const m of mods) {
-        const loc = global.ADekoGeometry.worldToModuleLocal(m, wx, wy);
-        if (loc.u >= -m.w / 2 && loc.u <= m.w / 2 && loc.v >= 0 && loc.v <= m.d) {
-          return { type: 'module', entity: m };
+      if (vis('modules')) {
+        const mods = [...(proj.modules || [])].sort((a, b) => (b.z || 0) - (a.z || 0));
+        for (const m of mods) {
+          const loc = global.ADekoGeometry.worldToModuleLocal(m, wx, wy);
+          if (loc.u >= -m.w / 2 && loc.u <= m.w / 2 && loc.v >= 0 && loc.v <= m.d) {
+            return { type: 'module', entity: m };
+          }
+        }
+      }
+      // 1.2 Aydınlatma Noktaları
+      if (vis('lights')) {
+        for (const l of proj.lights || []) {
+          if (Math.hypot(wx - l.x, wy - l.y) <= 130) {
+            return { type: 'light', selectType: 'light', entity: l };
+          }
+        }
+      }
+      // 1.5 3D Mimari Katılar (Extrude / Asma Tavan / Niş)
+      for (const s of [...(proj.solids || [])].reverse()) {
+        if (!vis(s.layer || 'solids')) continue;
+        if (s.polygon && global.ADekoGeometry.pointInPolygon({ x: wx, y: wy }, s.polygon)) {
+          return { type: 'solid', selectType: 'solid', entity: s };
+        }
+      }
+      // 1.7 2D CAD Çizim Elemanları
+      const cadHitR = Math.max(85, 14 / Math.max(0.05, this.cam.scale));
+      if (vis('cad2d')) {
+        for (const ent of [...(proj.cadEntities || [])].reverse()) {
+          if (ent.type === 'line') {
+            if (global.ADekoGeometry.pointToSegmentDist(wx, wy, ent.x1, ent.y1, ent.x2, ent.y2).dist <= cadHitR) {
+              return { type: 'cad', selectType: 'cad', entity: ent };
+            }
+          } else if (ent.type === 'rect') {
+            const rx0 = Math.min(ent.x1, ent.x2), rx1 = Math.max(ent.x1, ent.x2);
+            const ry0 = Math.min(ent.y1, ent.y2), ry1 = Math.max(ent.y1, ent.y2);
+            const onEdge = Math.min(
+              global.ADekoGeometry.pointToSegmentDist(wx, wy, rx0, ry0, rx1, ry0).dist,
+              global.ADekoGeometry.pointToSegmentDist(wx, wy, rx1, ry0, rx1, ry1).dist,
+              global.ADekoGeometry.pointToSegmentDist(wx, wy, rx1, ry1, rx0, ry1).dist,
+              global.ADekoGeometry.pointToSegmentDist(wx, wy, rx0, ry1, rx0, ry0).dist
+            );
+            if (onEdge <= cadHitR || (wx >= rx0 && wx <= rx1 && wy >= ry0 && wy <= ry1)) {
+              return { type: 'cad', selectType: 'cad', entity: ent };
+            }
+          } else if (ent.type === 'circle') {
+            const dist = Math.hypot(wx - ent.cx, wy - ent.cy);
+            if (Math.abs(dist - ent.r) <= cadHitR || dist <= ent.r) {
+              return { type: 'cad', selectType: 'cad', entity: ent };
+            }
+          } else if (ent.type === 'arc') {
+            const dist = Math.hypot(wx - ent.cx, wy - ent.cy);
+            if (Math.abs(dist - ent.r) <= cadHitR) {
+              return { type: 'cad', selectType: 'cad', entity: ent };
+            }
+          } else if (ent.type === 'polyline' && Array.isArray(ent.points)) {
+            for (let i = 0; i < ent.points.length - 1; i++) {
+              const a = ent.points[i], b = ent.points[i + 1];
+              if (global.ADekoGeometry.pointToSegmentDist(wx, wy, a.x, a.y, b.x, b.y).dist <= cadHitR) {
+                return { type: 'cad', selectType: 'cad', entity: ent };
+              }
+            }
+            if (ent.closed && global.ADekoGeometry.pointInPolygon({ x: wx, y: wy }, ent.points)) {
+              return { type: 'cad', selectType: 'cad', entity: ent };
+            }
+          } else if (ent.type === 'hatch' && Array.isArray(ent.polygon)) {
+            if (global.ADekoGeometry.pointInPolygon({ x: wx, y: wy }, ent.polygon)) {
+              return { type: 'cad', selectType: 'cad', entity: ent };
+            }
+          } else if (ent.type === 'text') {
+            if (Math.hypot(wx - ent.x, wy - ent.y) <= 220) {
+              return { type: 'cad', selectType: 'cad', entity: ent };
+            }
+          }
         }
       }
       // 2. Kolonlar
@@ -461,6 +532,69 @@
         }
       }
 
+      // 2D CAD çizim taslağında sayısal uzunluk/yarıçap veya polyline bitirme (Enter / C / Esc)
+      if (this.cadDraft && this.mode === 'plan') {
+        if (/^[0-9]$/.test(e.key)) {
+          this.cadDraft.typedDigits = (this.cadDraft.typedDigits || '') + e.key;
+          if (this.cadDraft.tool === 'line' || this.cadDraft.tool === 'polyline') {
+            this._applyTypedDraftLength(this.cadDraft, parseInt(this.cadDraft.typedDigits, 10));
+          }
+          this.requestDraw();
+          return true;
+        }
+        if (e.key === 'Backspace' && this.cadDraft.typedDigits) {
+          this.cadDraft.typedDigits = this.cadDraft.typedDigits.slice(0, -1);
+          if (this.cadDraft.typedDigits && (this.cadDraft.tool === 'line' || this.cadDraft.tool === 'polyline')) {
+            this._applyTypedDraftLength(this.cadDraft, parseInt(this.cadDraft.typedDigits, 10));
+          }
+          this.requestDraw();
+          return true;
+        }
+        if ((e.key === 'c' || e.key === 'C') && this.cadDraft.tool === 'polyline' && this.cadDraft.points.length >= 3) {
+          this.store.addCadEntity({ type: 'polyline', points: this.cadDraft.points.slice(), closed: true });
+          this.cadDraft = null;
+          this.store.setUI({ activeTool: 'select' });
+          this.requestDraw();
+          return true;
+        }
+        if (e.key === 'Enter') {
+          if (this.cadDraft.tool === 'line' && this.cadDraft.typedDigits) {
+            const len = Math.max(10, parseInt(this.cadDraft.typedDigits, 10));
+            this._applyTypedDraftLength(this.cadDraft, len);
+            this.store.addCadEntity({ type: 'line', x1: this.cadDraft.x1, y1: this.cadDraft.y1, x2: this.cadDraft.x2, y2: this.cadDraft.y2 });
+            this.cadDraft = { tool: 'line', x1: this.cadDraft.x2, y1: this.cadDraft.y2, x2: this.cadDraft.x2, y2: this.cadDraft.y2, typedDigits: '' };
+          } else if (this.cadDraft.tool === 'polyline') {
+            if (this.cadDraft.typedDigits) {
+              const len = Math.max(10, parseInt(this.cadDraft.typedDigits, 10));
+              this._applyTypedDraftLength(this.cadDraft, len);
+              const nx = this.cadDraft.x2, ny = this.cadDraft.y2;
+              this.cadDraft.points.push({ x: nx, y: ny });
+              this.cadDraft.x1 = nx; this.cadDraft.y1 = ny; this.cadDraft.typedDigits = '';
+            } else if (this.cadDraft.points.length >= 2) {
+              this.store.addCadEntity({ type: 'polyline', points: this.cadDraft.points.slice(), closed: false });
+              this.cadDraft = null;
+              this.store.setUI({ activeTool: 'select' });
+            }
+          } else if (this.cadDraft.tool === 'circle' && this.cadDraft.typedDigits) {
+            const r = Math.max(20, parseInt(this.cadDraft.typedDigits, 10));
+            this.store.addCadEntity({ type: 'circle', cx: this.cadDraft.x1, cy: this.cadDraft.y1, r });
+            this.cadDraft = null;
+            this.store.setUI({ activeTool: 'select' });
+          }
+          this.requestDraw();
+          return true;
+        }
+        if (e.key === 'Escape') {
+          if (this.cadDraft.tool === 'polyline' && this.cadDraft.points.length >= 2) {
+            this.store.addCadEntity({ type: 'polyline', points: this.cadDraft.points.slice(), closed: false });
+          }
+          this.cadDraft = null;
+          this.store.setUI({ activeTool: 'select' });
+          this.requestDraw();
+          return true;
+        }
+      }
+
       // Seçili modül veya duvar varken klavyeden doğrudan sayısal ölçü / kaydırma girişi
       const selType = this.store.ui.selectedType;
       const selId = this.store.ui.selectedId;
@@ -525,6 +659,7 @@
       if (e.key === 'Escape') {
         this.wallDraft = null;
         this.measureDraft = null;
+        this.cadDraft = null;
         this.modNumericDraft = '';
         this.alignGuides = [];
         this.store.setUI({ activeTool: 'select' });
@@ -672,6 +807,119 @@
           return;
         }
 
+        if (tool === 'line' || tool === 'polyline' || tool === 'rect' || tool === 'circle' || tool === 'arc') {
+          const anchor = this.cadDraft ? { x: this.cadDraft.x1, y: this.cadDraft.y1 } : null;
+          const sp = this._snapPoint(wp.x, wp.y, anchor);
+          if (!this.cadDraft) {
+            this.cadDraft = {
+              tool,
+              x1: sp.x, y1: sp.y, x2: sp.x, y2: sp.y,
+              points: [{ x: sp.x, y: sp.y }],
+              typedDigits: ''
+            };
+          } else if (tool === 'line') {
+            if (Math.hypot(sp.x - this.cadDraft.x1, sp.y - this.cadDraft.y1) >= 10) {
+              this.store.addCadEntity({ type: 'line', x1: this.cadDraft.x1, y1: this.cadDraft.y1, x2: sp.x, y2: sp.y });
+            }
+            this.cadDraft = { tool: 'line', x1: sp.x, y1: sp.y, x2: sp.x, y2: sp.y, points: [], typedDigits: '' };
+          } else if (tool === 'polyline') {
+            const first = this.cadDraft.points[0];
+            if (this.cadDraft.points.length >= 3 && Math.hypot(sp.x - first.x, sp.y - first.y) < 100) {
+              this.store.addCadEntity({ type: 'polyline', points: this.cadDraft.points.slice(), closed: true });
+              this.cadDraft = null;
+              this.store.setUI({ activeTool: 'select' });
+            } else {
+              this.cadDraft.points.push({ x: sp.x, y: sp.y });
+              this.cadDraft.x1 = sp.x; this.cadDraft.y1 = sp.y; this.cadDraft.x2 = sp.x; this.cadDraft.y2 = sp.y;
+            }
+          } else if (tool === 'rect') {
+            if (Math.abs(sp.x - this.cadDraft.x1) >= 20 && Math.abs(sp.y - this.cadDraft.y1) >= 20) {
+              this.store.addCadEntity({ type: 'rect', x1: this.cadDraft.x1, y1: this.cadDraft.y1, x2: sp.x, y2: sp.y });
+            }
+            this.cadDraft = null;
+            this.store.setUI({ activeTool: 'select' });
+          } else if (tool === 'circle') {
+            const r = Math.round(Math.hypot(sp.x - this.cadDraft.x1, sp.y - this.cadDraft.y1));
+            if (r >= 20) {
+              this.store.addCadEntity({ type: 'circle', cx: this.cadDraft.x1, cy: this.cadDraft.y1, r });
+            }
+            this.cadDraft = null;
+            this.store.setUI({ activeTool: 'select' });
+          } else if (tool === 'arc') {
+            this.cadDraft.points.push({ x: sp.x, y: sp.y });
+            if (this.cadDraft.points.length >= 3) {
+              const [p1, p2, p3] = this.cadDraft.points;
+              const cx = Math.round((p1.x + p3.x) / 2);
+              const cy = Math.round((p1.y + p3.y) / 2);
+              const r = Math.max(40, Math.round(Math.hypot(p2.x - cx, p2.y - cy)));
+              const a1 = Math.atan2(p1.y - cy, p1.x - cx);
+              const a2 = Math.atan2(p3.y - cy, p3.x - cx);
+              this.store.addCadEntity({ type: 'arc', cx, cy, r, startAngle: a1, endAngle: a2 });
+              this.cadDraft = null;
+              this.store.setUI({ activeTool: 'select' });
+            }
+          }
+          this.requestDraw();
+          return;
+        }
+
+        if (tool === 'trim') {
+          this.store.trimAtPoint(wp);
+          this.requestDraw();
+          return;
+        }
+
+        if (tool === 'extend') {
+          this.store.extendAtPoint(wp);
+          this.requestDraw();
+          return;
+        }
+
+        if (tool === 'hatch') {
+          let targetPoly = null;
+          for (const ent of [...(this.store.project.cadEntities || [])].reverse()) {
+            const poly = global.ADekoGeometry.cadEntityToPolygon(ent);
+            if (poly && global.ADekoGeometry.pointInPolygon(wp, poly)) {
+              targetPoly = poly;
+              break;
+            }
+          }
+          if (!targetPoly) {
+            for (const room of this.store.rooms || []) {
+              if (room.polygon && global.ADekoGeometry.pointInPolygon(wp, room.polygon)) {
+                targetPoly = room.polygon;
+                break;
+              }
+            }
+          }
+          if (targetPoly) {
+            this.store.addCadEntity({ type: 'hatch', pattern: 'tile', spacingMm: 300, polygon: targetPoly, color: '#64748B' });
+            this.store.setUI({ activeTool: 'select' });
+          }
+          this.requestDraw();
+          return;
+        }
+
+        if (tool === 'text') {
+          const sp = this._snapPoint(wp.x, wp.y, null);
+          const txt = window.prompt('Mimari Not / Mahal Etiketi:', 'MUTFAK ALANI');
+          if (txt && txt.trim()) {
+            this.store.addCadEntity({ type: 'text', x: sp.x, y: sp.y, text: txt.trim(), sizeMm: 140, color: '#0F172A' });
+          }
+          this.store.setUI({ activeTool: 'select' });
+          this.requestDraw();
+          return;
+        }
+
+        if (tool === 'light') {
+          const sp = this._snapPoint(wp.x, wp.y, null);
+          const roomH = (this.store.rooms && this.store.rooms[0] && this.store.rooms[0].ceilingHeightMm) || 2700;
+          this.store.addLight({ x: sp.x, y: sp.y, zMm: roomH - 60 });
+          this.store.setUI({ activeTool: 'select' });
+          this.requestDraw();
+          return;
+        }
+
         // Select / Move / Marquee
         if (e.button === 1 || e.altKey) {
           this.dragState = { kind: 'pan', sx: e.clientX, sy: e.clientY, camX: this.cam.x, camY: this.cam.y };
@@ -686,11 +934,13 @@
             kind: 'move_' + hit.type,
             entityId: hit.entity.id,
             startWorld: wp,
-            origX: hit.entity.x || 0,
-            origY: hit.entity.y || 0,
+            origX: hit.entity.x || hit.entity.cx || 0,
+            origY: hit.entity.y || hit.entity.cy || 0,
             origOffset: hit.entity.offsetMm || 0,
             origWall: (hit.selectType === 'wall' || hit.type === 'wall') ? Object.assign({}, hit.entity) : null,
             origDim: (hit.selectType === 'dimension' || hit.type === 'dimension') ? Object.assign({}, hit.entity) : null,
+            origCad: (hit.selectType === 'cad' || hit.type === 'cad') ? JSON.parse(JSON.stringify(hit.entity)) : null,
+            origSolid: (hit.selectType === 'solid' || hit.type === 'solid') ? JSON.parse(JSON.stringify(hit.entity)) : null,
             moved: false
           };
         } else {
@@ -754,6 +1004,15 @@
         } else {
           this.measureDraft.x2 = sp.x;
           this.measureDraft.y2 = sp.y;
+        }
+        this.requestDraw();
+      } else if (this.cadDraft && this.mode === 'plan') {
+        const anchor = { x: this.cadDraft.x1, y: this.cadDraft.y1 };
+        const sp = this._snapPoint(wp.x, wp.y, anchor);
+        this.cadDraft.x2 = sp.x;
+        this.cadDraft.y2 = sp.y;
+        if (this.cadDraft.typedDigits && (this.cadDraft.tool === 'line' || this.cadDraft.tool === 'polyline')) {
+          this._applyTypedDraftLength(this.cadDraft, parseInt(this.cadDraft.typedDigits, 10));
         }
         this.requestDraw();
       } else if (this.mode === 'plan' && this.store.ui.activeTool !== 'select') {
@@ -955,6 +1214,43 @@
           if (isFirst) { dim.x1 = sp.x; dim.y1 = sp.y; }
           else { dim.x2 = sp.x; dim.y2 = sp.y; }
         }, { history: false, reason: 'drag_dim_grip' });
+      } else if (this.dragState.kind === 'move_light') {
+        this.store.mutate((proj) => {
+          const l = (proj.lights || []).find((x) => x.id === this.dragState.entityId);
+          if (!l) return;
+          l.x = Math.round((this.dragState.origX + dxW) / 25) * 25;
+          l.y = Math.round((this.dragState.origY + dyW) / 25) * 25;
+        }, { history: false, reason: 'drag_light' });
+      } else if (this.dragState.kind === 'move_cad' && this.dragState.origCad) {
+        const oc = this.dragState.origCad;
+        const sx = Math.round(dxW / 25) * 25;
+        const sy = Math.round(dyW / 25) * 25;
+        this.store.mutate((proj) => {
+          const ent = (proj.cadEntities || []).find((x) => x.id === this.dragState.entityId);
+          if (!ent) return;
+          if (ent.type === 'line' || ent.type === 'rect') {
+            ent.x1 = oc.x1 + sx; ent.y1 = oc.y1 + sy;
+            ent.x2 = oc.x2 + sx; ent.y2 = oc.y2 + sy;
+          } else if (ent.type === 'circle' || ent.type === 'arc') {
+            ent.cx = oc.cx + sx; ent.cy = oc.cy + sy;
+          } else if (ent.type === 'text') {
+            ent.x = oc.x + sx; ent.y = oc.y + sy;
+          } else if (ent.type === 'polyline' && Array.isArray(oc.points)) {
+            ent.points = oc.points.map((p) => ({ x: p.x + sx, y: p.y + sy }));
+          } else if (ent.type === 'hatch' && Array.isArray(oc.polygon)) {
+            ent.polygon = oc.polygon.map((p) => ({ x: p.x + sx, y: p.y + sy }));
+          }
+        }, { history: false, reason: 'drag_cad' });
+      } else if (this.dragState.kind === 'move_solid' && this.dragState.origSolid) {
+        const os = this.dragState.origSolid;
+        const sx = Math.round(dxW / 25) * 25;
+        const sy = Math.round(dyW / 25) * 25;
+        this.store.mutate((proj) => {
+          const s = (proj.solids || []).find((x) => x.id === this.dragState.entityId);
+          if (!s) return;
+          s.polygon = (os.polygon || []).map((p) => ({ x: p.x + sx, y: p.y + sy }));
+          s.cutouts = (os.cutouts || []).map((c) => c.map((p) => ({ x: p.x + sx, y: p.y + sy })));
+        }, { history: false, reason: 'drag_solid' });
       } else if (this.dragState.kind === 'move_elev_module') {
         this.store.mutate((proj) => {
           const mod = proj.modules.find((m) => m.id === this.dragState.entityId);
@@ -1049,6 +1345,15 @@
 
     _onRightClick(e) {
       e.preventDefault();
+      if (this.cadDraft) {
+        if (this.cadDraft.tool === 'polyline' && this.cadDraft.points.length >= 2) {
+          this.store.addCadEntity({ type: 'polyline', points: this.cadDraft.points.slice(), closed: false });
+        }
+        this.cadDraft = null;
+        this.store.setUI({ activeTool: 'select' });
+        this.requestDraw();
+        return;
+      }
       if (this.wallDraft) {
         this.wallDraft = null;
         this.store.setUI({ activeTool: 'select' });
@@ -1155,9 +1460,31 @@
       const proj = this.store.project;
       const ui = this.store.ui;
       const px = 1 / this.cam.scale;
+      const layerVis = (id) => this.store.isLayerVisible(id);
 
-      // 1. Zemin Oda Alanı (hafif sıcak dolgu)
-      if (proj.walls && proj.walls.length >= 2) {
+      // 1. Otomatik Algılanan Kapalı Odalar (Mahal Poligonu + m²)
+      const rooms = this.store.rooms || [];
+      if (rooms.length) {
+        for (const room of rooms) {
+          if (!room.polygon || room.polygon.length < 3) continue;
+          ctx.save();
+          ctx.fillStyle = '#FAFAF8';
+          ctx.beginPath();
+          ctx.moveTo(room.polygon[0].x, room.polygon[0].y);
+          for (let i = 1; i < room.polygon.length; i++) {
+            ctx.lineTo(room.polygon[i].x, room.polygon[i].y);
+          }
+          ctx.closePath();
+          ctx.fill();
+          if (layerVis('dimensions')) {
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+            ctx.font = `700 ${11 * px}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.fillText(`${room.name} (${room.areaM2.toFixed(2)} m²)`, room.centroid.x, room.centroid.y);
+          }
+          ctx.restore();
+        }
+      } else if (proj.walls && proj.walls.length >= 2) {
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         for (const w of proj.walls) {
           minX = Math.min(minX, w.x1, w.x2);
@@ -1169,8 +1496,18 @@
         ctx.fillRect(minX, minY, maxX - minX, maxY - minY);
       }
 
+      // 1b. 2D CAD Tarama (Hatch) Katmanı (mobilyaların altında)
+      if (layerVis('cad2d')) {
+        for (const ent of proj.cadEntities || []) {
+          if (ent.type === 'hatch' && Array.isArray(ent.polygon) && ent.polygon.length >= 3) {
+            this._drawCadHatch(ctx, ent, px, ui.selectedType === 'cad' && ui.selectedId === ent.id);
+          }
+        }
+      }
+
       // 2. Duvarlar (Düz veya Yay Kavisli)
-      for (const baseWall of proj.walls || []) {
+      if (layerVis('walls')) {
+        for (const baseWall of proj.walls || []) {
         const isSel = ui.selectedType === 'wall' && ui.selectedId === baseWall.id;
         const segs = global.ADekoGeometry.getWallSegments(baseWall);
         for (const wall of segs) {
@@ -1210,8 +1547,10 @@
           ctx.restore();
         }
       }
+      }
 
       // 3. Kapı & Pencere Açıklıkları
+      if (layerVis('walls')) {
       for (const op of proj.openings || []) {
         const wall = (proj.walls || []).find((w) => w.id === op.wallId);
         if (!wall) continue;
@@ -1252,8 +1591,10 @@
         }
         ctx.restore();
       }
+      }
 
       // 4. Kolonlar
+      if (layerVis('walls')) {
       for (const col of proj.columns || []) {
         const isSel = ui.selectedType === 'column' && ui.selectedId === col.id;
         ctx.save();
@@ -1273,10 +1614,45 @@
         ctx.fillText(col.label || 'KOLON', col.x + col.w / 2, col.y + col.d / 2 + 4 * px);
         ctx.restore();
       }
+      }
+
+      // 4b. 3D Mimari Katılar & Asma Tavanlar (2D Plan İzdüşümü)
+      for (const sol of proj.solids || []) {
+        if (!layerVis(sol.layer || 'solids')) continue;
+        if (!sol.polygon || sol.polygon.length < 3) continue;
+        const isSel = ui.selectedType === 'solid' && ui.selectedId === sol.id;
+        ctx.save();
+        const isCeil = sol.kind === 'drop_ceiling' || sol.layer === 'ceiling';
+        ctx.fillStyle = isSel ? 'rgba(124, 58, 237, 0.22)' : (isCeil ? 'rgba(14, 116, 144, 0.08)' : 'rgba(124, 58, 237, 0.14)');
+        ctx.strokeStyle = isSel ? '#6D28D9' : (isCeil ? '#0E7490' : '#7C3AED');
+        ctx.lineWidth = (isSel ? 2.4 : 1.6) * px;
+        if (isCeil) ctx.setLineDash([8 * px, 5 * px]);
+        ctx.beginPath();
+        ctx.moveTo(sol.polygon[0].x, sol.polygon[0].y);
+        for (let i = 1; i < sol.polygon.length; i++) ctx.lineTo(sol.polygon[i].x, sol.polygon[i].y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        for (const hole of sol.cutouts || []) {
+          if (hole.length < 3) continue;
+          ctx.beginPath();
+          ctx.moveTo(hole[0].x, hole[0].y);
+          for (let i = 1; i < hole.length; i++) ctx.lineTo(hole[i].x, hole[i].y);
+          ctx.closePath();
+          ctx.stroke();
+        }
+        const pm = global.ADekoGeometry.polygonMetrics(sol.polygon);
+        ctx.setLineDash([]);
+        ctx.fillStyle = isCeil ? '#0E7490' : '#5B21B6';
+        ctx.font = `700 ${9.5 * px}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(`${sol.name || '3D Katı'} (H:${sol.heightMm}mm)`, pm.centroid.x, pm.centroid.y + 14 * px);
+        ctx.restore();
+      }
 
       // 5. Alt & Boy Modüller (Z < 1000)
-      const lowerMods = (proj.modules || []).filter((m) => (m.z || 0) < 1000);
-      const upperMods = (proj.modules || []).filter((m) => (m.z || 0) >= 1000);
+      const lowerMods = layerVis('modules') ? (proj.modules || []).filter((m) => (m.z || 0) < 1000) : [];
+      const upperMods = layerVis('modules') ? (proj.modules || []).filter((m) => (m.z || 0) >= 1000) : [];
 
       for (const m of lowerMods) {
         this._drawModulePlan(ctx, m, false);
@@ -1312,6 +1688,7 @@
       }
 
       // 7b. Tesisat & Elektrik Priz Sembolleri (MEP)
+      if (layerVis('mep')) {
       for (const mp of proj.mepPoints || []) {
         const wall = (proj.walls || []).find((w) => w.id === mp.wallId);
         if (!wall) continue;
@@ -1334,15 +1711,47 @@
         ctx.fillText(mp.type === 'water' ? 'SU' : (mp.type === 'gas' ? 'GAZ' : 'PRZ'), mx, my);
         ctx.restore();
       }
+      }
+
+      // 7c. Aydınlatma Spot/LED Sembolleri
+      if (layerVis('lights')) {
+        for (const l of proj.lights || []) {
+          const isSel = ui.selectedType === 'light' && ui.selectedId === l.id;
+          ctx.save();
+          ctx.strokeStyle = isSel ? '#2563EB' : '#D97706';
+          ctx.fillStyle = 'rgba(254, 240, 138, 0.85)';
+          ctx.lineWidth = 1.8 * px;
+          ctx.beginPath();
+          ctx.arc(l.x, l.y, 75, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(l.x - 50, l.y - 50); ctx.lineTo(l.x + 50, l.y + 50);
+          ctx.moveTo(l.x + 50, l.y - 50); ctx.lineTo(l.x - 50, l.y + 50);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 7d. 2D CAD Vektörel Çizim Elemanları (Line, Polyline, Rect, Circle, Arc, Text)
+      if (layerVis('cad2d')) {
+        for (const ent of proj.cadEntities || []) {
+          if (ent.type === 'hatch') continue;
+          const isSel = ui.selectedType === 'cad' && ui.selectedId === ent.id;
+          this._drawCadEntity(ctx, ent, px, isSel);
+        }
+      }
 
       // 8. Otomatik Modül Ölçü Zincirleri (Duvar boyunca)
-      if (ui.showDimensions) {
+      if (ui.showDimensions && layerVis('dimensions')) {
         this._drawAutoDimensions(ctx);
       }
 
       // 9. Kullanıcı Ölçü Çizgileri
-      for (const dim of proj.dimensions || []) {
-        this._drawDimLine(ctx, dim.x1, dim.y1, dim.x2, dim.y2, '#DC2626');
+      if (layerVis('dimensions')) {
+        for (const dim of proj.dimensions || []) {
+          this._drawDimLine(ctx, dim.x1, dim.y1, dim.x2, dim.y2, '#DC2626');
+        }
       }
 
       // 10. Aktif Araç Hayalet Önizleme
@@ -1394,6 +1803,8 @@
           ctx.fillText(`${this.measureDraft.typedDigits} mm (Enter)`, mx, my - 1 * px);
           ctx.restore();
         }
+      } else if (this.cadDraft) {
+        this._drawCadDraft(ctx, this.cadDraft, px);
       } else if ((ui.activeTool === 'door' || ui.activeTool === 'window') && this.hoverWorld) {
         const snapW = this._findClosestWallPoint(this.hoverWorld.x, this.hoverWorld.y);
         if (snapW) {
@@ -1683,6 +2094,133 @@
       ctx.font = `700 ${11 * px}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.fillText(`${len} mm`, (x1 + x2) / 2, (y1 + y2) / 2 - 10 * px);
+      ctx.restore();
+    }
+
+    _drawCadHatch(ctx, ent, px, isSel) {
+      const poly = ent.polygon;
+      if (!poly || poly.length < 3) return;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const p of poly) {
+        minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
+        maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y);
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(poly[0].x, poly[0].y);
+      for (let i = 1; i < poly.length; i++) ctx.lineTo(poly[i].x, poly[i].y);
+      ctx.closePath();
+      ctx.clip();
+
+      const step = Math.max(120, ent.spacingMm || 300);
+      ctx.strokeStyle = isSel ? '#2563EB' : (ent.color || 'rgba(100, 116, 139, 0.38)');
+      ctx.lineWidth = (isSel ? 1.6 : 1) * px;
+      ctx.beginPath();
+      if (ent.pattern === 'diag') {
+        const span = (maxX - minX) + (maxY - minY);
+        for (let d = -span; d <= span; d += step) {
+          ctx.moveTo(minX + d, minY);
+          ctx.lineTo(minX + d + (maxY - minY), maxY);
+        }
+      } else {
+        for (let x = Math.floor(minX / step) * step; x <= maxX; x += step) {
+          ctx.moveTo(x, minY); ctx.lineTo(x, maxY);
+        }
+        if (ent.pattern !== 'parquet') {
+          for (let y = Math.floor(minY / step) * step; y <= maxY; y += step) {
+            ctx.moveTo(minX, y); ctx.lineTo(maxX, y);
+          }
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    _drawCadEntity(ctx, ent, px, isSel) {
+      ctx.save();
+      ctx.strokeStyle = isSel ? '#2563EB' : (ent.color || '#1D4ED8');
+      ctx.fillStyle = isSel ? '#2563EB' : (ent.color || '#0F172A');
+      ctx.lineWidth = (isSel ? 2.6 : 1.8) * px;
+      if (ent.type === 'line') {
+        ctx.beginPath();
+        ctx.moveTo(ent.x1, ent.y1);
+        ctx.lineTo(ent.x2, ent.y2);
+        ctx.stroke();
+      } else if (ent.type === 'rect') {
+        const rx = Math.min(ent.x1, ent.x2), ry = Math.min(ent.y1, ent.y2);
+        const rw = Math.abs(ent.x2 - ent.x1), rh = Math.abs(ent.y2 - ent.y1);
+        ctx.fillStyle = isSel ? 'rgba(37, 99, 235, 0.12)' : 'rgba(29, 78, 216, 0.06)';
+        ctx.fillRect(rx, ry, rw, rh);
+        ctx.strokeRect(rx, ry, rw, rh);
+      } else if (ent.type === 'circle') {
+        ctx.beginPath();
+        ctx.arc(ent.cx, ent.cy, ent.r, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (ent.type === 'arc') {
+        ctx.beginPath();
+        ctx.arc(ent.cx, ent.cy, ent.r, ent.startAngle, ent.endAngle);
+        ctx.stroke();
+      } else if (ent.type === 'polyline' && Array.isArray(ent.points) && ent.points.length >= 2) {
+        ctx.beginPath();
+        ctx.moveTo(ent.points[0].x, ent.points[0].y);
+        for (let i = 1; i < ent.points.length; i++) ctx.lineTo(ent.points[i].x, ent.points[i].y);
+        if (ent.closed) ctx.closePath();
+        ctx.stroke();
+      } else if (ent.type === 'text') {
+        ctx.font = `700 ${Math.max(11, 13 * px)}px sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.fillText(ent.text || '', ent.x, ent.y);
+      }
+      ctx.restore();
+    }
+
+    _drawCadDraft(ctx, draft, px) {
+      ctx.save();
+      ctx.strokeStyle = '#2563EB';
+      ctx.lineWidth = 2 * px;
+      ctx.setLineDash([7 * px, 4 * px]);
+      if (draft.tool === 'line') {
+        ctx.beginPath();
+        ctx.moveTo(draft.x1, draft.y1);
+        ctx.lineTo(draft.x2, draft.y2);
+        ctx.stroke();
+        const len = Math.round(Math.hypot(draft.x2 - draft.x1, draft.y2 - draft.y1));
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#1D4ED8';
+        ctx.font = `700 ${11 * px}px sans-serif`;
+        ctx.fillText(draft.typedDigits ? `${draft.typedDigits} mm` : `${len} mm`, (draft.x1 + draft.x2) / 2, (draft.y1 + draft.y2) / 2 - 12 * px);
+      } else if (draft.tool === 'polyline') {
+        ctx.beginPath();
+        if (draft.points.length) {
+          ctx.moveTo(draft.points[0].x, draft.points[0].y);
+          for (let i = 1; i < draft.points.length; i++) ctx.lineTo(draft.points[i].x, draft.points[i].y);
+          ctx.lineTo(draft.x2, draft.y2);
+        }
+        ctx.stroke();
+      } else if (draft.tool === 'rect') {
+        const rx = Math.min(draft.x1, draft.x2), ry = Math.min(draft.y1, draft.y2);
+        const rw = Math.abs(draft.x2 - draft.x1), rh = Math.abs(draft.y2 - draft.y1);
+        ctx.strokeRect(rx, ry, rw, rh);
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#1D4ED8';
+        ctx.font = `700 ${11 * px}px sans-serif`;
+        ctx.fillText(`${Math.round(rw)}×${Math.round(rh)} mm`, rx + rw / 2, ry - 10 * px);
+      } else if (draft.tool === 'circle') {
+        const r = Math.round(Math.hypot(draft.x2 - draft.x1, draft.y2 - draft.y1));
+        ctx.beginPath();
+        ctx.arc(draft.x1, draft.y1, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#1D4ED8';
+        ctx.font = `700 ${11 * px}px sans-serif`;
+        ctx.fillText(draft.typedDigits ? `R=${draft.typedDigits} mm` : `R=${r} mm`, draft.x1, draft.y1 - r - 10 * px);
+      } else if (draft.tool === 'arc' && draft.points.length) {
+        ctx.beginPath();
+        ctx.moveTo(draft.points[0].x, draft.points[0].y);
+        for (let i = 1; i < draft.points.length; i++) ctx.lineTo(draft.points[i].x, draft.points[i].y);
+        ctx.lineTo(draft.x2, draft.y2);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
