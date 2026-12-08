@@ -1,0 +1,1 @@
+Poly Haven CC0 models; https://polyhaven.com/models . Mirror: https://github.com/Papyszoo/CC0-Public-Domain-Models/tree/77343cac874f06b73d16ad0063339df7c9ca254c. Visualization assets, not manufacturer-certified. Manifest pins source blobs.
