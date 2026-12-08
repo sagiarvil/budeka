@@ -95,3 +95,15 @@ jobs:
           python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y blender
       - run: python tests/studio_cycles_native.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python prepare_studio_pro.py
+      - run: pip install playwright==1.51.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/studio_real_acceptance.py
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: real-interior-cycles-evidence
+          path: acceptance-output/

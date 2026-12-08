@@ -18,7 +18,11 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
     def _asset_json(self,code,data):
         raw=json.dumps(data,ensure_ascii=False).encode()
         self.send_response(code);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw)
+    def _local_host(self):
+        host=self.headers.get('Host','')
+        return host in (f'127.0.0.1:{self.server.server_address[1]}',f'localhost:{self.server.server_address[1]}')
     def do_GET(self):
+        if not self._local_host():return self._asset_json(403,{'error':'Yerel sunucu adresi gerekli'})
         path=urlsplit(self.path).path
         if path=='/api/render/status':return self._asset_json(200,{'cycles':bool(studio_cycles.executable())})
         if path=='/api/assets/catalog':
@@ -33,6 +37,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             return
         super().do_GET()
     def do_POST(self):
+        if not self._local_host():return self._asset_json(403,{'error':'Yerel sunucu adresi gerekli'})
         path=urlsplit(self.path).path
         if path=='/api/render/cycles':
             if self.headers.get('Origin')!='http://'+self.headers.get('Host','') or self.headers.get('Content-Type')!='model/gltf-binary':return self._asset_json(403,{'error':'Aynı kaynak gerekli'})

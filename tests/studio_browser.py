@@ -103,7 +103,7 @@ with socketserver.TCPServer(('127.0.0.1',0),handler) as server:
         assert page.evaluate("()=>BUDEKAAppInstance.store.project.meta.customer==='Test Müşteri'")
         page.locator('#studio-commercial').get_by_role('button',name='Kapat',exact=True).click()
         page.get_by_role('button',name='Sunum',exact=True).click()
-        page.get_by_role('button',name='Görsel oluştur',exact=True).click()
+        page.get_by_role('button',name='3D ekran görüntüsü',exact=True).click()
         page.locator('#studio-render').get_by_role('button',name='Oluştur',exact=True).click()
         page.wait_for_function("()=>document.querySelector('#studio-render img').naturalWidth===1920&&!document.querySelector('#studio-render img').hidden",timeout=45000)
         page.locator('#studio-render').get_by_role('button',name='Kapat').click()

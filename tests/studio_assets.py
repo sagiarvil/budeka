@@ -24,7 +24,7 @@ class Assets(unittest.TestCase):
             doc={'asset':{'version':'2.0'},'buffers':[{'uri':'mesh.bin','byteLength':12}]}
             def fetch(url,*args):
                 if '/assets?' in url:return json.dumps({'test':{'name':'Test fixture','category':'Furniture'}}).encode()
-                if '/files/' in url:return json.dumps({'gltf':{'1k':{'gltf':{'url':'https://dl.polyhaven.org/doc','include':{'mesh.bin':{'url':'https://dl.polyhaven.org/bin'}}}}}}}).encode()
+                if '/files/' in url:return json.dumps({'gltf':{'1k':{'gltf':{'url':'https://dl.polyhaven.org/doc','include':{'mesh.bin':{'url':'https://dl.polyhaven.org/bin'}}}}}}).encode()
                 if url.endswith('/doc'):return json.dumps(doc).encode()
                 if url.endswith('/bin'):return b'123456789012'
                 raise AssertionError(url)

@@ -103,7 +103,7 @@ def pack_glb(doc,dependencies):
     if len(out)>MAX_MODEL:raise ValueError('GLB 32 MB sınırı')
     return out
 def install(asset_id):
-    if not ASSET_ID.fullmatch(asset_id):raise ValueError('Geçersiz ürün kodu')
+    if not isinstance(asset_id,str) or not ASSET_ID.fullmatch(asset_id):raise ValueError('Geçersiz ürün kodu')
     with LOCK:
         row=next((x for x in catalogue() if x['id']==asset_id),None)
         if not row:raise ValueError('Katalogda model bulunamadı')
@@ -128,7 +128,7 @@ def install(asset_id):
         atomic(CACHE/(asset_id+'.json'),json.dumps({'hash':h,'id':asset_id,'source':row['source'],'license':'CC0'}).encode())
         return {**row,'installed':True,'hash':h}
 def model_path(hash_value):
-    if not HASH.fullmatch(hash_value):raise ValueError('Geçersiz model kimliği')
+    if not isinstance(hash_value,str) or not HASH.fullmatch(hash_value):raise ValueError('Geçersiz model kimliği')
     p=CACHE/(hash_value+'.glb')
     if not p.is_file():raise FileNotFoundError('Model bu cihazda kurulu değil')
     return p
