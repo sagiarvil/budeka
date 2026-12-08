@@ -145,6 +145,7 @@
       }
       this.rooms = detectedRooms;
       this.project.rooms = detectedRooms;
+      if(global.BudekaProject){global.BudekaProject.ensure(this.project);global.BudekaProject.sync(this.project);}
       this.issues = global.ADekoGeometry.detectIssues(this.project);
       if (walls.length && !walls.some((w) => w.id === this.ui.elevationWallId)) {
         this.ui.elevationWallId = walls[0].id;

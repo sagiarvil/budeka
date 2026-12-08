@@ -714,6 +714,7 @@
             const netValid = convex && insideOffsets && !cycle.some(e=>e.wall.curveMm) && net.signedArea>0 && net.areaMm2<=metrics.areaMm2 && inner.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
             rooms.push({
               id: `room_${rooms.length + 1}`,
+              boundaryKey: JSON.stringify(cycle.map(e=>[String(e.wall.id), (e.to.x-e.from.x)*(e.wall.x2-e.wall.x1)+(e.to.y-e.from.y)*(e.wall.y2-e.wall.y1)>0?1:-1]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))),
               name: `Mahal ${rooms.length + 1}`,
               polygon: pts,
               areaM2: netValid ? net.areaM2 : metrics.areaM2,

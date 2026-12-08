@@ -57,3 +57,5 @@ body.studio-modern{--cad-blue:#28695b;--cad-blue-soft:#e8f2ed;--cad-blue-border:
 .studio-edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.studio-edit-grid .studio-note,.studio-span-two{grid-column:1/-1}.studio-edit-dialog{width:min(680px,94vw)}
 .studio-render-dialog{width:min(1000px,94vw)}.studio-render-dialog>.studio-tool-grid{grid-template-columns:repeat(3,1fr);margin:12px 0}.studio-render-preview{width:100%;max-height:60vh;object-fit:contain;background:#e8ebe8;border-radius:8px;margin-top:10px}.studio-render-preview[hidden]{display:none}
 @media(max-width:760px){.studio-workspace{padding:12px}.studio-edit-grid{grid-template-columns:1fr}.studio-work-filters{flex-wrap:wrap}.studio-work-head{flex-wrap:wrap}}
+
+#studio-takeoff .studio-table input[type=checkbox]{width:18px;height:18px;accent-color:#28695b}#studio-commercial>.studio-search,#studio-commercial .studio-group>.studio-search{margin:6px 0}#studio-commercial .studio-group{margin-top:18px;padding:14px;border:1px solid #dce5e0;border-radius:10px}#studio-takeoff .studio-table td{white-space:normal;vertical-align:middle}
