@@ -63,6 +63,7 @@ jobs:
           python-version: '3.12'
       - run: python tests/studio_team_api.py
       - run: python tests/studio_assets.py
+      - run: python tests/studio_cycles.py
 
   platform-smoke:
     strategy:
@@ -83,3 +84,14 @@ jobs:
       - run: pip install playwright==1.51.0
       - run: python -m playwright install chromium
       - run: python tests/studio_layout.py
+
+  native-cycles:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y blender
+      - run: python tests/studio_cycles_native.py

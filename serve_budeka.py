@@ -7,7 +7,8 @@ import socketserver
 import webbrowser
 import json
 import studio_assets
-from urllib.parse import urlsplit
+import studio_cycles
+from urllib.parse import urlsplit, parse_qs
 from prepare_studio_pro import available, prepare
 from pathlib import Path
 
@@ -19,6 +20,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
         self.send_response(code);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw)
     def do_GET(self):
         path=urlsplit(self.path).path
+        if path=='/api/render/status':return self._asset_json(200,{'cycles':bool(studio_cycles.executable())})
         if path=='/api/assets/catalog':
             try:return self._asset_json(200,{'rows':studio_assets.catalogue()})
             except Exception as e:return self._asset_json(503,{'error':str(e)})
@@ -32,6 +34,15 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
     def do_POST(self):
         path=urlsplit(self.path).path
+        if path=='/api/render/cycles':
+            if self.headers.get('Origin')!='http://'+self.headers.get('Host','') or self.headers.get('Content-Type')!='model/gltf-binary':return self._asset_json(403,{'error':'Aynı kaynak gerekli'})
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 28<=n<=studio_cycles.MAX_BYTES:raise ValueError('Sahne boyutu sınırı')
+                q=parse_qs(urlsplit(self.path).query);w,h,s=(int(q[k][0]) for k in ('width','height','samples'))
+                png=studio_cycles.render(self.rfile.read(n),w,h,s)
+                self.send_response(200);self.send_header('Content-Type','image/png');self.send_header('Content-Length',str(len(png)));self.end_headers();self.wfile.write(png);return
+            except Exception as e:return self._asset_json(400,{'error':str(e)})
         if path not in ('/api/assets/install','/api/assets/catalog'):return self._asset_json(404,{'error':'İşlem yok'})
         if self.headers.get('Origin')!='http://'+self.headers.get('Host','') or self.headers.get('Content-Type','').split(';')[0]!='application/json':
             return self._asset_json(403,{'error':'Aynı kaynak gerekli'})
