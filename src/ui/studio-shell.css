@@ -1,0 +1,46 @@
+/* BUDEKA Studio: task-oriented workspace, legacy controls optional. */
+body.studio-modern{--cad-blue:#28695b;--cad-blue-soft:#e8f2ed;--cad-blue-border:#aacdc0;--cad-border:#dce3e1;--cad-chrome:#f5f7f6;--cad-ink:#263831;font-size:13px}
+.studio-modern .win-titlebar{height:56px;padding:0 18px;background:#fff;gap:14px}
+.studio-modern .win-title-left{font-size:13px;gap:10px;min-width:0}
+.studio-modern .budeka-icon-17{background:#285e50;border-radius:9px;width:32px;height:32px;font-size:18px}
+.studio-modern .project-title-input{font-size:13px;font-weight:500;max-width:25vw;color:#52615c}
+.studio-modern .win-title-right{flex-wrap:nowrap;gap:8px}
+.studio-modern:not(.studio-advanced) .studio-legacy{display:none!important}
+.studio-nav{display:flex;align-items:center;gap:5px;flex-shrink:0;background:#fff;padding:7px 16px;border-bottom:1px solid #dfe6e2;overflow-x:auto}
+.studio-stage,.studio-advanced-btn,.studio-btn,.studio-primary,.studio-project-menu summary{font:inherit;border:1px solid #dce5e0;border-radius:7px;padding:8px 11px;background:#fff;color:#33473e;cursor:pointer;white-space:nowrap}
+.studio-stage{border-color:transparent;font-weight:650;padding:10px 18px}
+.studio-stage.active,.studio-btn.active{background:#e4f0e9;color:#245c4e;border-color:#c1d8cc}
+.studio-advanced-btn{margin-left:auto;font-size:12px}
+.studio-primary{background:#28695b;color:#fff;border-color:#28695b;font-weight:650}
+.studio-btn:hover,.studio-stage:hover{background:#edf4f0}
+.studio-btn:focus-visible,.studio-stage:focus-visible,.studio-primary:focus-visible,.studio-product:focus-visible{outline:2px solid #287b67;outline-offset:2px}
+.studio-project-menu{position:relative}.studio-project-menu summary{list-style:none}.studio-project-menu summary::-webkit-details-marker{display:none}
+.studio-popover{position:absolute;right:0;top:40px;width:240px;padding:10px;background:#fff;box-shadow:0 12px 32px #163c2922;border:1px solid #dce5e0;border-radius:10px;z-index:100;display:grid;gap:7px}
+.studio-actionbar{display:flex;justify-content:space-between;gap:8px;padding:7px 12px;background:#f8faf9;border-bottom:1px solid #dce3e1;flex-shrink:0;overflow-x:auto}
+.studio-inline{display:flex;align-items:center;gap:5px}.studio-inline .studio-btn{padding:6px 10px;font-size:12px}
+.studio-sidebar{width:245px;flex:0 0 245px;background:#fff;padding:18px 13px;overflow:auto;border-right:1px solid #dce3e1;display:flex;flex-direction:column;gap:12px}
+.studio-sidebar h2,.studio-work-head h2{font-size:19px;letter-spacing:-.4px;margin:0 0 4px;font-weight:650}
+.studio-group{border-top:1px solid #e9eeeb;padding-top:11px}
+.studio-group h3{font-size:11px;letter-spacing:.7px;text-transform:uppercase;color:#687b71;margin:0 0 8px}
+.studio-tool-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.studio-tool-grid .studio-btn{white-space:normal;font-size:12px;min-height:38px}
+.studio-note{font-size:12px;line-height:1.5;color:#66786e;margin:0 0 4px}
+.studio-search{border:1px solid #dce5e0;border-radius:7px;padding:9px;width:100%;font-size:13px;background:#fff}
+.studio-catalog{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.studio-product{border:1px solid #e0e6e2;border-radius:9px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;background:#f8f9f7;cursor:grab;color:#34473e;text-align:center}
+.studio-product:hover{border-color:#83af9c;background:#edf4ee}.studio-product svg{width:100%;height:65px}.studio-product strong{font-size:11px;line-height:1.3}.studio-product small{font-size:9px;color:#758078}
+.studio-modern .right-panel{width:285px;min-width:250px;border-color:#dce3e1}.studio-modern .inspector-tabs{background:#fff}.studio-modern .inspector-body{padding:15px}
+.studio-modern .prop-section{border:1px solid #e3e8e4;background:#fff;border-radius:9px;padding:12px;gap:10px}
+.studio-modern .prop-field input,.studio-modern .prop-field select{border-radius:6px;padding:8px 6px;font-size:13px}
+.studio-modern .swatch-btn{border-radius:8px}.studio-modern .status-bar{height:28px;background:#fff}.studio-modern #status-hint{max-width:35vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.studio-modern .status-coords-box{min-width:0}
+.studio-modern[data-studio-stage=work] #split-container,.studio-modern[data-studio-stage=work] #cam-workspace,.studio-modern[data-studio-stage=work] .sheet-tab-strip{display:none!important}
+.studio-workspace{padding:24px;background:#f7f9f7;flex:1;overflow:auto;min-width:0}.studio-workspace[hidden]{display:none}
+.studio-metrics{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:10px;margin:20px 0}
+.studio-metric{background:#fff;border:1px solid #e0e8e2;border-radius:10px;padding:15px;display:grid;gap:7px}
+.studio-metric small{color:#6b7b71;font-size:11px}.studio-metric strong{font-size:18px;overflow-wrap:anywhere}
+.studio-table-wrap{overflow:auto;border:1px solid #e0e6e2;border-radius:9px;background:#fff;margin-top:16px}.studio-table{border-collapse:collapse;width:100%;font-size:12px}.studio-table td,.studio-table th{border-bottom:1px solid #e7ede8;padding:8px;text-align:left}.studio-table th{white-space:nowrap;background:#f0f4f1;color:#52685b}
+.studio-table input,.studio-table select{width:115px;border:1px solid #dce5e0;border-radius:5px;padding:7px;background:#fff}.studio-table td:nth-child(2) input{width:200px}.studio-table td:nth-child(8) select{width:135px}
+.studio-help{border:1px solid #dce5e0;border-radius:14px;padding:24px;max-height:85vh;overflow:auto;max-width:min(760px,94vw);color:#263b31;background:#fff;box-shadow:0 20px 80px #17382b33}.studio-help::backdrop{background:#142d2444}.studio-help h2{margin-top:0}.studio-help>.studio-primary{margin-top:12px}
+@media(max-width:1100px){.studio-sidebar{width:205px;flex-basis:205px}.studio-stage{padding:9px 12px}.studio-modern .win-title-right{gap:4px}.studio-modern #studio-save-state{display:none}.studio-metrics{grid-template-columns:repeat(2,minmax(130px,1fr))}}
+@media(max-width:760px){.studio-sidebar{width:160px;flex-basis:160px;padding:10px 8px}.studio-tool-grid,.studio-catalog{grid-template-columns:1fr}.studio-modern .win-titlebar{padding:0 8px;height:48px}.studio-modern .project-title-input{max-width:16vw}.studio-modern .win-title-left>span:nth-child(2){display:none}.studio-modern .win-title-right{overflow:visible}.studio-modern .win-title-right .studio-btn{padding:5px;font-size:10px}.studio-modern .studio-primary{font-size:11px;padding:6px}.studio-modern .right-panel.mobile-open{right:0}.studio-metrics{grid-template-columns:1fr}}
+@media print{.studio-nav,.studio-actionbar,.studio-sidebar,.studio-modern .win-titlebar{display:none!important}}

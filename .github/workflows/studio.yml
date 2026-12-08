@@ -12,3 +12,5 @@ jobs:
       - run: node tests/studio_geometry.cjs
 
       - run: node tests/studio_input.cjs
+
+      - run: node tests/studio_work.cjs

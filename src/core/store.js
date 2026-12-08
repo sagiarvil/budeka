@@ -61,6 +61,7 @@
         proj.layers = DEFAULT_LAYERS.map((l) => Object.assign({}, l));
       }
       if (!proj.roomMeta || typeof proj.roomMeta !== 'object') proj.roomMeta = {};
+      if(!Array.isArray(proj.workItems))proj.workItems=[];
     }
 
     init() {

@@ -1,0 +1,11 @@
+(function(g){'use strict';
+const templates=[['Keşif','Yerinde ölçü ve keşif','iş'],['Söküm','Mevcut mutfak / banyo sökümü','iş'],['Kaba işler','Duvar, sıva ve şap','m²'],['Tesisat','Temiz / pis su tesisatı','iş'],['Elektrik','Priz, aydınlatma ve hatlar','adet'],['Yalıtım','Islak hacim su yalıtımı','m²'],['Kaplama','Duvar seramiği','m²'],['Kaplama','Zemin seramiği','m²'],['Boya','Duvar ve tavan boya','m²'],['Mobilya','Mutfak mobilyası üretimi','modül'],['Mobilya','Banyo ve özel mobilya','modül'],['Tezgâh','Tezgâh ve montaj','m'],['Montaj','Mobilya ve vitrifiye montajı','iş'],['Teslim','Kontrol, kusur listesi ve müşteri teslimi','iş']];
+const stages=['Planlandı','Onay bekliyor','Sipariş verildi','Uygulanıyor','Kontrol bekliyor','Tamamlandı'];
+const units=['iş','adet','m','m²','m³','modül','saat','gün'];
+const num=v=>v!==null&&v!==''&&Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null;
+function item(id,fields={}){return Object.assign({id,category:'Diğer',name:'Yeni iş kalemi',room:'',unit:'iş',qty:null,cost:null,price:null,status:stages[0],owner:'',due:'',note:''},fields);}
+function summary(items){let cost=0,revenue=0,missing=0,done=0;for(const r of items){const q=num(r.qty),c=num(r.cost),p=num(r.price);if(q===null||c===null||p===null)missing++;if(q!==null&&c!==null)cost+=q*c;if(q!==null&&p!==null)revenue+=q*p;if(r.status===stages[5])done++;}return{cost,revenue,margin:revenue-cost,missing,done,count:items.length};}
+function safeCell(v){let s=String(v??'');if(/^\s*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+function csv(items){const cols=['category','name','room','unit','qty','cost','price','status','owner','due','note'];return '\uFEFF'+[['Grup','İş kalemi','Mahal','Birim','Miktar','Birim maliyet TL','Birim satış TL','Durum','Sorumlu','Termin','Not'].map(safeCell).join(';'),...items.map(r=>cols.map(k=>safeCell(typeof r[k]==='number'?String(r[k]).replace('.',','):r[k])).join(';'))].join('\r\n');}
+g.BudekaWork=Object.freeze({templates,stages,units,num,item,summary,csv});
+})(typeof window!=='undefined'?window:globalThis);

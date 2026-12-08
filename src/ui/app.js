@@ -155,12 +155,12 @@
           e.preventDefault();
           return;
         }
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        if (!isInput && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
           e.preventDefault();
           if (this.store.undo()) this.toast('Son işlem geri alındı');
           return;
         }
-        if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
+        if (!isInput && (e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
           e.preventDefault();
           if (this.store.redo()) this.toast('İşlem yinelendi');
           return;
@@ -207,6 +207,7 @@
         presetSel.addEventListener('change', (e) => {
           const found = presets.find((p) => p.id === e.target.value);
           if (found) {
+            if (!global.confirm('Mevcut proje değiştirilecek. JSON yedeğinizi aldıysanız devam edin.')) {e.target.value='';return;}
             this.store.loadProjectObject(found.build());
             this.canvas2d && this.canvas2d.fitView();
             this.scene3d && this.scene3d.setCameraPreset('iso');
@@ -620,8 +621,9 @@
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
         document.activeElement.blur();
       }
+      if(this.store.ui.activeTool!==tool && this.canvas2d){this.canvas2d.wallDraft=null;this.canvas2d.measureDraft=null;this.canvas2d.cadDraft=null;}
       this.store.setUI({ activeTool: tool }, 'tool');
-      if (tool !== 'select' && (this.store.ui.viewMode === '3d' || this.store.ui.viewMode === 'cutlist')) {
+      if (tool !== 'select' && (this.store.ui.viewMode === '3d' || this.store.ui.viewMode === 'cutlist' || this.store.ui.viewMode === 'layout' || this.store.ui.viewMode === 'elevation')) {
         this.setViewMode('split');
       }
     }
