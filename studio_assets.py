@@ -1,5 +1,6 @@
 """Poly Haven CC0 model cache. No external paths or arbitrary URLs accepted."""
 import hashlib,json,re,struct,threading,time,urllib.request,urllib.parse,os,tempfile
+from functools import lru_cache
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 CACHE=ROOT/'asset_cache'
@@ -8,7 +9,7 @@ MAX_DISK=4*1024**3
 ASSET_ID=re.compile(r'^[A-Za-z0-9_-]{1,100}$')
 HASH=re.compile(r'^[a-f0-9]{64}$')
 LOCK=threading.RLock()
-HOSTS={'api.polyhaven.com','dl.polyhaven.org','dl.polyhaven.com','cdn.polyhaven.com'}
+HOSTS={'api.polyhaven.com','dl.polyhaven.org','dl.polyhaven.com','cdn.polyhaven.com','raw.githubusercontent.com'}
 class Redirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,req,fp,code,msg,headers,newurl):
         check_url(newurl)
@@ -35,7 +36,7 @@ def atomic(path,data):
         os.replace(name,path)
     finally:
         if os.path.exists(name):os.unlink(name)
-def catalogue(refresh=False):
+def _poly_catalogue(refresh=False):
     with LOCK:
         p=CACHE/'catalog.json'
         if refresh or not p.exists():
@@ -67,6 +68,116 @@ def catalogue(refresh=False):
                     if HASH.fullmatch(h) and (CACHE/(h+'.glb')).is_file():x['installed']=True;x['hash']=h
                 except (ValueError,KeyError,TypeError):pass
         return rows
+
+# Pinned, independently redistributable binary GLB catalogue. No source API
+# request is needed to open the catalogue or to place the bundled models.
+BUNDLED=ROOT/'assets'/'polyhaven'
+INTERIOR_PACKS={'furniture','decorative-props','food-kitchenware','nature-plants'}
+PACK_NAMES={'furniture':'Mobilya','decorative-props':'Dekorasyon / aydınlatma','food-kitchenware':'Mutfak gereçleri','nature-plants':'Bitkiler / doğal nesneler','nature-rocks':'Taş / peyzaj','industrial-containers':'Endüstriyel','maritime-structures':'Deniz / dış mekân','urban-street':'Kent mobilyası','workshop-tools':'Atölye'}
+def manifest():
+    file=BUNDLED/'manifest.json'
+    if not file.is_file():return None
+    data=json.loads(file.read_text(encoding='utf-8'))
+    if data.get('source')!='Papyszoo/CC0-Public-Domain-Models' or not re.fullmatch(r'[a-f0-9]{40}',data.get('commit','')) or data.get('license')!='CC0-1.0':
+        raise ValueError('Sabit varlık manifesti geçersiz')
+    return data
+def source_url(data,path):
+    if not re.fullmatch(r'packs/polyhaven-[a-z-]+/models/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+\.(glb|png)',path):
+        raise ValueError('Sabit kaynak yolu geçersiz')
+    return 'https://raw.githubusercontent.com/'+data['source']+'/'+data['commit']+'/'+path
+def glb_info(raw):
+    if not 28<=len(raw)<=MAX_MODEL or struct.unpack_from('<III',raw)!=(0x46546c67,2,len(raw)):
+        raise ValueError('GLB 2.0 başlığı geçersiz')
+    size,kind=struct.unpack_from('<II',raw,12)
+    if kind!=0x4e4f534a or size<2 or size%4 or 28+size>len(raw):raise ValueError('GLB JSON bölümü geçersiz')
+    doc=json.loads(raw[20:20+size])
+    n,kind=struct.unpack_from('<II',raw,20+size)
+    if kind!=0x004e4942 or size+n+28!=len(raw):raise ValueError('GLB ikili bölümü geçersiz')
+    if doc.get('asset',{}).get('version')!='2.0' or not doc.get('meshes') or len(doc.get('nodes',[]))>3000:
+        raise ValueError('GLB geometri sınırları')
+    if any('uri' in x for x in doc.get('buffers',[])+doc.get('images',[])):
+        raise ValueError('Harici bağımlılık bulundu')
+    if any(x in ('KHR_draco_mesh_compression','EXT_meshopt_compression','KHR_texture_basisu') for x in doc.get('extensionsRequired',[])):
+        raise ValueError('Desteklenmeyen sıkıştırma')
+    triangles=0
+    access=doc.get('accessors',[])
+    for mesh in doc['meshes']:
+        for primitive in mesh.get('primitives',[]):
+            if primitive.get('mode',4)!=4:raise ValueError('Üçgen mesh gerekli')
+            idx=primitive.get('indices',primitive.get('attributes',{}).get('POSITION'))
+            if not isinstance(idx,int) or not 0<=idx<len(access):raise ValueError('Geçersiz mesh erişimi')
+            triangles+=access[idx]['count']//3
+    if not 0<triangles<=500000:raise ValueError('Model üçgen sınırı aşıldı')
+    return {'triangles':triangles,'textures':len(doc.get('textures',[])),'materials':len(doc.get('materials',[]))}
+def source_verify(raw,item):
+    if len(raw)!=item['size'] or hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()!=item['gitSha']:
+        raise ValueError('Kaynak Git blob özeti uyuşmuyor')
+    return hashlib.sha256(raw).hexdigest(),glb_info(raw)
+@lru_cache(maxsize=2048)
+def checked_file(path,size,mtime,ctime,expected_size,expected_sha):
+    raw=Path(path).read_bytes()
+    return source_verify(raw,{'size':expected_size,'gitSha':expected_sha})
+def check_path(path,item):
+    try:
+        stat=path.stat()
+        if stat.st_size!=item['size']:return None
+        return checked_file(str(path),stat.st_size,stat.st_mtime_ns,stat.st_ctime_ns,item['size'],item['gitSha'])
+    except (OSError,ValueError,KeyError,IndexError,TypeError,struct.error):
+        return None
+def pinned_rows(data):
+    result=[]
+    for item in data['models']:
+        key=item['id']
+        if not ASSET_ID.fullmatch(key):raise ValueError('Geçersiz manifest kimliği')
+        local=BUNDLED/(key+'.glb');verified=check_path(local,item);row={'id':key,'name':key.replace('_',' '),'category':PACK_NAMES.get(item['pack'],item['pack']),'pack':item['pack'],'tags':item['pack']+' '+key,'source':'https://polyhaven.com/a/'+key,'license':'CC0-1.0','author':'Poly Haven','provider':'Poly Haven','quality':'PBR / kaynak GLB','size':item['size'],'interior':item['pack'] in INTERIOR_PACKS,'installed':False}
+        if not verified:
+            try:
+                meta=json.loads((CACHE/(key+'.pinned.json')).read_text(encoding='utf-8'));h=meta['hash']
+                if HASH.fullmatch(h):
+                    local=CACHE/(h+'.glb');v=check_path(local,item)
+                    if v and v[0]==h:verified=v
+            except (OSError,ValueError,TypeError,KeyError):pass
+        if verified:row.update(installed=True,hash=verified[0],**verified[1])
+        thumb=BUNDLED/(key+'.png')
+        if thumb.is_file():row['thumbnail']='/assets/polyhaven/'+key+'.png'
+        elif (CACHE/(key+'.png')).is_file():row['thumbnail']='/asset_cache/'+key+'.png'
+        elif item.get('thumbnailPath'):row['thumbnail']=source_url(data,item['thumbnailPath'])
+        result.append(row)
+    return sorted(result,key=lambda x:(not x['installed'],not x['interior'],x['pack'],x['name']))
+def catalogue(refresh=False):
+    data=manifest()
+    if data:
+        if refresh:checked_file.cache_clear()
+        rows=pinned_rows(data)
+        # Preserve old already-downloaded API models (including source variants).
+        old=CACHE/'catalog.json'
+        if old.is_file():
+            try:
+                seen={x['id'] for x in rows}
+                rows.extend(x for x in _poly_catalogue(False) if x.get('installed') and x['id'] not in seen)
+            except (OSError,ValueError,KeyError):pass
+        return rows
+    return _poly_catalogue(refresh)
+def install_pinned(data,item):
+    key=item['id']
+    with LOCK:
+        row=next(r for r in pinned_rows(data) if r['id']==key)
+        if row['installed']:return row
+        raw=fetch(source_url(data,item['path']),MAX_MODEL)
+        h,info=source_verify(raw,item)
+        p=CACHE/(h+'.glb')
+        if not p.exists() and sum(x.stat().st_size for x in CACHE.glob('*.glb'))+len(raw)>MAX_DISK:
+            raise ValueError('Yerel kütüphane 4 GB sınırı')
+        atomic(p,raw)
+        atomic(CACHE/(key+'.pinned.json'),json.dumps({'hash':h,'id':key,'gitSha':item['gitSha']}).encode())
+        if item.get('thumbnailPath'):
+            try:
+                thumb=fetch(source_url(data,item['thumbnailPath']),256*1024)
+                if thumb.startswith(b'\x89PNG\r\n\x1a\n'):
+                    atomic(CACHE/(key+'.png'),thumb);row['thumbnail']='/asset_cache/'+key+'.png'
+            except (OSError,ValueError):pass
+        return {**row,'installed':True,'hash':h,**info}
+
 def pack_glb(doc,dependencies):
     if doc.get('asset',{}).get('version')!='2.0':raise ValueError('glTF 2.0 gerekli')
     if len(doc.get('nodes',[]))>6000:raise ValueError('Model düğüm sınırı')
@@ -104,8 +215,11 @@ def pack_glb(doc,dependencies):
     return out
 def install(asset_id):
     if not isinstance(asset_id,str) or not ASSET_ID.fullmatch(asset_id):raise ValueError('Geçersiz ürün kodu')
+    data=manifest()
+    item=next((x for x in data['models'] if x['id']==asset_id),None) if data else None
+    if item:return install_pinned(data,item)
     with LOCK:
-        row=next((x for x in catalogue() if x['id']==asset_id),None)
+        row=next((x for x in _poly_catalogue() if x['id']==asset_id),None)
         if not row:raise ValueError('Katalogda model bulunamadı')
         if row.get('installed'):return row
         files=json.loads(fetch('https://api.polyhaven.com/files/'+asset_id,2*1024**2))
@@ -130,5 +244,34 @@ def install(asset_id):
 def model_path(hash_value):
     if not isinstance(hash_value,str) or not HASH.fullmatch(hash_value):raise ValueError('Geçersiz model kimliği')
     p=CACHE/(hash_value+'.glb')
-    if not p.is_file():raise FileNotFoundError('Model bu cihazda kurulu değil')
+    if not p.is_file():
+        data=manifest()
+        for item in (data or {}).get('models',[]):
+            local=BUNDLED/(item['id']+'.glb');v=check_path(local,item)
+            if v and v[0]==hash_value:return local
+        raise FileNotFoundError('Model bu cihazda kurulu değil')
     return p
+
+def main():
+    import argparse
+    parser=argparse.ArgumentParser(description='BUDEKA doğrulanmış 3D varlık kütüphanesi')
+    parser.add_argument('--install',choices=['interior','all'])
+    parser.add_argument('--verify',action='store_true')
+    args=parser.parse_args()
+    rows=catalogue()
+    errors=[]
+    if args.install:
+        selected=[r for r in rows if args.install=='all' or r.get('interior')]
+        print(f'{len(selected)} kaynak model / {sum(r.get("size",0) for r in selected)/1024**2:.1f} MiB',flush=True)
+        for i,r in enumerate(selected,1):
+            try:
+                if not r['installed']:install(r['id'])
+                print(f'[{i}/{len(selected)}] OK {r["id"]}',flush=True)
+            except Exception as exc:
+                errors.append(r['id']);print(f'[{i}/{len(selected)}] HATA {r["id"]}: {exc}',flush=True)
+        rows=catalogue()
+    if args.verify:
+        checked_file.cache_clear();rows=catalogue()
+    print(json.dumps({'catalogue':len(rows),'interior':sum(bool(r.get('interior')) for r in rows),'installed':sum(bool(r.get('installed')) for r in rows),'failures':errors},ensure_ascii=False),flush=True)
+    if errors:raise SystemExit(1)
+if __name__=='__main__':main()

@@ -7,7 +7,7 @@ ROOT=Path(__file__).resolve().parent.parent
 sys.path.insert(0,str(ROOT))
 import studio_assets
 from serve_budeka import StudioHandler
-rows=studio_assets.catalogue(refresh=True)
+rows=studio_assets.catalogue()
 candidates=[r for r in rows if r['id'].lower() in ('armchair_01','sofa_02','wooden_chair','wooden_chair_01')]
 assert candidates,'No expected genuine furniture asset in provider catalogue'
 errors=[]
