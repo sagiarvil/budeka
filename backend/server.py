@@ -3,6 +3,7 @@
 import argparse, getpass, hashlib, hmac, json, os, re, secrets, sqlite3, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from contextlib import contextmanager
 from urllib.parse import urlsplit, unquote
 
 DB_PATH=os.environ.get('BUDEKA_DB_PATH','/var/lib/budeka/budeka.db')
@@ -11,9 +12,13 @@ PORT=int(os.environ.get('BUDEKA_API_PORT','8787'))
 MAX_BODY_BYTES=10*1024*1024
 ROLES={'admin','editor','viewer'}
 ID=re.compile(r'^[a-zA-Z0-9_-]{1,128}$')
+@contextmanager
 def db():
     c=sqlite3.connect(DB_PATH,timeout=15);c.row_factory=sqlite3.Row
-    c.execute('PRAGMA foreign_keys=ON');return c
+    try:
+        c.execute('PRAGMA foreign_keys=ON')
+        with c:yield c
+    finally:c.close()
 def init_db():
     Path(DB_PATH).parent.mkdir(parents=True,exist_ok=True)
     with db() as c:
