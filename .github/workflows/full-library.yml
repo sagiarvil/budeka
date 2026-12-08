@@ -1,0 +1,23 @@
+name: Complete 505 asset pack verification
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'studio_assets.py'
+      - 'assets/polyhaven/manifest.json'
+      - '.github/workflows/full-library.yml'
+jobs:
+  acquire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python studio_assets.py --install all --workers 6 --verify --require-full
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: 505-model-verification
+          path: asset_cache/full-library-report.json

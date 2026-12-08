@@ -75,7 +75,12 @@ def main():
     parser.add_argument("--port",type=int,default=8765)
     parser.add_argument("--no-browser",action="store_true")
     parser.add_argument("--prepare-pro",action="store_true",help="Install pinned optional GLB/path tracing packages and build the offline bundle")
+    parser.add_argument("--install-all-models",action="store_true",help="Download and verify every one of the 505 source GLBs before launch")
     args=parser.parse_args()
+    if args.install_all_models:
+        report=studio_assets.install_many("all",4,lambda s:print(s,flush=True))
+        print(f'Doğrulanmış dosya: {report["downloaded"]}/505; kullanıma hazır: {report["installed"]}',flush=True)
+        if report["downloaded"]!=505:raise SystemExit("505 model kurulumu eksik; aynı komutu yeniden çalıştırın.")
     if args.prepare_pro or not available():
         try:
             prepare()

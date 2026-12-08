@@ -109,10 +109,26 @@ def glb_info(raw):
             triangles+=access[idx]['count']//3
     if not 0<triangles<=500000:raise ValueError('Model üçgen sınırı aşıldı')
     return {'triangles':triangles,'textures':len(doc.get('textures',[])),'materials':len(doc.get('materials',[]))}
-def source_verify(raw,item):
+def source_hash(raw,item):
     if len(raw)!=item['size'] or hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()!=item['gitSha']:
         raise ValueError('Kaynak Git blob özeti uyuşmuyor')
-    return hashlib.sha256(raw).hexdigest(),glb_info(raw)
+    if len(raw)<28 or struct.unpack_from('<III',raw)!=(0x46546c67,2,len(raw)):
+        raise ValueError('GLB 2.0 başlığı geçersiz')
+    return hashlib.sha256(raw).hexdigest()
+def source_verify(raw,item):
+    return source_hash(raw,item),glb_info(raw)
+def original_path(item):
+    return CACHE/'originals'/(item['id']+'.glb')
+@lru_cache(maxsize=1024)
+def checked_original(path,size,mtime,ctime,expected_size,expected_sha):
+    return source_hash(Path(path).read_bytes(),{'size':expected_size,'gitSha':expected_sha})
+def check_original(item):
+    p=original_path(item)
+    try:
+        s=p.stat()
+        if s.st_size!=item['size']:return None
+        return checked_original(str(p),s.st_size,s.st_mtime_ns,s.st_ctime_ns,item['size'],item['gitSha'])
+    except (OSError,ValueError,struct.error):return None
 @lru_cache(maxsize=2048)
 def checked_file(path,size,mtime,ctime,expected_size,expected_sha):
     raw=Path(path).read_bytes()
@@ -124,9 +140,9 @@ def check_path(path,item):
         return checked_file(str(path),stat.st_size,stat.st_mtime_ns,stat.st_ctime_ns,item['size'],item['gitSha'])
     except (OSError,ValueError,KeyError,IndexError,TypeError,struct.error):
         return None
-def pinned_rows(data):
+def pinned_rows(data,items=None):
     result=[]
-    for item in data['models']:
+    for item in (data['models'] if items is None else items):
         key=item['id']
         if not ASSET_ID.fullmatch(key):raise ValueError('Geçersiz manifest kimliği')
         local=BUNDLED/(key+'.glb');verified=check_path(local,item);row={'id':key,'name':key.replace('_',' '),'category':PACK_NAMES.get(item['pack'],item['pack']),'pack':item['pack'],'tags':item['pack']+' '+key,'source':'https://polyhaven.com/a/'+key,'license':'CC0-1.0','author':'Poly Haven','provider':'Poly Haven','quality':'PBR / kaynak GLB','size':item['size'],'interior':item['pack'] in INTERIOR_PACKS,'installed':False}
@@ -137,7 +153,11 @@ def pinned_rows(data):
                     local=CACHE/(h+'.glb');v=check_path(local,item)
                     if v and v[0]==h:verified=v
             except (OSError,ValueError,TypeError,KeyError):pass
-        if verified:row.update(installed=True,hash=verified[0],**verified[1])
+        if verified:row.update(installed=True,downloaded=True,hash=verified[0],**verified[1])
+        elif check_original(item):
+            row.update(downloaded=True,installed=False)
+            try:glb_info(original_path(item).read_bytes())
+            except (ValueError,KeyError,TypeError,IndexError,struct.error) as exc:row['compatibilityError']=str(exc)
         thumb=BUNDLED/(key+'.png')
         if thumb.is_file():row['thumbnail']='/assets/polyhaven/'+key+'.png'
         elif (CACHE/(key+'.png')).is_file():row['thumbnail']='/asset_cache/'+key+'.png'
@@ -147,7 +167,7 @@ def pinned_rows(data):
 def catalogue(refresh=False):
     data=manifest()
     if data:
-        if refresh:checked_file.cache_clear()
+        if refresh:checked_file.cache_clear();checked_original.cache_clear()
         rows=pinned_rows(data)
         # Preserve old already-downloaded API models (including source variants).
         old=CACHE/'catalog.json'
@@ -158,25 +178,32 @@ def catalogue(refresh=False):
             except (OSError,ValueError,KeyError):pass
         return rows
     return _poly_catalogue(refresh)
+def disk_used():
+    return sum(x.stat().st_size for x in CACHE.rglob('*.glb'))
 def install_pinned(data,item):
     key=item['id']
     with LOCK:
-        row=next(r for r in pinned_rows(data) if r['id']==key)
-        if row['installed']:return row
-        raw=fetch(source_url(data,item['path']),MAX_MODEL)
-        h,info=source_verify(raw,item)
-        p=CACHE/(h+'.glb')
-        if not p.exists() and sum(x.stat().st_size for x in CACHE.glob('*.glb'))+len(raw)>MAX_DISK:
+        row=pinned_rows(data,[item])[0]
+        if row['installed'] or row.get('downloaded'):return row
+    # Network I/O outside the lock; atomic verified writes under the lock.
+    raw=fetch(source_url(data,item['path']),MAX_MODEL)
+    h=source_hash(raw,item)
+    try:info=glb_info(raw);error=None
+    except (ValueError,KeyError,TypeError,IndexError,struct.error) as exc:info={};error=str(exc)
+    with LOCK:
+        p=original_path(item) if error else CACHE/(h+'.glb')
+        if not p.exists() and disk_used()+len(raw)>MAX_DISK:
             raise ValueError('Yerel kütüphane 4 GB sınırı')
         atomic(p,raw)
-        atomic(CACHE/(key+'.pinned.json'),json.dumps({'hash':h,'id':key,'gitSha':item['gitSha']}).encode())
-        if item.get('thumbnailPath'):
-            try:
-                thumb=fetch(source_url(data,item['thumbnailPath']),256*1024)
-                if thumb.startswith(b'\x89PNG\r\n\x1a\n'):
-                    atomic(CACHE/(key+'.png'),thumb);row['thumbnail']='/asset_cache/'+key+'.png'
-            except (OSError,ValueError):pass
-        return {**row,'installed':True,'hash':h,**info}
+        if not error:
+            atomic(CACHE/(key+'.pinned.json'),json.dumps({'hash':h,'id':key,'gitSha':item['gitSha']}).encode())
+    if item.get('thumbnailPath'):
+        try:
+            thumb=fetch(source_url(data,item['thumbnailPath']),256*1024)
+            if thumb.startswith(b'\x89PNG\r\n\x1a\n'):
+                atomic(CACHE/(key+'.png'),thumb);row['thumbnail']='/asset_cache/'+key+'.png'
+        except (OSError,ValueError):pass
+    return {**row,'downloaded':True,'installed':not bool(error),**({'compatibilityError':error} if error else {'hash':h,**info})}
 
 def pack_glb(doc,dependencies):
     if doc.get('asset',{}).get('version')!='2.0':raise ValueError('glTF 2.0 gerekli')
@@ -252,26 +279,61 @@ def model_path(hash_value):
         raise FileNotFoundError('Model bu cihazda kurulu değil')
     return p
 
+def full_report(data=None):
+    data=data or manifest()
+    if not data:raise ValueError('505 model kaynak manifesti eksik')
+    rows=pinned_rows(data)
+    return {'catalogue':len(rows),'downloaded':sum(bool(r.get('downloaded')) for r in rows),'installed':sum(bool(r.get('installed')) for r in rows),'bytes':sum(r['size'] for r in rows if r.get('downloaded')),'missing':[r['id'] for r in rows if not r.get('downloaded')],'incompatible':[{'id':r['id'],'reason':r.get('compatibilityError','Yerleştirme doğrulanmadı')} for r in rows if r.get('downloaded') and not r.get('installed')]}
+def install_many(scope='all',workers=4,progress=print):
+    from concurrent.futures import ThreadPoolExecutor,as_completed
+    import shutil
+    data=manifest()
+    if not data or len(data['models'])!=505 or len({x['id'] for x in data['models']})!=505:
+        raise ValueError('Tam 505 benzersiz model manifesti gerekli')
+    if scope not in ('all','interior') or not 1<=workers<=8:raise ValueError('Geçersiz kurulum ayarı')
+    rows=pinned_rows(data)
+    selected=[r for r in rows if scope=='all' or r['interior']]
+    pending=[r for r in selected if not r.get('downloaded')]
+    needed=sum(r['size'] for r in pending)
+    if needed and (shutil.disk_usage(ROOT).free<needed+128*1024**2 or disk_used()+needed>MAX_DISK):
+        raise ValueError('Tam kurulum için yerel disk alanı yetersiz')
+    items={x['id']:x for x in data['models']}
+    failures={}
+    def job(r):
+        last=None
+        for attempt in range(3):
+            try:return install_pinned(data,items[r['id']])
+            except (OSError,ValueError,RuntimeError) as e:
+                last=e
+                if attempt<2:time.sleep(2**attempt)
+        raise last
+    progress(f'{len(selected)} model; {len(pending)} eksik; {needed/1024**2:.1f} MiB indirilecek')
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures={pool.submit(job,r):r['id'] for r in pending}
+        for done,future in enumerate(as_completed(futures),1):
+            key=futures[future]
+            try:
+                r=future.result()
+                progress(f'[{done}/{len(pending)}] '+('HAZIR' if r['installed'] else 'ARŞİVLENDİ / uyumsuz')+' '+key)
+            except Exception as e:
+                failures[key]=str(e);progress(f'[{done}/{len(pending)}] HATA {key}: {e}')
+    checked_file.cache_clear();checked_original.cache_clear()
+    report=full_report(data)
+    report['failures']=failures
+    atomic(CACHE/'full-library-report.json',json.dumps(report,ensure_ascii=False,indent=2).encode())
+    return report
 def main():
     import argparse
-    parser=argparse.ArgumentParser(description='BUDEKA doğrulanmış 3D varlık kütüphanesi')
+    parser=argparse.ArgumentParser(description='BUDEKA doğrulanmış 505 model kütüphanesi')
     parser.add_argument('--install',choices=['interior','all'])
+    parser.add_argument('--workers',type=int,default=4,choices=range(1,9))
     parser.add_argument('--verify',action='store_true')
+    parser.add_argument('--require-full',action='store_true')
     args=parser.parse_args()
-    rows=catalogue()
-    errors=[]
-    if args.install:
-        selected=[r for r in rows if args.install=='all' or r.get('interior')]
-        print(f'{len(selected)} kaynak model / {sum(r.get("size",0) for r in selected)/1024**2:.1f} MiB',flush=True)
-        for i,r in enumerate(selected,1):
-            try:
-                if not r['installed']:install(r['id'])
-                print(f'[{i}/{len(selected)}] OK {r["id"]}',flush=True)
-            except Exception as exc:
-                errors.append(r['id']);print(f'[{i}/{len(selected)}] HATA {r["id"]}: {exc}',flush=True)
-        rows=catalogue()
-    if args.verify:
-        checked_file.cache_clear();rows=catalogue()
-    print(json.dumps({'catalogue':len(rows),'interior':sum(bool(r.get('interior')) for r in rows),'installed':sum(bool(r.get('installed')) for r in rows),'failures':errors},ensure_ascii=False),flush=True)
-    if errors:raise SystemExit(1)
+    if args.install:report=install_many(args.install,args.workers,lambda s:print(s,flush=True))
+    else:
+        checked_file.cache_clear();checked_original.cache_clear()
+        report=full_report()
+    print(json.dumps(report,ensure_ascii=False),flush=True)
+    if report.get('failures') or (args.require_full and report['downloaded']!=505):raise SystemExit(1)
 if __name__=='__main__':main()
