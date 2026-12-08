@@ -494,6 +494,7 @@
           if (Array.isArray(obj.material)) {
             obj.material.forEach((m) => m.dispose());
           } else {
+            if(obj.material.userData?.wallFinishTexture)obj.material.map?.dispose();
             obj.material.dispose();
           }
         }
@@ -899,6 +900,7 @@
     }
 
     _buildWalls(proj, wallMat, isWire) {
+      const finishes=global.BudekaWallFinish?global.BudekaWallFinish.faces(proj):[];
       for (const baseWall of proj.walls || []) {
         const segs = global.ADekoGeometry.getWallSegments(baseWall);
         const isCurved = segs.length > 1;
@@ -943,7 +945,11 @@
           wallGroup.position.set(wall.x1 * S, 0, wall.y1 * S);
           wallGroup.rotation.y = -wm.angleDeg * Math.PI / 180;
           wallGroup.add(wallMesh);
-
+          if(!isCurved&&!isWire)for(const face of finishes.filter(f=>f.wallId===baseWall.id)){const cfg=proj.wallFinishes?.[face.key];if(!cfg)continue;try{
+            const plan=global.BudekaWallFinish.layout(face,cfg),canvas=document.createElement('canvas'),stagger=cfg.pattern==='stagger';canvas.width=256;canvas.height=stagger?512:256;const ctx=canvas.getContext('2d');ctx.fillStyle=cfg.groutColor;ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle=cfg.color;const tw=256*cfg.w/(cfg.w+cfg.grout),th=256*cfg.h/(cfg.h+cfg.grout);ctx.fillRect(0,canvas.height-th,tw,th);if(stagger){ctx.fillRect(-128,256-th,tw,th);ctx.fillRect(128,256-th,tw,th);}
+            const tex=new THREE.CanvasTexture(canvas);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.colorSpace=THREE.SRGBColorSpace;const mat=new THREE.MeshStandardMaterial({map:tex,roughness:.6,side:THREE.DoubleSide});mat.userData.wallFinishTexture=true;
+            const pos=[],uv=[];for(const r of plan.solid){const corners=[[r.x0,r.z0],[r.x1,r.z0],[r.x1,r.z1],[r.x0,r.z1]];for(const i of [0,1,2,0,2,3]){const [x,z]=corners[i];pos.push((face.start+x)*S,z*S,face.side*(tM/2+.001));uv.push(x/(cfg.w+cfg.grout),(z-cfg.lo)/((cfg.h+cfg.grout)*(stagger?2:1)));}}if(pos.length){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.computeVertexNormals();const mesh=new THREE.Mesh(geo,mat);mesh.receiveShadow=true;wallGroup.add(mesh);}else{tex.dispose();mat.dispose();}
+          }catch(e){console.warn('Duvar kaplama:',e.message);}}
           for (const op of ops) {
             const ow = op.widthMm * S;
             const oh = op.heightMm * S;
