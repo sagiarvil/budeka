@@ -137,6 +137,9 @@
       }
       this.assemblies = global.ADekoGeometry.buildAutoAssemblies(this.project);
       const detectedRooms = global.ADekoGeometry.detectClosedRooms(walls);
+      // Room ordinal IDs are display-only. Match prior metadata by boundary identity.
+      const previous=(this.project.rooms||[]).filter(r=>r.boundaryKey);
+      if(previous.length){const byKey=new Map(previous.map(r=>[r.boundaryKey,this.project.roomMeta[r.id]]));const next={};for(const r of detectedRooms){if(byKey.has(r.boundaryKey)&&byKey.get(r.boundaryKey))next[r.id]=byKey.get(r.boundaryKey);}this.project.roomMeta=next;}
       for (const r of detectedRooms) {
         const meta = this.project.roomMeta[r.id];
         if (meta && meta.name) r.name = meta.name;

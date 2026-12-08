@@ -24,13 +24,13 @@ async function load(buffer){
   return {root:normalized,size};
 }
 function disposeModel(m){const gs=new Set(),ms=new Set(),ts=new Set();m.root.traverse(o=>{if(o.geometry)gs.add(o.geometry);for(const mat of (Array.isArray(o.material)?o.material:[o.material]))if(mat){ms.add(mat);for(const v of Object.values(mat))if(v?.isTexture)ts.add(v);}});for(const x of gs)x.dispose();for(const x of ms)x.dispose();for(const x of ts)x.dispose();}
-function remember(key,model){if(cache.size>=12){const first=cache.keys().next().value;disposeModel(cache.get(first));cache.delete(first);}cache.set(key,model);}
+function remember(key,model){if(cache.size>=24){const first=cache.keys().next().value;disposeModel(cache.get(first));cache.delete(first);}cache.set(key,model);}
 async function importFile(file,store){
   api();if(!file||file.size>1350000)throw Error('GLB dosyası en fazla 1,35 MB olmalı');
   const buffer=await file.arrayBuffer();validateGLB(buffer);
   const bytes=new Uint8Array(buffer);let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
   const encoded=btoa(binary);
-  const existing=new Set((store.project.modules||[]).map(m=>m.assetGLB).filter(Boolean));existing.add(encoded);if([...existing].reduce((s,v)=>s+v.length,0)>MAX_ENCODED)throw Error('Yerel gömülü model kapasitesi doldu; daha küçük GLB kullanın');
+  const existing=new Set((store.project.modules||[]).map(m=>m.assetGLB).filter(Boolean));existing.add(encoded);if(existing.size>12)throw Error('En fazla 12 farklı gömülü model destekleniyor');if([...existing].reduce((s,v)=>s+v.length,0)>MAX_ENCODED)throw Error('Yerel gömülü model kapasitesi doldu; daha küçük GLB kullanın');
   let model=cache.get(encoded);if(!model){model=await load(buffer);remember(encoded,model);}
   const w=Math.round(model.size.x*10000)/10,d=Math.round(model.size.z*10000)/10,h=Math.round(model.size.y*10000)/10;
   const candidates=(store.rooms||[]).filter(r=>r.netPolygon);
@@ -38,7 +38,8 @@ async function importFile(file,store){
   for(const r of candidates){const poly=r.netPolygon;const x=r.centroid.x,y=r.centroid.y-d/2;
     if([{x:x-w/2,y},{x:x+w/2,y},{x:x-w/2,y:y+d},{x:x+w/2,y:y+d}].every(p=>g.ADekoGeometry.pointInPolygon(p,poly))){pos={x,y};break;}}
   if(!pos)throw Error('Model doğrulanmış bir mahale sığmıyor. Önce yeterli büyüklükte bir oda oluşturun.');
-  const m={id:g.ADekoWizards.uid('mod'),catalogId:'external_glb',code:'GLB',name:file.name.replace(/\.glb$/i,'').slice(0,100),category:'decor',isDecor:true,assetGLB:encoded,w,d,h,z:0,rotDeg:0,wallId:null,...pos,minW:1,minD:1,minH:1,maxW:20000,maxD:20000,maxH:20000,doorCount:0,drawerCount:0,shelfCount:0,dividerCount:0,notches:[]};
+  const fingerprint=Array.from(new Uint8Array(await g.crypto.subtle.digest('SHA-256',buffer)),b=>b.toString(16).padStart(2,'0')).join('');
+  const m={id:g.ADekoWizards.uid('mod'),assetFingerprint:fingerprint,catalogId:'external_glb',code:'GLB',name:file.name.replace(/\.glb$/i,'').slice(0,100),category:'decor',isDecor:true,assetGLB:encoded,w,d,h,z:0,rotDeg:0,wallId:null,...pos,minW:1,minD:1,minH:1,maxW:20000,maxD:20000,maxH:20000,doorCount:0,drawerCount:0,shelfCount:0,dividerCount:0,notches:[]};
   // Keep project JSON portable; prevent localStorage silently overflowing on first import.
   const next=JSON.stringify({...store.project,modules:[...store.project.modules,m]});if(next.length>2200000)throw Error('Proje yerel kayıt sınırına yaklaştı; daha küçük model kullanın');
   store.mutate(p=>p.modules.push(m),{reason:'asset_import'});store.select('module',m.id);return m;

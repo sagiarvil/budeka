@@ -34,10 +34,9 @@ def prepare():
         raise RuntimeError('Node.js / npm gerekli. Önce Node.js kurun.')
     subprocess.run([npm,'ci','--no-audit','--no-fund'],cwd=ROOT,check=True)
     subprocess.run([npm,'install','--no-save','--package-lock=false','--no-audit','--no-fund',*PACKAGES],cwd=ROOT,check=True)
-    exe=ROOT/'node_modules'/'esbuild'/'bin'/'esbuild'
     temp=TARGET.with_suffix('.tmp.js')
     try:
-        subprocess.run([shutil.which('node') or 'node',str(exe),'vendor/pro-entry.js','--bundle','--minify','--format=iife','--outfile='+str(temp)],cwd=ROOT,check=True)
+        subprocess.run([npm,'exec','--offline','--','esbuild','vendor/pro-entry.js','--bundle','--minify','--format=iife','--outfile='+str(temp)],cwd=ROOT,check=True)
         if temp.stat().st_size<100000:
             raise RuntimeError('Pro paket boyutu doğrulanamadı')
         temp.replace(TARGET)
