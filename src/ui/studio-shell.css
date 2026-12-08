@@ -44,3 +44,16 @@ body.studio-modern{--cad-blue:#28695b;--cad-blue-soft:#e8f2ed;--cad-blue-border:
 @media(max-width:1100px){.studio-sidebar{width:205px;flex-basis:205px}.studio-stage{padding:9px 12px}.studio-modern .win-title-right{gap:4px}.studio-modern #studio-save-state{display:none}.studio-metrics{grid-template-columns:repeat(2,minmax(130px,1fr))}}
 @media(max-width:760px){.studio-sidebar{width:160px;flex-basis:160px;padding:10px 8px}.studio-tool-grid,.studio-catalog{grid-template-columns:1fr}.studio-modern .win-titlebar{padding:0 8px;height:48px}.studio-modern .project-title-input{max-width:16vw}.studio-modern .win-title-left>span:nth-child(2){display:none}.studio-modern .win-title-right{overflow:visible}.studio-modern .win-title-right .studio-btn{padding:5px;font-size:10px}.studio-modern .studio-primary{font-size:11px;padding:6px}.studio-modern .right-panel.mobile-open{right:0}.studio-metrics{grid-template-columns:1fr}}
 @media print{.studio-nav,.studio-actionbar,.studio-sidebar,.studio-modern .win-titlebar{display:none!important}}
+
+/* Distinct project operations workspace: never show CAD controls alongside work management. */
+.studio-modern[data-studio-stage=work] .studio-legacy,.studio-modern[data-studio-stage=work] .studio-actionbar,.studio-modern[data-studio-stage=work] .studio-advanced-btn,.studio-modern[data-studio-stage=work] #right-panel,.studio-modern[data-studio-stage=work] .status-bar{display:none!important}
+.studio-full{width:100%}.studio-primary:disabled,.studio-btn:disabled{opacity:.5;cursor:not-allowed}.studio-group>.studio-btn,.studio-group>.studio-primary{margin-top:7px;white-space:normal;width:100%}
+.studio-work-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.studio-work-empty{border:1px solid #dce5e0;background:#fff;padding:26px;border-radius:12px;max-width:580px;margin:30px auto}
+.studio-work-empty h3{margin:0 0 10px;font-size:18px}.studio-work-empty .studio-tool-grid{margin-top:18px}
+.studio-work-filters{display:flex;gap:8px;align-items:center;margin-top:18px}.studio-work-filters input{max-width:320px}.studio-work-filters select{max-width:190px}
+.studio-secondary-line{display:block;color:#687b71;font-size:11px;margin-top:4px}
+.studio-work-table td{padding:13px 9px;vertical-align:middle}.studio-work-table td:first-child{min-width:180px}.studio-work-table td:nth-child(3),.studio-work-table td:nth-child(4){white-space:nowrap}
+.studio-edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.studio-edit-grid .studio-note,.studio-span-two{grid-column:1/-1}.studio-edit-dialog{width:min(680px,94vw)}
+.studio-render-dialog{width:min(1000px,94vw)}.studio-render-dialog>.studio-tool-grid{grid-template-columns:repeat(3,1fr);margin:12px 0}.studio-render-preview{width:100%;max-height:60vh;object-fit:contain;background:#e8ebe8;border-radius:8px;margin-top:10px}.studio-render-preview[hidden]{display:none}
+@media(max-width:760px){.studio-workspace{padding:12px}.studio-edit-grid{grid-template-columns:1fr}.studio-work-filters{flex-wrap:wrap}.studio-work-head{flex-wrap:wrap}}
