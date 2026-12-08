@@ -202,13 +202,14 @@
           h: p.lengthMm,
           code: p.moduleCode,
           label: `${p.moduleCode} ${p.partName}`,
-          grainLock: p.grainLock
+          grainLock: p.grainLock, material:p.material, thickness:p.thickness, group:p.group
         });
       }
     }
 
     const plates = [];
-    for (const [materialName, rawItems] of groups.entries()) {
+    for (const [materialKey, rawItems] of groups.entries()) {
+      const materialName=rawItems[0].material, thickness=rawItems[0].thickness;
       const items = [...rawItems].sort((a, b) => Math.max(b.h, b.w) - Math.max(a.h, a.w));
       const matPlates = [];
 
@@ -236,10 +237,10 @@
               const rh = r.rot ? r.width : r.height;
               usedArea += rw * rh;
               return {
-                x: Math.round(r.x),
-                y: Math.round(r.y),
-                w: Math.round(r.width),
-                h: Math.round(r.height),
+                x: r.x,
+                y: r.y,
+                w: r.width,
+                h: r.height,
                 rotated: !!r.rot,
                 label: r.data.label,
                 code: r.data.code
@@ -262,7 +263,7 @@
               .map((sh) => ({ y: sh.y, height: sh.height, cursorX: sh.maxX, remW: Math.max(0, PW - sh.maxX) }));
             matPlates.push({
               plateNo: plates.length + matPlates.length + 1,
-              materialName,
+              materialName, thickness,
               width: PW,
               height: PH,
               engine: 'MaxRectsPacker',
@@ -282,7 +283,7 @@
       function newPlate() {
         const pl = {
           plateNo: plates.length + matPlates.length + 1,
-          materialName,
+          materialName, thickness,
           width: PW,
           height: PH,
           shelves: [],
@@ -346,6 +347,7 @@
           if (!item.grainLock && ((pw > PW && ph <= PW) || (ph > PH && pw <= PH))) {
             pw = item.h; ph = item.w; rot = true;
           }
+          if(!(pw<=PW&&ph<=PH)){if(!item.grainLock&&item.h<=PW&&item.w<=PH){pw=item.h;ph=item.w;rot=true;}else throw new RangeError('Parça plakaya sığmıyor: '+item.label);}
           const sh = { y: 0, height: ph, cursorX: pw + kerf, remW: Math.max(0, PW - pw - kerf) };
           pl.shelves.push(sh);
           pl.rects.push({ x: 0, y: 0, w: pw, h: ph, rotated: rot, label: item.label, code: item.code });
@@ -375,8 +377,8 @@
     const brand = M.byId(M.HARDWARE_BRANDS, style.hardwareBrandId);
     const HP = M.HARDWARE_PRICES;
 
-    const bodyPlates = plates.filter((p) => p.materialName === bodyMat.name).length;
-    const backPlates = plates.filter((p) => p.materialName.includes('8mm')).length;
+    const bodyPlates = plates.filter(p=>p.materialName===bodyMat.name&&p.thickness===BOARD_T).length;
+    const backPlates = plates.filter(p=>p.thickness===BACK_T).length;
     const doorM2 = parts.filter((p) => p.group === 'door').reduce((s, p) => s + p.areaM2, 0);
     const edge08M = parts.filter((p) => p.edges[0] === '0.8').reduce((s, p) => s + p.edgeMeters, 0);
     const edge20M = parts.filter((p) => p.edges[0] === '2').reduce((s, p) => s + p.edgeMeters, 0);

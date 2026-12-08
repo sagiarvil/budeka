@@ -1,0 +1,8 @@
+(function(g){'use strict';
+function db(){return new Promise((resolve,reject)=>{if(!g.indexedDB){reject(new Error('IndexedDB yok'));return;}const r=g.indexedDB.open('BUDEKA_PROJECT_ARCHIVE',1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('snapshots'))r.result.createObjectStore('snapshots',{keyPath:'id'});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||new Error('Arşiv açılamadı'));r.onblocked=()=>reject(new Error('Arşiv başka sekmede kilitli'));});}
+async function tx(mode,fn){const d=await db();try{return await new Promise((resolve,reject)=>{const t=d.transaction('snapshots',mode);let value;const r=fn(t.objectStore('snapshots'));r.onsuccess=()=>{value=r.result;};t.oncomplete=()=>resolve(value);t.onerror=()=>reject(t.error||new Error('Arşiv işlemi başarısız'));t.onabort=()=>reject(t.error||new Error('Arşiv işlemi iptal'));});}finally{d.close();}}
+async function save(p){if(!p||!Array.isArray(p.walls)||!Array.isArray(p.modules))throw new Error('Geçersiz proje');const snapshot=JSON.parse(JSON.stringify(p));const id=g.crypto.randomUUID();await tx('readwrite',s=>s.add({id,name:String(p.meta?.name||'Proje'),created:Date.now(),project:snapshot}));return id;}
+async function list(){const rows=await tx('readonly',s=>s.getAll());return rows.map(({id,name,created})=>({id,name,created})).sort((a,b)=>b.created-a.created);}
+async function get(id){const row=await tx('readonly',s=>s.get(id));if(!row)throw new Error('Yedek bulunamadı');return row.project;}
+g.BudekaArchive=Object.freeze({save,list,get});
+})(window);

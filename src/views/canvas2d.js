@@ -1136,7 +1136,7 @@
         const sy = Math.round(dyW / 25) * 25;
         this.store.mutate((proj) => {
           const dim = (proj.dimensions || []).find((x) => x.id === this.dragState.entityId);
-          if (!dim) return;
+          if (!dim || dim.link) return;
           dim.x1 = od.x1 + sx;
           dim.y1 = od.y1 + sy;
           dim.x2 = od.x2 + sx;
@@ -1149,7 +1149,7 @@
         const sp = this._snapPoint(wp.x, wp.y, anchor);
         this.store.mutate((proj) => {
           const dim = (proj.dimensions || []).find((x) => x.id === this.dragState.entityId);
-          if (!dim) return;
+          if (!dim || dim.link) return;
           if (isFirst) { dim.x1 = sp.x; dim.y1 = sp.y; }
           else { dim.x2 = sp.x; dim.y2 = sp.y; }
         }, { history: false, reason: 'drag_dim_grip' });
@@ -1689,7 +1689,7 @@
       // 9. Kullanıcı Ölçü Çizgileri
       if (layerVis('dimensions')) {
         for (const dim of proj.dimensions || []) {
-          this._drawDimLine(ctx, dim.x1, dim.y1, dim.x2, dim.y2, '#DC2626');
+          this._drawDimLine(ctx, dim.x1, dim.y1, dim.x2, dim.y2, dim.link?'#28695b':'#DC2626');
         }
       }
 

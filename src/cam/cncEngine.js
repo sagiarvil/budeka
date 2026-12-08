@@ -235,6 +235,7 @@
    * 2D Plaka için Operatör Giyotin Kesim Sırası
    */
   function buildGuillotineSteps(plate) {
+    if(plate.engine==='MaxRectsPacker')return ['Bu yerleşim giyotin kesim sırası olarak doğrulanmadı. CNC/manuel kesim öncesi operatör onayı gerekir.'];
     const steps = [];
     let stepNo = 1;
     for (const sh of plate.shelves || []) {
@@ -254,6 +255,7 @@
   function extractRemnantsFromPlates(plates) {
     const remnants = [];
     for (const pl of plates) {
+      if(pl.engine==='MaxRectsPacker')continue; // no guaranteed free rectangles from arbitrary nesting
       const usedH = (pl.shelves || []).reduce((s, sh) => s + sh.height + 4, 0);
       const tailH = Math.round(pl.height - usedH);
       if (tailH >= 300) {

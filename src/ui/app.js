@@ -852,7 +852,7 @@
 
     _renderToolbarState() {
       const ui = this.store.ui;
-      document.querySelectorAll('.tb-icon-btn[data-tool], .rail-btn[data-tool]').forEach((btn) => {
+      document.querySelectorAll('.tb-icon-btn[data-tool], .rail-btn[data-tool], .studio-btn[data-tool]').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.tool === ui.activeTool);
       });
       document.querySelectorAll('[data-view]').forEach((btn) => {
@@ -1070,12 +1070,12 @@
           <div class="prop-section">
             <div class="prop-section-title">${entity.type === 'door' ? 'Kapı' : 'Pencere'} Ölçüleri</div>
             <div class="prop-row">
-              <div class="prop-field"><label>Genişlik (mm)</label><input id="prop-op-w" type="number" step="50" value="${entity.widthMm}" /></div>
-              <div class="prop-field"><label>Yükseklik (mm)</label><input id="prop-op-h" type="number" step="50" value="${entity.heightMm}" /></div>
+              <div class="prop-field"><label>Genişlik (mm)</label><input id="prop-op-w" type="number" step="0.1" min="0.1" value="${entity.widthMm}" /></div>
+              <div class="prop-field"><label>Yükseklik (mm)</label><input id="prop-op-h" type="number" step="0.1" min="0.1" value="${entity.heightMm}" /></div>
             </div>
             <div class="prop-row">
-              <div class="prop-field"><label>Duvar Başlangıcı (mm)</label><input id="prop-op-off" type="number" step="50" value="${entity.offsetMm}" /></div>
-              <div class="prop-field"><label>Parapet Kotu (mm)</label><input id="prop-op-sill" type="number" step="50" value="${entity.sillMm || 0}" /></div>
+              <div class="prop-field"><label>Duvar Başlangıcı (mm)</label><input id="prop-op-off" type="number" step="0.1" min="0" value="${entity.offsetMm}" /></div>
+              <div class="prop-field"><label>Parapet Kotu (mm)</label><input id="prop-op-sill" type="number" step="0.1" min="0" value="${entity.sillMm || 0}" /></div>
             </div>
             <button class="btn-danger" id="act-del-ent">Açıklığı Sil</button>
           </div>
@@ -1227,7 +1227,14 @@
           });
         });
       } else if (selType === 'opening' && entity) {
-        const bindOp = (id, key) => document.getElementById(id)?.addEventListener('change', (e) => this.store.mutate((p) => { const o = p.openings.find((x) => x.id === entity.id); if (o) o[key] = Number(e.target.value) || 0; }));
+        const bindOp=(id,key)=>document.getElementById(id)?.addEventListener('change',e=>{
+          const v=Number(e.target.value),p=this.store.project,wall=p.walls.find(w=>w.id===entity.wallId),next={...entity,[key]:v};
+          const wm=wall&&global.ADekoGeometry.wallMetrics(wall);
+          const maxH=wall?Math.min(wall.heightStartMm??wall.height??2700,wall.heightEndMm??wall.height??2700):0;
+          const overlap=p.openings.some(o=>o.id!==entity.id&&o.wallId===entity.wallId&&Math.min(o.offsetMm+o.widthMm,next.offsetMm+next.widthMm)-Math.max(o.offsetMm,next.offsetMm)>0.1&&Math.min((o.sillMm||0)+o.heightMm,(next.sillMm||0)+next.heightMm)-Math.max(o.sillMm||0,next.sillMm||0)>0.1);
+          if(!e.target.value.trim()||!Number.isFinite(v)||!wm||next.widthMm<=0||next.heightMm<=0||next.offsetMm<0||(next.sillMm||0)<0||next.offsetMm+next.widthMm>wm.len+0.001||(next.sillMm||0)+next.heightMm>maxH+0.001||overlap){e.target.value=entity[key]??0;this.toast('Açıklık duvar sınırını aşıyor veya başka açıklıkla çakışıyor');return;}
+          this.store.mutate(p=>{const o=p.openings.find(x=>x.id===entity.id);if(o)o[key]=v;});
+        });
         bindOp('prop-op-w', 'widthMm');
         bindOp('prop-op-h', 'heightMm');
         bindOp('prop-op-off', 'offsetMm');

@@ -114,6 +114,20 @@
 
     _recomputeDerived() {
       this._ensureProjectSchema(this.project);
+      // Linked dimensions derive from current entity geometry, not stale screen coordinates.
+      this.project.dimensions=this.project.dimensions.filter(d=>{
+        if(!d.link)return true;
+        const list=d.link.type==='module'?this.project.modules:this.project.walls;
+        const entity=list.find(e=>e.id===d.link.id);
+        if(!entity)return false;
+        if(d.link.type==='module'){
+          const G=global.ADekoGeometry;
+          const a=d.link.axis==='depth'?G.moduleLocalToWorld(entity,entity.w/2,0):G.moduleLocalToWorld(entity,-entity.w/2,0);
+          const b=d.link.axis==='depth'?G.moduleLocalToWorld(entity,entity.w/2,entity.d):G.moduleLocalToWorld(entity,entity.w/2,0);
+          Object.assign(d,{x1:a.x,y1:a.y,x2:b.x,y2:b.y});
+        }else Object.assign(d,{x1:entity.x1,y1:entity.y1,x2:entity.x2,y2:entity.y2});
+        return true;
+      });
       const cols = this.project.columns || [];
       const walls = this.project.walls || [];
       const autoNotch = !(this.project.globalStyle && this.project.globalStyle.autoColumnNotch === false);
@@ -325,6 +339,14 @@
         this.select('module', created.id);
       }
       return created;
+    }
+
+    addLinkedDimensions() {
+      const type=this.ui.selectedType,entity=this.getSelectedEntity();
+      if(!entity||!['module','wall'].includes(type))return false;
+      const axes=type==='module'?['width','depth']:['length'];
+      this.mutate(p=>{for(const axis of axes){if(!p.dimensions.some(d=>d.link?.id===entity.id&&d.link?.type===type&&d.link?.axis===axis))p.dimensions.push({id:global.ADekoWizards.uid('dim'),link:{type,id:entity.id,axis},x1:0,y1:0,x2:0,y2:0});}},{reason:'linked_dimensions'});
+      return true;
     }
 
     deleteSelected() {
