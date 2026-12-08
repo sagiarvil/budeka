@@ -649,17 +649,29 @@
     };
 
     const halfEdges = [];
+    // Split straight-wall topology at T junctions and intersections without modifying the project geometry.
     for (const w of walls) {
-      const n1 = getOrAddNode(w.x1, w.y1);
-      const n2 = getOrAddNode(w.x2, w.y2);
-      if (n1.id === n2.id) continue;
-      const heFwd = { from: n1, to: n2, angle: Math.atan2(n2.y - n1.y, n2.x - n1.x), wall: w, used: false };
-      const heRev = { from: n2, to: n1, angle: Math.atan2(n1.y - n2.y, n1.x - n2.x), wall: w, used: false };
-      heFwd.twin = heRev;
-      heRev.twin = heFwd;
-      n1.edges.push(heFwd);
-      n2.edges.push(heRev);
-      halfEdges.push(heFwd, heRev);
+      const dx=w.x2-w.x1,dy=w.y2-w.y1,L2=dx*dx+dy*dy;
+      if(L2<0.01)continue;
+      const cuts=[0,1];
+      function addPoint(x,y){const t=((x-w.x1)*dx+(y-w.y1)*dy)/L2;if(t>0&&t<1&&Math.hypot(w.x1+t*dx-x,w.y1+t*dy-y)<=0.05)cuts.push(t);}
+      if(!w.curveMm)for(const other of walls){
+        if(other===w||other.curveMm)continue;
+        addPoint(other.x1,other.y1);addPoint(other.x2,other.y2);
+        const hit=lineIntersection({x:w.x1,y:w.y1},{x:w.x2,y:w.y2},{x:other.x1,y:other.y1},{x:other.x2,y:other.y2},false,false);
+        if(hit&&hit.t>0&&hit.t<1)cuts.push(hit.t);
+      }
+      cuts.sort((a,b)=>a-b);
+      const unique=cuts.filter((t,i)=>!i||Math.abs(t-cuts[i-1])*Math.sqrt(L2)>0.05);
+      for(let i=0;i<unique.length-1;i++){
+        const n1=getOrAddNode(w.x1+dx*unique[i],w.y1+dy*unique[i]);
+        const n2=getOrAddNode(w.x1+dx*unique[i+1],w.y1+dy*unique[i+1]);
+        if(n1.id===n2.id)continue;
+        if(n1.edges.some(e=>e.to===n2))continue; // duplicate coincident edge
+        const heFwd={from:n1,to:n2,angle:Math.atan2(n2.y-n1.y,n2.x-n1.x),wall:w,used:false};
+        const heRev={from:n2,to:n1,angle:Math.atan2(n1.y-n2.y,n1.x-n2.x),wall:w,used:false};
+        heFwd.twin=heRev;heRev.twin=heFwd;n1.edges.push(heFwd);n2.edges.push(heRev);halfEdges.push(heFwd,heRev);
+      }
     }
 
     for (const node of nodes.values()) {
@@ -698,7 +710,8 @@
             const inner = lines.map((l,i)=>{const prev=lines[(i+lines.length-1)%lines.length];return lineIntersection(prev.a,prev.b,l.a,l.b,true,true) || l.a;});
             const net = polygonMetrics(inner);
             const convex = pts.every((p,i)=>{const q=pts[(i+1)%pts.length],r=pts[(i+2)%pts.length];return (q.x-p.x)*(r.y-q.y)-(q.y-p.y)*(r.x-q.x)>=-0.01;});
-            const netValid = convex && !cycle.some(e=>e.wall.curveMm) && net.signedArea>0 && net.areaMm2<=metrics.areaMm2 && inner.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
+            const insideOffsets = inner.every(p=>lines.every(l=>(l.b.x-l.a.x)*(p.y-l.a.y)-(l.b.y-l.a.y)*(p.x-l.a.x)>=-0.05*Math.hypot(l.b.x-l.a.x,l.b.y-l.a.y)));
+            const netValid = convex && insideOffsets && !cycle.some(e=>e.wall.curveMm) && net.signedArea>0 && net.areaMm2<=metrics.areaMm2 && inner.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
             rooms.push({
               id: `room_${rooms.length + 1}`,
               name: `Mahal ${rooms.length + 1}`,

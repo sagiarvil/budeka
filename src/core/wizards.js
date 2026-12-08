@@ -351,6 +351,9 @@
     for(let i=0;i<xs.length;i++)for(let j=0;j<ys.length-1;j++)wall(xs[i],ys[j],xs[i],ys[j+1],i===0||i===3?200:120);
     // Koridor ve kapılar: örnek şematik yerleşim, gerçek keşif ölçüsü değildir.
     for(const a of p.walls.filter(a=>a.y1===3400&&a.y2===3400))p.openings.push({id:uid('op'),wallId:a.id,type:'door',offsetMm:Math.abs(a.x2-a.x1)-1050,widthMm:900,heightMm:2100,sillMm:0,label:'Oda kapısı'});
+    for(const a of p.walls.filter(a=>a.x1===a.x2&&(a.x1===3600||a.x1===6600)&&a.y1===3400))p.openings.push({id:uid('op'),wallId:a.id,type:'door',offsetMm:600,widthMm:900,heightMm:2100,sillMm:0,label:'Geçiş'});
+    const entrance=p.walls.find(a=>a.y1===7800&&a.x1===0&&a.y2===7800);
+    if(entrance)p.openings.push({id:uid('op'),wallId:entrance.id,type:'door',offsetMm:400,widthMm:1000,heightMm:2100,sillMm:0,label:'Daire girişi'});
     for(const a of p.walls.filter(a=>a.y1===0&&a.y2===0))p.openings.push({id:uid('op'),wallId:a.id,type:'window',offsetMm:500,widthMm:1400,heightMm:1200,sillMm:900,label:'Pencere'});
     for(const [id,x,y] of [['base_sink_80',850,100],['base_3dr_60',1550,100],['base_oven_60',2150,100],['bath_vanity_100',4500,100],['wardrobe_hinged_100',7800,100],['tv_console_200',1800,7600],['wardrobe_slide_180',5100,7600]]){
       const m=createModuleFromCatalog(id,{x,y,rotDeg:y===7600?180:0});if(m)p.modules.push(m);

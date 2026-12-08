@@ -1066,8 +1066,8 @@
         this.store.mutate((proj) => {
           const mod = proj.modules.find((m) => m.id === this.dragState.entityId);
           if (!mod) return;
-          mod.x = Math.round(this.dragState.origX + dxW);
-          mod.y = Math.round(this.dragState.origY + dyW);
+          mod.x = Math.round((this.dragState.origX + dxW)*10)/10;
+          mod.y = Math.round((this.dragState.origY + dyW)*10)/10;
           if (this.store.ui.snapEnabled) {
             global.ADekoGeometry.snapModule(mod, proj);
             // Modülün 4 köşesini ölçü çizgisi baş/bitiş noktalarına ve duvar köşelerine mıknatısla
@@ -1156,8 +1156,8 @@
         this.store.mutate((proj) => {
           const col = proj.columns.find((c) => c.id === this.dragState.entityId);
           if (!col) return;
-          col.x = Math.round((this.dragState.origX + dxW) / 25) * 25;
-          col.y = Math.round((this.dragState.origY + dyW) / 25) * 25;
+          col.x = Math.round((this.dragState.origX + dxW)*10)/10;
+          col.y = Math.round((this.dragState.origY + dyW)*10)/10;
         }, { history: false, reason: 'drag_column' });
       } else if (this.dragState.kind === 'move_opening') {
         this.store.mutate((proj) => {
@@ -1167,7 +1167,7 @@
           if (!wall) return;
           const wm = global.ADekoGeometry.wallMetrics(wall);
           const projAlong = dxW * wm.tx + dyW * wm.ty;
-          op.offsetMm = Math.max(50, Math.min(wm.len - op.widthMm - 50, Math.round((this.dragState.origOffset + projAlong) / 25) * 25));
+          op.offsetMm = Math.max(50, Math.min(wm.len - op.widthMm - 50, Math.round((this.dragState.origOffset + projAlong)*10)/10));
         }, { history: false, reason: 'drag_opening' });
       } else if (this.dragState.kind === 'move_wall' && this.dragState.origWall) {
         const ow = this.dragState.origWall;
@@ -1219,8 +1219,8 @@
         this.store.mutate((proj) => {
           const l = (proj.lights || []).find((x) => x.id === this.dragState.entityId);
           if (!l) return;
-          l.x = Math.round((this.dragState.origX + dxW) / 25) * 25;
-          l.y = Math.round((this.dragState.origY + dyW) / 25) * 25;
+          l.x = Math.round((this.dragState.origX + dxW)*10)/10;
+          l.y = Math.round((this.dragState.origY + dyW)*10)/10;
         }, { history: false, reason: 'drag_light' });
       } else if (this.dragState.kind === 'move_cad' && this.dragState.origCad) {
         const oc = this.dragState.origCad;
@@ -1261,10 +1261,10 @@
           const halfT = (wall.thickness || 150) / 2;
           const ix1 = wall.x1 + wm.nx * halfT;
           const iy1 = wall.y1 + wm.ny * halfT;
-          const nextAlong = Math.max(mod.w / 2, Math.min(wm.len - mod.w / 2, Math.round((this.dragState.origAlong + dxW) / 10) * 10));
+          const nextAlong = Math.max(mod.w / 2, Math.min(wm.len - mod.w / 2, Math.round((this.dragState.origAlong + dxW)*10)/10));
           mod.x = Math.round(ix1 + wm.tx * nextAlong);
           mod.y = Math.round(iy1 + wm.ty * nextAlong);
-          mod.z = Math.max(0, Math.min((wall.height || 2700) - mod.h, Math.round((this.dragState.origZ - dyW) / 10) * 10));
+          mod.z = Math.max(0, Math.min((wall.height || 2700) - mod.h, Math.round((this.dragState.origZ - dyW)*10)/10));
         }, { history: false, reason: 'drag_elev' });
       }
     }
@@ -1481,7 +1481,7 @@
             ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
             ctx.font = `700 ${11 * px}px sans-serif`;
             ctx.textAlign = 'center';
-            ctx.fillText(`${room.name} (${room.areaM2.toFixed(2)} m²)`, room.centroid.x, room.centroid.y);
+            ctx.fillText(`${room.name} (${room.netAreaM2==null?'net alan belirsiz':room.netAreaM2.toFixed(2)+' m² net'})`, room.centroid.x, room.centroid.y);
           }
           ctx.restore();
         }

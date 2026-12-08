@@ -8,3 +8,5 @@ const frac=walls.map(w=>({...w,x1:w.x1+0.4,x2:w.x2+0.4,y1:w.y1+0.3,y2:w.y2+0.3})
 assert.equal(ctx.ADekoGeometry.detectClosedRooms(frac)[0].netAreaM2,6);
 const home=ctx.ADekoWizards.buildHomeDemo();assert.equal(ctx.ADekoGeometry.detectClosedRooms(home.walls).length,6);assert.equal(Object.keys(home.roomMeta).length,6);assert(home.modules.length>=6);
 console.log('PASS: straight rectangular net area, translation invariance, six-room demo');
+
+const partition={id:'partition',x1:1500,y1:-75,x2:1500,y2:2075,thickness:100,height:2700};assert.equal(ctx.ADekoGeometry.detectClosedRooms([...walls,partition]).length,2);console.log('PASS: unsplit T junction');

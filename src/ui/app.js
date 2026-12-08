@@ -1153,7 +1153,7 @@
               • Duvar: <b>${this.store.project.walls.length}</b> · Modül: <b>${this.store.project.modules.length}</b><br>
               • 2D CAD: <b>${(this.store.project.cadEntities || []).length}</b> · 3D Katı: <b>${(this.store.project.solids || []).length}</b> · Spot: <b>${(this.store.project.lights || []).length}</b><br>
               • Otomatik Tezgah: <b>${this.store.assemblies.countertops.length} parça</b>
-              ${rooms.length ? `<br>• Mahaller: <b>${rooms.map((r) => `${escHtml(r.name)} (${r.areaM2} m²)`).join(', ')}</b>` : ''}
+              ${rooms.length ? `<br>• Mahaller: <b>${rooms.map((r) => `${escHtml(r.name)} (${r.netAreaM2==null?'net belirsiz':r.netAreaM2+' m² net'})`).join(', ')}</b>` : ''}
             </div>
           </div>
         `;
@@ -1890,7 +1890,7 @@
         <div class="cam-panel" style="max-width:1160px;margin:12px auto">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap">
             <div>
-              <h3 style="margin:0;font-size:15px">ADeko Layout — A3 Teknik Çizim Paftası (1:25)</h3>
+              <h3 style="margin:0;font-size:15px">BUDEKA — A3 Teknik Plan (ölçek PDF üzerinde)</h3>
               <div style="font-size:11px;color:#475569">Proje: ${escHtml(p.meta.name)} · Müşteri: ${escHtml(p.meta.customer || 'Belirtilmedi')} · Tarih: ${today}</div>
             </div>
             <div style="display:flex;gap:8px">
@@ -1917,38 +1917,41 @@
     }
 
     exportLayoutPDF() {
-      if (typeof global.jsPDF !== 'function') {
-        this.toast('jsPDF motoru yüklenemedi');
-        return;
+      if(typeof global.jsPDF!=='function'){this.toast('PDF motoru yok');return;}
+      const p=this.store.project,G=global.ADekoGeometry;
+      const walls=p.walls||[],mods=p.modules||[];
+      const pts=[];
+      for(const w of walls){for(const s of G.getWallSegments(w)){pts.push({x:s.x1,y:s.y1},{x:s.x2,y:s.y2});}}
+      // Use actual wall endpoints as well as object outlines for bounds.
+      for(const w of walls)pts.push({x:w.x1,y:w.y1},{x:w.x2,y:w.y2});
+      for(const m of mods)pts.push(...G.getModuleFootprintPoly(m));
+      for(const c of p.columns||[])pts.push({x:c.x,y:c.y},{x:c.x+c.w,y:c.y+c.d});
+      const finite=pts.filter(q=>Number.isFinite(q.x)&&Number.isFinite(q.y));
+      if(!finite.length){this.toast('Pafta icin cizim yok');return;}
+      const pad=Math.max(200,...walls.map(w=>(w.thickness||150)/2+100));
+      const minX=Math.min(...finite.map(q=>q.x))-pad,maxX=Math.max(...finite.map(q=>q.x))+pad,minY=Math.min(...finite.map(q=>q.y))-pad,maxY=Math.max(...finite.map(q=>q.y))+pad;
+      const scale=[10,20,25,50,100,200,500,1000].find(k=>(maxX-minX)/k<=380&&(maxY-minY)/k<=210);
+      if(!scale){this.toast('Cizim A3 paftaya sigmiyor');return;}
+      const doc=new global.jsPDF({orientation:'landscape',unit:'mm',format:'a3'});
+      const x=v=>20+(v-minX)/scale,y=v=>35+(v-minY)/scale;
+      const clean=s=>String(s??'').replace(/[ıİğĞüÜşŞöÖçÇ]/g,k=>({'ı':'i','İ':'I','ğ':'g','Ğ':'G','ü':'u','Ü':'U','ş':'s','Ş':'S','ö':'o','Ö':'O','ç':'c','Ç':'C'}[k])).replace(/[^\x20-\x7E]/g,' ');
+      doc.setDrawColor(30,41,59);doc.setLineWidth(.25);doc.rect(10,10,400,277);doc.setFontSize(13);doc.text('BUDEKA STUDIO | '+clean(p.meta?.name||'Proje').slice(0,90),16,20);
+      doc.setFontSize(9);doc.text('A3 | OLCEK 1:'+scale+' | mm | Vektor plan (baski %100, sayfaya sigdirma kapali)',16,27);
+      // Structural wall centerlines at physical thickness; doors/windows shown on straight walls.
+      for(const w of walls){
+        const thickness=w.thickness||150;doc.setDrawColor(71,85,105);doc.setLineWidth(thickness/scale);
+        const segs=G.getWallSegments(w);
+        for(const s of segs){if([s.x1,s.y1,s.x2,s.y2].every(Number.isFinite))doc.line(x(s.x1),y(s.y1),x(s.x2),y(s.y2));}
+        if(!segs.length)doc.line(x(w.x1),y(w.y1),x(w.x2),y(w.y2));
+        if(!w.curveMm){const wm=G.wallMetrics(w);for(const o of p.openings||[]){if(o.wallId!==w.id)continue;const from=Math.max(0,o.offsetMm||0),to=Math.min(wm.len,from+(o.widthMm||0));if(to<=from)continue;const ax=w.x1+wm.tx*from,ay=w.y1+wm.ty*from,bx=w.x1+wm.tx*to,by=w.y1+wm.ty*to;doc.setDrawColor(255,255,255);doc.setLineWidth(thickness/scale+.15);doc.line(x(ax),y(ay),x(bx),y(by));if(o.type==='window'){doc.setDrawColor(55,120,160);doc.setLineWidth(.25);doc.line(x(ax),y(ay),x(bx),y(by));}}}
+        doc.setFontSize(7);doc.setTextColor(71,85,105);doc.text(clean(w.name)+' '+(Math.round(G.wallMetrics(w).len*10)/10),x((w.x1+w.x2)/2)+2,y((w.y1+w.y2)/2)-2);
       }
-      const p = this.store.project;
-      const doc = new global.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3' });
-      doc.setDrawColor(15, 23, 42);
-      doc.setLineWidth(0.6);
-      doc.rect(10, 10, 400, 277);
-      doc.setFontSize(14);
-      doc.text(`BUDEKA PRO — TEKNIK CIZIM PAFTASI: ${String(p.meta.name || 'Proje').replace(/[^\x20-\x7E]/g, ' ')}`, 16, 20);
-      doc.setFontSize(9);
-      doc.text(`Musteri: ${String(p.meta.customer || '-').replace(/[^\x20-\x7E]/g, ' ')}  |  Duvar: ${p.walls.length}  |  Modul: ${p.modules.length}  |  Tarih: ${new Date().toLocaleDateString('tr-TR')}`, 16, 26);
-
-      const prevVm = this.store.ui.viewMode;
-      const canvas = document.getElementById('cad-canvas-2d');
-      if (canvas && canvas.width > 0 && canvas.height > 0) {
-        const imgData = canvas.toDataURL('image/png');
-        doc.addImage(imgData, 'PNG', 16, 32, 388, 200);
-      }
-
-      doc.rect(10, 238, 400, 49);
-      doc.setFontSize(10);
-      doc.text('MODUL LISTESI (MM):', 16, 246);
-      doc.setFontSize(8);
-      const modSummary = p.modules.map((m) => `${m.code}(${m.w}x${m.d}x${m.h})`).join('  |  ');
-      const lines = doc.splitTextToSize(modSummary || 'Modul yok', 380);
-      doc.text(lines.slice(0, 4), 16, 253);
-
-      const slug = (p.meta.name || 'budeka-pafta').toLowerCase().replace(/[^a-z0-9]+/gi, '-');
-      doc.save(`${slug}-pafta.pdf`);
-      this.toast('A3 Teknik Pafta PDF indirildi');
+      doc.setDrawColor(100,116,139);doc.setLineWidth(.25);
+      for(const m of mods){const poly=G.getModuleFootprintPoly(m);if(poly.length<3)continue;for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];doc.line(x(a.x),y(a.y),x(b.x),y(b.y));}doc.setFontSize(7);doc.text(clean(m.code||m.name),x(poly.reduce((s,q)=>s+q.x,0)/poly.length),y(poly.reduce((s,q)=>s+q.y,0)/poly.length),{align:'center'});}
+      for(const c of p.columns||[])doc.rect(x(c.x),y(c.y),c.w/scale,c.d/scale);
+      for(const r of this.store.rooms||[]){doc.setFontSize(8);doc.text(clean(r.name)+(r.netAreaM2==null?'':(' '+r.netAreaM2+' m2')),x(r.centroid.x),y(r.centroid.y),{align:'center'});}
+      doc.setDrawColor(15,23,42);doc.setLineWidth(.3);doc.line(16,261,16+1000/scale,261);doc.text('1000 mm',16,258);doc.setFontSize(8);doc.text('Plan: duvar, aciklik, kolon, mobilya sinirlari. Uretim ve tesisat paftasi degildir.',16,275);
+      doc.save((clean(p.meta?.name||'budeka').replace(/[^a-z0-9]+/gi,'-')||'budeka')+'-plan.pdf');this.toast('Olcekli vektor plan indirildi');
     }
 
     async saveProjectCloud() {
