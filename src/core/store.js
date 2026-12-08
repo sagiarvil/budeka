@@ -251,6 +251,7 @@
       this.project = JSON.parse(JSON.stringify(obj));
       this.ui.selectedId = null;
       this.ui.selectedType = null;
+      this.ui.activeRoomKey=null;
       this._recomputeDerived();
       this._saveToStorage();
       this.emit('project_loaded');
@@ -266,7 +267,7 @@
       if(mod.category==='base'&&cs.baseDepthMm)mod.d=cs.baseDepthMm;
       if(mod.category==='base'&&typeof cs.plinthHeightMm==='number')mod.plinthH=cs.plinthHeightMm;
       if(worldX==null&&worldY==null){
-        const place=global.BudekaPlacement?.find(mod,this.project);
+        const room=this.rooms.find(r=>r.boundaryKey===this.ui.activeRoomKey);const place=global.BudekaPlacement?.find(mod,room?{...this.project,rooms:[room]}:this.project);
         if(!place)return null;
         Object.assign(mod,place);
       }else{

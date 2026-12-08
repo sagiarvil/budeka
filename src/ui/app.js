@@ -638,6 +638,7 @@
     openRoomWizard() {
       document.getElementById('wiz-shape').value='O';
       document.getElementById('wiz-auto-place').checked=false;
+      document.getElementById('wiz-target').value='append';
       document.getElementById('wiz-error').textContent='';
       const shapeField=document.getElementById('wiz-shape');
       shapeField.onchange=()=>{document.getElementById('wiz-survey').hidden=shapeField.value!=='Q';};shapeField.onchange();
@@ -659,7 +660,9 @@
       const name=get('wiz-name').value.trim()||'Mahal';
       if(!['O','Q'].includes(shape)&&(!auto||width<1800||depth<1800||height<2200||thickness!==150)){err.textContent='Otomatik mutfak için onay, en az 1800×1800×2200 mm ve 150 mm duvar gerekir.';return;}
       const p=this.store.project;
-      if((p.walls.length||p.modules.length||(p.workItems||[]).length)&&!global.confirm('Yeni oda ayrı proje olarak açılacak. Mevcut projeyi önce JSON olarak kaydedin. Devam edilsin mi?'))return;
+      const append=get('wiz-target').value==='append';
+      if(append&&!['O','Q'].includes(shape)){err.textContent='Mevcut projeye önce ölçülü boş mahal ekleyin; otomatik mutfak ayrı araçtır.';return;}
+      if(!append&&(p.walls.length||p.modules.length||(p.workItems||[]).length)&&!global.confirm('Ayrı proje açılacak. Mevcut projeyi önce JSON olarak kaydedin. Devam edilsin mi?'))return;
       try{
         let next;
         if(shape==='Q'){
@@ -668,11 +671,15 @@
           next=global.ADekoWizards.buildSurveyRoom({name,a:width,b:depth,c:Number(extras[0].value),d:Number(extras[1].value),diagonal:Number(extras[2].value),height,thickness});
         }else if(shape==='O')next=global.ADekoWizards.buildEmptyRoomProject({name,width,depth,height,thickness});
         else next=global.ADekoWizards.generateAutoKitchenProject({shape,roomW:width,roomD:depth,roomH:height,name});
-        this.store.loadProjectObject(next);
+        if(append){const G=global.ADekoGeometry,oldRooms=this.store.rooms||[],metadata=new Map(oldRooms.map(r=>[r.boundaryKey,p.roomMeta?.[r.id]])),incoming=G.detectClosedRooms(next.walls);if(incoming.length!==1||!incoming[0].netPolygon)throw Error('Yeni mahal geometrisi doğrulanamadı');
+          const dx=p.walls.length?Math.max(...p.walls.map(w=>Math.max(w.x1,w.x2)+(w.thickness||150)/2))-Math.min(...next.walls.map(w=>Math.min(w.x1,w.x2)-(w.thickness||150)/2))+500:0;
+          const added=next.walls.map(w=>({...w,x1:w.x1+dx,x2:w.x2+dx})),walls=[...p.walls,...added],rooms=G.detectClosedRooms(walls),key=incoming[0].boundaryKey;if(rooms.length!==oldRooms.length+1||!rooms.some(r=>r.boundaryKey===key))throw Error('Mahal ekleme doğrulanamadı');metadata.set(key,{name});
+          this.store.mutate(proj=>{proj.walls=walls;proj.rooms=rooms;proj.roomMeta=Object.fromEntries(rooms.filter(r=>metadata.get(r.boundaryKey)).map(r=>[r.id,metadata.get(r.boundaryKey)]));},{reason:'room_added'});this.store.setUI({activeRoomKey:key},'active_room');
+        }else{this.store.loadProjectObject(next);this.store.setUI({activeRoomKey:this.store.rooms[0]?.boundaryKey||null},'active_room');}
         this.closeRoomWizard();
         this.setActiveTool('select');this.setViewMode('2d');
         this.canvas2d?.fitView();this.scene3d?.setCameraPreset('iso');
-        this.toast(['O','Q'].includes(shape)?'Ölçülü boş dört duvar oluşturuldu':'Otomatik mutfak oluşturuldu');
+        this.toast(append?'Mevcut projeye ayrı ölçülü mahal eklendi':(['O','Q'].includes(shape)?'Ölçülü boş dört duvar oluşturuldu':'Otomatik mutfak oluşturuldu'));
       }catch(e){err.textContent=e.message;}
     }
 
@@ -688,10 +695,10 @@
       const code = (document.getElementById('mb-code').value || 'ÖZ-01').trim().toUpperCase();
       const name = (document.getElementById('mb-name').value || 'Özel Tasarım Dolap').trim();
       const cat = document.getElementById('mb-cat').value || 'base';
-      const w = Math.max(200, Math.min(3000, parseInt(document.getElementById('mb-w').value, 10) || 800));
-      const d = Math.max(150, Math.min(1200, parseInt(document.getElementById('mb-d').value, 10) || 580));
-      const h = Math.max(250, Math.min(2800, parseInt(document.getElementById('mb-h').value, 10) || 720));
-      const z = Math.max(0, Math.min(2400, parseInt(document.getElementById('mb-z').value, 10) || (cat === 'wall' ? 1450 : 100)));
+      const w=Number(document.getElementById('mb-w').value);if(!document.getElementById('mb-w').value.trim()||!Number.isFinite(w)||w<200||w>3000){this.toast('Geçersiz modül ölçüsü: W');return;}
+      const d=Number(document.getElementById('mb-d').value);if(!document.getElementById('mb-d').value.trim()||!Number.isFinite(d)||d<150||d>1200){this.toast('Geçersiz modül ölçüsü: D');return;}
+      const h=Number(document.getElementById('mb-h').value);if(!document.getElementById('mb-h').value.trim()||!Number.isFinite(h)||h<250||h>2800){this.toast('Geçersiz modül ölçüsü: H');return;}
+      const z=Number(document.getElementById('mb-z').value);if(!document.getElementById('mb-z').value.trim()||!Number.isFinite(z)||z<0||z>2400){this.toast('Geçersiz modül ölçüsü: Z');return;}
       const doorCount = Math.max(0, Math.min(6, parseInt(document.getElementById('mb-doors').value, 10) || 0));
       const drawerCount = Math.max(0, Math.min(8, parseInt(document.getElementById('mb-drawers').value, 10) || 0));
       const shelfCount = Math.max(0, Math.min(10, parseInt(document.getElementById('mb-shelves').value, 10) || 0));
@@ -718,9 +725,9 @@
       global.ADekoCatalog.saveCustomModule(spec);
       this.catalogFilter.category = 'custom';
       this.closeModuleBuilder();
-      this.store.addModuleFromCatalog(spec.id);
-      this._renderCatalog();
-      this.toast(`Özel modül "${code}" kaydedildi ve sahneye eklendi!`);
+      const placed=this.store.addModuleFromCatalog(spec.id);
+      this._renderCatalog();this.store.emit('custom_catalog');
+      this.toast(placed?`Özel modül "${code}" kaydedildi ve sahneye eklendi`:`Özel modül "${code}" kaydedildi; uygun yer bulunamadı`);
     }
 
     openHomeDemo() {

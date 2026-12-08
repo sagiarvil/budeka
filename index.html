@@ -397,7 +397,7 @@
       </div>
       <div class="modal-body">
         <p style="margin:0;color:#52615c;line-height:1.5">Bitmiş iç yüzeyler arasındaki net ölçüleri girin. Varsayılan olarak mobilyasız, kapalı dört duvar oluşturulur.</p>
-        <div class="prop-field"><label for="wiz-name">Mahal adı</label><input id="wiz-name" value="Mutfak" maxlength="100" /></div>
+        <div class="prop-field"><label for="wiz-target">Oluşturma hedefi</label><select id="wiz-target"><option value="append">Mevcut projeye ayrı mahal ekle</option><option value="replace">Ayrı yeni proje oluştur</option></select></div><div class="prop-field"><label for="wiz-name">Mahal adı</label><input id="wiz-name" value="Mutfak" maxlength="100" /></div>
         <div class="prop-row">
           <div class="prop-field"><label for="wiz-w">İç genişlik (mm)</label><input id="wiz-w" type="number" step="0.1" min="300" max="30000" value="3800" required /></div>
           <div class="prop-field"><label for="wiz-d">İç derinlik (mm)</label><input id="wiz-d" type="number" step="0.1" min="300" max="30000" value="3000" required /></div>
@@ -443,12 +443,12 @@
         </div>
         <div class="prop-field"><label>Modül Adı</label><input id="mb-name" value="Özel Bölmeli Dolap (100)" /></div>
         <div class="prop-row">
-          <div class="prop-field"><label>Genişlik W (mm)</label><input id="mb-w" type="number" value="1000" /></div>
-          <div class="prop-field"><label>Derinlik D (mm)</label><input id="mb-d" type="number" value="580" /></div>
+          <div class="prop-field"><label>Genişlik W (mm)</label><input id="mb-w" type="number" step="0.1" value="1000" /></div>
+          <div class="prop-field"><label>Derinlik D (mm)</label><input id="mb-d" type="number" step="0.1" value="580" /></div>
         </div>
         <div class="prop-row">
-          <div class="prop-field"><label>Yükseklik H (mm)</label><input id="mb-h" type="number" value="720" /></div>
-          <div class="prop-field"><label>Zemin Kotu Z (mm)</label><input id="mb-z" type="number" value="100" /></div>
+          <div class="prop-field"><label>Yükseklik H (mm)</label><input id="mb-h" type="number" step="0.1" value="720" /></div>
+          <div class="prop-field"><label>Zemin Kotu Z (mm)</label><input id="mb-z" type="number" step="0.1" value="100" /></div>
         </div>
         <div class="prop-row">
           <div class="prop-field"><label>Kapak Adedi</label><input id="mb-doors" type="number" min="0" max="6" value="2" /></div>
@@ -592,7 +592,7 @@
   <script src="src/catalog/moduleCatalog.js?v=studio-v3"></script>
   <script src="src/core/cadGeometry.js?v=studio-v21"></script>
   <script src="src/core/wizards.js?v=studio-v3"></script>
-  <script src="src/core/store.js?v=studio-v21"></script>
+  <script src="src/core/store.js?v=studio-v26"></script>
   <script src="src/views/canvas2d.js?v=studio-v18"></script>
   <script src="src/core/studio-fixtures.js?v=studio-v13"></script>
   <script src="src/views/scene3d.js?v=studio-v23"></script>
@@ -603,8 +603,8 @@
   <script src="src/core/studio-furniture.js?v=studio-v10"></script>
   <script src="src/core/studio-slope.js?v=studio-v21"></script>
   <script src="src/core/studio-project.js?v=studio-v22"></script>
-  <script src="src/core/studio-pro.js?v=studio-v25"></script>
-  <script src="src/ui/app.js?v=studio-v23"></script>
+  <script src="src/core/studio-pro.js?v=studio-v26"></script>
+  <script src="src/ui/app.js?v=studio-v26"></script>
   <script src="src/core/studio-work.js?v=studio-v4"></script>
   <script src="src/core/studio-archive.js?v=studio-v5"></script>
   <script src="src/core/studio-tiles.js?v=studio-v6"></script>
@@ -624,6 +624,6 @@
   <script src="src/ui/studio-color-ui.js?v=studio-v22"></script>
   <script src="src/ui/studio-real-library.js?v=studio-v23"></script>
   <script src="src/core/studio-cycles.js?v=studio-v25"></script>
-  <script src="src/ui/studio-shell.js?v=studio-v24"></script>
+  <script src="src/ui/studio-shell.js?v=studio-v26"></script>
 </body>
 </html>
