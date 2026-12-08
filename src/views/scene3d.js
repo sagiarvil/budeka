@@ -42,7 +42,7 @@
     }
 
     getCountertop(mat) {
-      const key = `ct_${mat.id}`;
+      const key = `ct_${mat.id}_${mat.color}_${mat.veinColor}_${mat.pattern}`;
       if (this.cache.has(key)) return this.cache.get(key);
       const c = document.createElement('canvas');
       c.width = 512; c.height = 512;
@@ -85,7 +85,7 @@
     }
 
     getBacksplash(mat) {
-      const key = `bs_${mat.id}`;
+      const key = `bs_${mat.id}_${mat.color}_${mat.grout}_${mat.pattern}`;
       if (this.cache.has(key)) return this.cache.get(key);
       const c = document.createElement('canvas');
       c.width = 512; c.height = 512;
@@ -120,7 +120,7 @@
     }
 
     getFloor(mat) {
-      const key = `fl_${mat.id}`;
+      const key = `fl_${mat.id}_${mat.color}_${mat.line}_${mat.pattern}`;
       if (this.cache.has(key)) return this.cache.get(key);
       const c = document.createElement('canvas');
       c.width = 512; c.height = 512;
@@ -511,6 +511,7 @@
       const proj = this.store.project;
       const ui = this.store.ui;
       const style = proj.globalStyle || {};
+      const colorSignature=JSON.stringify([style.customColors,(proj.modules||[]).filter(m=>m.customColors).map(m=>[m.id,m.customColors])]);if(this._colorSignature!==colorSignature){for(const [key,tex] of this.texFactory.cache){if(/^(wood_|ct_|bs_|fl_)/.test(key)){tex.dispose();this.texFactory.cache.delete(key);}}this._colorSignature=colorSignature;}
       const isWire = ui.renderMode === 'wireframe';
       const isRender = ui.renderMode === 'render';
       const hideDoors = ui.renderMode === 'inside';
@@ -605,13 +606,14 @@
 
     _createSceneMaterials(style, isWire) {
       const M = global.ADekoMaterials;
-      const bodyCfg = M.byId(M.BODY_MATERIALS, style.bodyMaterialId);
+      const C=global.BudekaColors,custom=C?.colors(style.customColors)||{},recolor=(cfg,k)=>C?C.recolor(cfg,custom[k]):cfg;
+      const bodyCfg = recolor(M.byId(M.BODY_MATERIALS, style.bodyMaterialId),'body');
       const doorStyleCfg = M.byId(M.DOOR_STYLES, style.doorStyleId);
-      const doorColorCfg = M.byId(M.DOOR_COLORS, style.doorColorId);
-      const handleCfg = M.byId(M.HANDLE_STYLES, style.handleStyleId);
-      const counterCfg = M.byId(M.COUNTERTOP_MATERIALS, style.countertopMaterialId);
-      const bsCfg = M.byId(M.BACKSPLASH_MATERIALS, style.backsplashMaterialId);
-      const floorCfg = M.byId(M.FLOOR_MATERIALS, style.floorMaterialId);
+      const doorColorCfg = recolor(M.byId(M.DOOR_COLORS, style.doorColorId),'door');
+      const handleCfg = recolor(M.byId(M.HANDLE_STYLES, style.handleStyleId),'handle');
+      const counterCfg = recolor(M.byId(M.COUNTERTOP_MATERIALS, style.countertopMaterialId),'counter');
+      const bsCfg = recolor(M.byId(M.BACKSPLASH_MATERIALS, style.backsplashMaterialId),'backsplash');
+      const floorCfg = recolor(M.byId(M.FLOOR_MATERIALS, style.floorMaterialId),'floor');
 
       const bodyTex = bodyCfg.grain ? this.texFactory.getWood(bodyCfg.color, bodyCfg.grainDark, false) : null;
       const doorTex = doorColorCfg.grain ? this.texFactory.getWood(doorColorCfg.color, doorColorCfg.grainDark, false) : null;
@@ -691,7 +693,7 @@
           wireframe: isWire
         }),
         wallMat: new THREE.MeshStandardMaterial({
-          color: style.wallColor || '#F3F4F6',
+          color: custom.wall || style.wallColor || '#F3F4F6',
           bumpMap: this.texFactory.getPBRBump('stone'),
           bumpScale: 0.0012,
           roughness: 0.88,
@@ -743,7 +745,7 @@
               mat=new THREE.MeshStandardMaterial({map:tex,roughness:0.65,side:THREE.DoubleSide,wireframe:floorMat.wireframe});
             }catch(e){console.warn('Mahal seramiği:',e.message);}
           }
-          if(!cfg&&!floorMat.wireframe&&room.boundaryKey){const m=global.BudekaPBR?.material(proj,'floor:'+room.boundaryKey,this);if(m){global.BudekaPBR.planar(geo,m,'floor');mat=m.mat;}}
+          if(!cfg&&!floorMat.wireframe&&room.boundaryKey){const m=global.BudekaPBR?.material(proj,'floor:'+room.boundaryKey,this);if(m){global.BudekaPBR.planar(geo,m,'floor');mat=m.mat;const tint=global.BudekaColors?.safe(proj.globalStyle?.customColors?.floor);if(tint)mat.color.set(tint);}}
           const mesh = new THREE.Mesh(geo, mat);
           mesh.position.y = 0.001;
           mesh.receiveShadow = true;
@@ -903,6 +905,7 @@
     _buildWalls(proj, wallMat, isWire) {
       const finishes=global.BudekaWallFinish?global.BudekaWallFinish.faces(proj):[];
       for (const baseWall of proj.walls || []) {
+        const customColor=global.BudekaColors?.safe(baseWall.customColor),faceBaseMat=customColor?wallMat.clone():wallMat;if(customColor)faceBaseMat.color.set(customColor);
         const segs = global.ADekoGeometry.getWallSegments(baseWall);
         const isCurved = segs.length > 1;
         for (const wall of segs) {
@@ -944,16 +947,16 @@
           const exact=!isCurved&&Math.abs(hStartM-hEndM)<1e-7&&global.BudekaWallFinish&&ops.every(o=>[o.offsetMm,o.widthMm,o.heightMm,o.sillMm??0].every(Number.isFinite)&&o.offsetMm>=0&&o.widthMm>0&&o.heightMm>0&&(o.sillMm??0)>=0&&o.offsetMm+o.widthMm<=wm.len+1e-6&&(o.sillMm??0)+o.heightMm<=hStartM/S+1e-6);
           if(exact){
             const face={width:wm.len,height:hStartM/S,openings:ops.map(o=>({x0:o.offsetMm,x1:o.offsetMm+o.widthMm,z0:o.sillMm??0,z1:(o.sillMm??0)+o.heightMm}))};
-            for(const r of global.BudekaWallFinish.solidRects(face)){this._addBox(wallGroup,(r.x1-r.x0)*S,(r.z1-r.z0)*S,tM,(r.x0+r.x1)*S/2,(r.z0+r.z1)*S/2,0,wallMat,isWire);}
+            for(const r of global.BudekaWallFinish.solidRects(face)){this._addBox(wallGroup,(r.x1-r.x0)*S,(r.z1-r.z0)*S,tM,(r.x0+r.x1)*S/2,(r.z0+r.z1)*S/2,0,faceBaseMat,isWire);}
           }else{
-            const extrudeGeo=new THREE.ExtrudeGeometry(shape,{depth:tM,bevelEnabled:false});extrudeGeo.translate(0,0,-tM/2);const wallMesh=new THREE.Mesh(extrudeGeo,wallMat);wallMesh.castShadow=true;wallMesh.receiveShadow=true;wallGroup.add(wallMesh);
+            const extrudeGeo=new THREE.ExtrudeGeometry(shape,{depth:tM,bevelEnabled:false});extrudeGeo.translate(0,0,-tM/2);const wallMesh=new THREE.Mesh(extrudeGeo,faceBaseMat);wallMesh.castShadow=true;wallMesh.receiveShadow=true;wallGroup.add(wallMesh);
           }
           if(!isCurved&&!isWire)for(const face of finishes.filter(f=>f.wallId===baseWall.id)){const cfg=proj.wallFinishes?.[face.key];if(!cfg)continue;try{
             const plan=global.BudekaWallFinish.layout(face,cfg),canvas=document.createElement('canvas'),stagger=cfg.pattern==='stagger';canvas.width=256;canvas.height=stagger?512:256;const ctx=canvas.getContext('2d');ctx.fillStyle=cfg.groutColor;ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle=cfg.color;const tw=256*cfg.w/(cfg.w+cfg.grout),th=256*cfg.h/(cfg.h+cfg.grout);ctx.fillRect(0,canvas.height-th,tw,th);if(stagger){ctx.fillRect(-128,256-th,tw,th);ctx.fillRect(128,256-th,tw,th);}
             const tex=new THREE.CanvasTexture(canvas);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.colorSpace=THREE.SRGBColorSpace;const mat=new THREE.MeshStandardMaterial({map:tex,roughness:.6,side:THREE.DoubleSide});mat.userData.wallFinishTexture=true;
             const pos=[],uv=[];for(const r of plan.solid){const corners=[[r.x0,r.z0],[r.x1,r.z0],[r.x1,r.z1],[r.x0,r.z1]];for(const i of [0,1,2,0,2,3]){const [x,z]=corners[i];pos.push((face.start+x)*S,z*S,face.side*(tM/2+.001));uv.push(x/(cfg.w+cfg.grout),(z-cfg.lo)/((cfg.h+cfg.grout)*(stagger?2:1)));}}if(pos.length){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.computeVertexNormals();const mesh=new THREE.Mesh(geo,mat);mesh.receiveShadow=true;wallGroup.add(mesh);}else{tex.dispose();mat.dispose();}
           }catch(e){console.warn('Duvar kaplama:',e.message);}}
-          if(!isCurved&&!isWire)for(const face of finishes.filter(f=>f.wallId===baseWall.id)){if(proj.wallFinishes?.[face.key])continue;const m=global.BudekaPBR?.material(proj,'wall:'+face.key,this);if(!m)continue;try{const pos=[];for(const r of global.BudekaWallFinish.solidRects(face)){const q=[[r.x0,r.z0],[r.x1,r.z0],[r.x1,r.z1],[r.x0,r.z1]];for(const i of [0,1,2,0,2,3])pos.push((face.start+q[i][0])*S,q[i][1]*S,face.side*(tM/2+.001));}if(pos.length){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(pos.length/3*2),2));geo.computeVertexNormals();global.BudekaPBR.planar(geo,m,'wall',face.start*S,0);wallGroup.add(new THREE.Mesh(geo,m.mat));}}catch(e){m.mat.dispose();console.warn(e.message);}}
+          if(!isCurved&&!isWire)for(const face of finishes.filter(f=>f.wallId===baseWall.id)){if(proj.wallFinishes?.[face.key])continue;const m=global.BudekaPBR?.material(proj,'wall:'+face.key,this);if(!m)continue;try{const pos=[];for(const r of global.BudekaWallFinish.solidRects(face)){const q=[[r.x0,r.z0],[r.x1,r.z0],[r.x1,r.z1],[r.x0,r.z1]];for(const i of [0,1,2,0,2,3])pos.push((face.start+q[i][0])*S,q[i][1]*S,face.side*(tM/2+.001));}if(pos.length){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(pos.length/3*2),2));geo.computeVertexNormals();global.BudekaPBR.planar(geo,m,'wall',face.start*S,0);const tint=customColor||global.BudekaColors?.safe(proj.globalStyle?.customColors?.wall);if(tint)m.mat.color.set(tint);wallGroup.add(new THREE.Mesh(geo,m.mat));}}catch(e){m.mat.dispose();console.warn(e.message);}}
           for (const op of ops) {
             const ow = op.widthMm * S;
             const oh = op.heightMm * S;
@@ -1043,10 +1046,12 @@
       const grp = new THREE.Group();
       grp.position.set(mod.x * S, (mod.z || 0) * S, mod.y * S);
       grp.rotation.y = -(mod.rotDeg || 0) * Math.PI / 180;
+      const C=global.BudekaColors,local=C?.colors(mod.customColors,C.moduleKeys)||{},custom={...(C?.colors(style.customColors)||{}),...local};
+      if(C?.supported(mod)&&Object.keys(local).length){mats={...mats};for(const [key,cfgKey,matKey] of [['body','bodyCfg','bodyMat'],['door','doorColorCfg','doorMat'],['handle','handleCfg','handleMat']]){if(!local[key])continue;const cfg=C.recolor(mats[cfgKey],local[key]),mat=mats[matKey].clone();mat.map=cfg.grain?this.texFactory.getWood(cfg.color,cfg.grainDark,false):null;mat.color.set(mat.map?0xffffff:cfg.color);mats[cfgKey]=cfg;mats[matKey]=mat;}}
 
       if(mod.panelConfig&&global.BudekaFurniture){
-        try{const M=global.ADekoMaterials,config=mod.panelConfig,panels=global.BudekaFurniture.panels(mod,style,M),body=M.byId(M.BODY_MATERIALS,config.bodyId),door=M.byId(M.DOOR_COLORS,config.doorId);
-          const mat=(cfg,base)=>{const m=base.clone();m.map=cfg.grain?this.texFactory.getWood(cfg.color,cfg.grainDark,false):null;m.color.set(m.map?0xffffff:cfg.color);m.bumpMap=m.map?this.texFactory.getPBRBump('wood'):null;m.roughness=cfg.roughness||.55;return m;};const bodyPBR=!isWire&&global.BudekaPBR?.material(this.store.project,'body:'+mod.id,this),doorPBR=!isWire&&global.BudekaPBR?.material(this.store.project,'door:'+mod.id,this);const bm=bodyPBR?bodyPBR.mat:mat(body,mats.bodyMat),dm=doorPBR?doorPBR.mat:mat(door,mats.doorMat),backMat=mats.bodyMat.clone();backMat.map=null;backMat.bumpMap=null;backMat.color.set('#F3F4F6');
+        try{const M=global.ADekoMaterials,config=mod.panelConfig,panels=global.BudekaFurniture.panels(mod,style,M),body=C?C.recolor(M.byId(M.BODY_MATERIALS,config.bodyId),custom.body):M.byId(M.BODY_MATERIALS,config.bodyId),door=C?C.recolor(M.byId(M.DOOR_COLORS,config.doorId),custom.door):M.byId(M.DOOR_COLORS,config.doorId);
+          const mat=(cfg,base)=>{const m=base.clone();m.map=cfg.grain?this.texFactory.getWood(cfg.color,cfg.grainDark,false):null;m.color.set(m.map?0xffffff:cfg.color);m.bumpMap=m.map?this.texFactory.getPBRBump('wood'):null;m.roughness=cfg.roughness||.55;return m;};const bodyPBR=!isWire&&global.BudekaPBR?.material(this.store.project,'body:'+mod.id,this),doorPBR=!isWire&&global.BudekaPBR?.material(this.store.project,'door:'+mod.id,this);const bm=bodyPBR?bodyPBR.mat:mat(body,mats.bodyMat),dm=doorPBR?doorPBR.mat:mat(door,mats.doorMat),backMat=mats.bodyMat.clone();backMat.map=null;backMat.bumpMap=null;backMat.color.set('#F3F4F6');if(bodyPBR&&custom.body)bm.color.set(custom.body);if(doorPBR&&custom.door)dm.color.set(custom.door);
           for(const p of panels){const pull=p.drawerIndex==null?0:Math.min(1,(mod.openAngle||0)/90)*(config.drawerDepth||0)*.72*S;if(p.group==='door'){if(hideDoors)continue;const pivot=new THREE.Group();if(p.kind==='drawerFront'){pivot.position.set(p.x*S,p.y*S,p.z*S+pull);this._buildStyledDoorLeaf(pivot,p.sx*S,p.sy*S,p.sz*S,0,0,0,'flat',dm,mats,isWire,'drawer');}else{const left=mod.doorCount===2?p.x<0:mod.hingeSide!=='R';pivot.position.set((p.x+(left?-p.sx/2:p.sx/2))*S,p.y*S,p.z*S);pivot.rotation.y=(left?-1:1)*(mod.openAngle||0)*Math.PI/180;this._buildStyledDoorLeaf(pivot,p.sx*S,p.sy*S,p.sz*S,(left?p.sx/2:-p.sx/2)*S,0,0,'flat',dm,mats,isWire,left?'right':'left',mod.category==='wall');}if(doorPBR)pivot.traverse(o=>{if(o.isMesh&&o.material===dm)global.BudekaPBR.boxUV(o.geometry,doorPBR);});grp.add(pivot);}else{const mesh=this._addBox(grp,p.sx*S,p.sy*S,p.sz*S,p.x*S,p.y*S,p.z*S+pull,p.group==='back'?backMat:bm,isWire);if(bodyPBR&&p.group!=='back')global.BudekaPBR.boxUV(mesh.geometry,bodyPBR);}}
         }catch(e){console.warn('Panel geometri hatası:',e.message);}return grp;
       }

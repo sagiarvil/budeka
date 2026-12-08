@@ -25,6 +25,7 @@ jobs:
       - run: node tests/studio_section.cjs
       - run: node tests/studio_placement.cjs
       - run: node tests/studio_slope.cjs
+      - run: node tests/studio_colors.cjs
 
   browser:
     runs-on: ubuntu-24.04

@@ -1,6 +1,6 @@
 (function(g){'use strict';
 g.BudekaCatalogPreview=function(app){const T=g.THREE,cache=new Map(),queue=[];let renderer=null,busy=false,failed=false;
-function render(m){const style=app.store.project.globalStyle||{},key=JSON.stringify([m.id,m.w,m.d,m.h,style.bodyMaterialId,style.doorColorId,style.doorStyleId,style.handleStyleId]);if(cache.has(key))return cache.get(key);if(failed||!T||!app.scene3d)return null;
+function render(m){const style=app.store.project.globalStyle||{},key=JSON.stringify([m.id,m.w,m.d,m.h,style.bodyMaterialId,style.doorColorId,style.doorStyleId,style.handleStyleId,style.customColors]);if(cache.has(key))return cache.get(key);if(failed||!T||!app.scene3d)return null;
  let group,mats,scene;try{if(!renderer){renderer=new T.WebGLRenderer({antialias:true,alpha:false,preserveDrawingBuffer:true});renderer.setPixelRatio(1);renderer.setSize(224,148,false);renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;}
  const view=app.scene3d,mod=g.ADekoWizards.createModuleFromCatalog(m.id,{x:0,y:0,z:0,rotDeg:0,openAngle:0,wallId:null});if(!mod)return null;
  mats=view._createSceneMaterials(style,false);group=view._buildModule3D(mod,style,mats,false,false);scene=new T.Scene();scene.background=new T.Color('#f3f5f2');scene.add(group);const box=new T.Box3().setFromObject(group);if(box.isEmpty())return null;const center=box.getCenter(new T.Vector3()),size=box.getSize(new T.Vector3()),radius=Math.max(.15,size.length()*.5);
