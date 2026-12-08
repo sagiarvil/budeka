@@ -21,6 +21,7 @@ jobs:
       - run: node tests/studio_furniture.cjs
       - run: node tests/studio_operations.cjs
       - run: node tests/studio_wallfinish.cjs
+      - run: node tests/studio_cnc_preflight.cjs
 
   browser:
     runs-on: ubuntu-24.04

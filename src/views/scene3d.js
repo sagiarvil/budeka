@@ -1086,6 +1086,7 @@
         return grp;
       }
 
+      if(mod.appliance?.startsWith('fixture_')&&global.BudekaFixtures?.fixture(grp,mod))return grp;
       // 1. Bağımsız Beyaz Eşya (Buzdolabı / Duvar Davlumbazı)
       if (mod.isStandaloneAppliance) {
         if (mod.appliance === 'fridge') {
@@ -1221,11 +1222,7 @@
         const sw = Math.min(W - 0.08, 0.74);
         const ctTop = H + (style.countertopThickness || 38) * S;
         // Evye çelik çerçeve & hazne
-        this._addBox(grp, sw, 0.008, 0.46, 0, ctTop + 0.004, D * 0.52, mats.inoxMat, isWire);
-        this._addBox(grp, sw * 0.65, 0.006, 0.38, -sw * 0.12, ctTop + 0.002, D * 0.52, mats.darkGlassMat, isWire);
-        // Batarya musluk
-        this._addBox(grp, 0.035, 0.24, 0.035, 0, ctTop + 0.12, D * 0.24, mats.inoxMat, isWire);
-        this._addBox(grp, 0.025, 0.025, 0.16, 0, ctTop + 0.23, D * 0.31, mats.inoxMat, isWire);
+        global.BudekaFixtures.basin(grp,sw+0.08,D,ctTop,mats.inoxMat,mats.inoxMat,'steel');
       } else if (mod.appliance === 'oven_hob') {
         const ctTop = H + (style.countertopThickness || 38) * S;
         this._addBox(grp, 0.58, 0.012, 0.50, 0, ctTop + 0.006, D * 0.5, mats.darkGlassMat, isWire);
@@ -1235,8 +1232,7 @@
         }
       } else if (mod.appliance === 'bath_sink') {
         const ceramicMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.12, metalness: 0.05 });
-        this._addBox(grp, W + 0.01, 0.04, D + 0.01, 0, H + 0.02, D / 2, ceramicMat, isWire);
-        this._addBox(grp, 0.03, 0.15, 0.03, 0, H + 0.11, 0.10, mats.inoxMat, isWire);
+        ceramicMat.side=THREE.DoubleSide;global.BudekaFixtures.integratedBasin(grp,W+0.01,D+0.01,H+0.04,ceramicMat,mats.inoxMat);
       }
 
       if (hideDoors || mod.openShelf) {

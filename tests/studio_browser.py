@@ -14,6 +14,7 @@ with socketserver.TCPServer(('127.0.0.1',0),handler) as server:
         page.goto(f'http://127.0.0.1:{server.server_address[1]}/index.html')
         page.wait_for_selector('.studio-nav')
         page.get_by_role('button',name='Mobilya',exact=True).click()
+        page.evaluate("""()=>{const a=BUDEKAAppInstance;const m=ADekoWizards.createModuleFromCatalog('wc_floor',{x:1200,y:1800});a.store.mutate(p=>p.modules.push(m));a.scene3d.rebuildScene();const mesh=a.scene3d.moduleMeshes.get(m.id);let vertices=0;mesh.traverse(o=>{if(o.isMesh)vertices+=o.geometry.attributes.position.count;});if(vertices<1000)throw Error('WC mesh too simple');if(ADekoCAM.generateCutlist({modules:[m],globalStyle:{}}).length!==0)throw Error('Vitrifiye kesim listesine girdi');a.store.mutate(p=>p.modules=p.modules.filter(x=>x.id!==m.id));}""")
         page.evaluate("""()=>{const a=BUDEKAAppInstance;const m=ADekoWizards.createModuleFromCatalog('base_2d_80',{x:1700,y:1200,w:800.5,wallId:null});a.store.mutate(p=>p.modules.push(m));a.store.select('module',m.id);}""")
         page.get_by_role('button',name='Panel ve raf düzenle',exact=True).click()
         page.locator('#studio-panels').get_by_role('textbox',name='Raf merkez kotları (mm; noktalı virgülle ayırın)').fill('200; 450')
@@ -26,6 +27,15 @@ with socketserver.TCPServer(('127.0.0.1',0),handler) as server:
         page.locator('#wiz-t').fill('80.5')
         page.get_by_role('button',name='Odayı Oluştur').click()
         assert page.evaluate('()=>BUDEKAAppInstance.store.project.walls.length===4 && BUDEKAAppInstance.store.project.modules.length===0')
+        page.get_by_role('button',name='Malzeme',exact=True).click()
+        page.get_by_role('button',name='Duvar seramiği',exact=True).click()
+        assert page.locator('#studio-wallfinish select').first.locator('option').count()==4
+        with page.expect_download() as dl:
+            page.locator('#studio-wallfinish').get_by_role('button',name='Ölçekli cephe PDF',exact=True).click()
+        assert dl.value.suggested_filename.endswith('.pdf')
+        page.locator('#studio-wallfinish').get_by_role('button',name='Kaplamayı uygula',exact=True).click()
+        assert page.evaluate("()=>Object.keys(BUDEKAAppInstance.store.project.wallFinishes).length===1")
+        page.get_by_role('button',name='Mekân',exact=True).click()
         page.get_by_role('button',name='Kısayollar',exact=True).click()
         assert page.locator('#studio-shortcuts').is_visible()
         page.locator('#studio-shortcuts').get_by_role('button',name='Kapat').click()

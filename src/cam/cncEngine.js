@@ -297,7 +297,9 @@
     } catch (_e) {}
   }
 
+  function inspection(part){const c=generateBoardCNC(part),issues=['Makine, takım, bağlama ve post işlemci profili doğrulanmadı'];if(part.customPanel)issues.push('Özel panel bağlantı delikleri tasarlanmadı');if(part.note&&/Kertme|Eğim/i.test(part.note))issues.push('Dikdörtgen dışı kesim geometrisi doğrulanmadı');for(const h of c.holes){if(![h.x,h.y,h.d,h.depth].every(Number.isFinite)||h.d<=0||h.depth<=0){issues.push('Geçersiz delik: '+h.kind);continue;}if(h.face==='TOP'&&(h.x-h.d/2<0||h.x+h.d/2>c.lengthMm||h.y-h.d/2<0||h.y+h.d/2>c.widthMm||h.depth>c.thickness))issues.push('Parça sınırını aşan delik: '+h.kind);if(h.face!=='TOP')issues.push('Yatay delik makine ekseni doğrulaması gerekli: '+h.kind);}for(const r of c.grooves){if(![r.x1,r.x2,r.y1,r.y2,r.width,r.depth].every(Number.isFinite)||r.width<=0||r.depth<=0||r.depth>c.thickness||Math.min(r.x1,r.x2)<0||Math.max(r.x1,r.x2)>c.lengthMm||Math.min(r.y1,r.y2)-r.width/2<0||Math.max(r.y1,r.y2)+r.width/2>c.widthMm)issues.push('Kanal sınırı doğrulanmadı: '+r.kind);}return {status:'OPERATOR_REVIEW_ONLY',machineReady:false,part:{moduleId:part.moduleId,moduleCode:part.moduleCode,partName:part.partName,lengthMm:c.lengthMm,widthMm:c.widthMm,thickness:c.thickness},issues:[...new Set(issues)],proposedHoles:part.customPanel?[]:c.holes,proposedGrooves:part.customPanel?[]:c.grooves};}
   global.BUDEKA_CNC = {
+    inspection,
     generateBoardCNC,
     exportHomagMPR,
     exportBiesseCIX,

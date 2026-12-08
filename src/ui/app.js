@@ -1471,6 +1471,8 @@
         } else {
           const tp = global.BUDEKA_CNC.buildToolpathPreview(p);
           const cnc = tp.cnc;
+          const inspection=global.BUDEKA_CNC.inspection(p);
+          html += '<div style="padding:12px;background:#fff7e8;border:1px solid #ead6a8;border-radius:8px"><b>Makineye gönderilemez — operasyon taslağı</b><br>'+inspection.issues.map(x=>escHtml(x)).join('<br>')+'</div>';
           const pad = 40;
           const rapidSvg = tp.segments.filter((s) => s.mode === 'rapid').map((s) => `<line x1="${s.x1}" y1="${s.y1}" x2="${s.x2}" y2="${s.y2}" stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="6,4" />`).join('');
           const contourSvg = tp.segments.filter((s) => s.mode === 'contour').map((s) => `<line x1="${s.x1}" y1="${s.y1}" x2="${s.x2}" y2="${s.y2}" stroke="#16A34A" stroke-width="3" stroke-dasharray="10,4" />`).join('');
@@ -1489,10 +1491,8 @@
                 </label>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
-                <button class="tool-btn accent" id="cnc-dl-mpr" type="button">Homag WoodWOP (.mpr)</button>
-                <button class="tool-btn accent" id="cnc-dl-cix" type="button">Biesse (.cix)</button>
-                <button class="tool-btn accent" id="cnc-dl-nc" type="button">ISO G-Code (.nc)</button>
-                <button class="btn-sec" id="cnc-dl-batch" type="button">Toplu Tüm Parçalar (.nc)</button>
+                <button class="tool-btn accent" id="cnc-inspection" type="button">Operasyon kontrol raporu (.json)</button>
+                <button class="btn-sec" id="cnc-inspection-batch" type="button">Tüm parçaların kontrol raporu</button>
               </div>
             </div>
             <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:14px;align-items:start">
@@ -1616,25 +1616,8 @@
         this.selectedCncPartIdx = Number(e.target.value) || 0;
         this._renderCAMWorkspace();
       });
-      document.getElementById('cnc-dl-mpr')?.addEventListener('click', () => {
-        const pt = parts[this.selectedCncPartIdx || 0];
-        if(pt?.customPanel){this.toast('Bu panel için delik ve CNC post işlemcisi doğrulanmadı');return;}
-        if (pt) downloadFile(`${pt.moduleCode}-${pt.lengthMm}x${pt.widthMm}.mpr`, global.BUDEKA_CNC.exportHomagMPR(pt));
-      });
-      document.getElementById('cnc-dl-cix')?.addEventListener('click', () => {
-        const pt = parts[this.selectedCncPartIdx || 0];
-        if(pt?.customPanel){this.toast('Bu panel için delik ve CNC post işlemcisi doğrulanmadı');return;}
-        if (pt) downloadFile(`${pt.moduleCode}-${pt.lengthMm}x${pt.widthMm}.cix`, global.BUDEKA_CNC.exportBiesseCIX(pt));
-      });
-      document.getElementById('cnc-dl-nc')?.addEventListener('click', () => {
-        const pt = parts[this.selectedCncPartIdx || 0];
-        if(pt?.customPanel){this.toast('Bu panel için delik ve CNC post işlemcisi doğrulanmadı');return;}
-        if (pt) downloadFile(`${pt.moduleCode}-${pt.lengthMm}x${pt.widthMm}.nc`, global.BUDEKA_CNC.exportISOGCode(pt));
-      });
-      document.getElementById('cnc-dl-batch')?.addEventListener('click', () => {
-        if(parts.some(p=>p.customPanel)){this.toast('Özel panel içeren toplu CNC çıktısı doğrulanmadı');return;}
-        if (parts.length) downloadFile('budeka-tum-parcalar.nc', global.BUDEKA_CNC.exportBatchGCode(parts));
-      });
+      document.getElementById('cnc-inspection')?.addEventListener('click',()=>{const pt=parts[this.selectedCncPartIdx||0];if(pt)downloadFile('budeka-operasyon-kontrol.json',JSON.stringify(global.BUDEKA_CNC.inspection(pt),null,2),'application/json');});
+      document.getElementById('cnc-inspection-batch')?.addEventListener('click',()=>downloadFile('budeka-uretim-kontrol.json',JSON.stringify(parts.map(global.BUDEKA_CNC.inspection),null,2),'application/json'));
       document.getElementById('save-remnants-btn')?.addEventListener('click', () => {
         global.BUDEKA_CNC.saveRemnantsToStock(remnants);
         this.toast(`${remnants.length} artık parça fire stoğuna kaydedildi`);

@@ -200,6 +200,13 @@
       doorCount: 2, drawerCount: 0, shelfCount: 2, dividerCount: 0, hasPlinth: false, countertopEligible: false,
       mirrorFront: true, appliance: null, desc: 'Gizli etraf LED aydınlatmalı aynalı üst banyo dolabı'
     },
+    ...[
+      ['wc_floor','WC60','Seramik klozet – rezervuarlı',380,650,790,0,'fixture_wc'],
+      ['wc_wall','WC52','Asma klozet',360,540,420,80,'fixture_wc_wall'],
+      ['vessel_50','LV50','Tezgâh üstü çanak lavabo',500,390,230,850,'fixture_vessel'],
+      ['bath_170','KV170','Serbest küvet 170 × 75',1700,750,570,0,'fixture_bath'],
+      ['shower_90','DK90','Cam duş kabini 90 × 90',900,900,2000,0,'fixture_shower']
+    ].map(([id,code,name,w,d,h,z,appliance])=>({id,code,name,category:'bath',w,d,h,z,minW:w,maxW:w,minD:d,maxD:d,minH:h,maxH:h,doorCount:0,drawerCount:0,shelfCount:0,dividerCount:0,hasPlinth:false,countertopEligible:false,isStandaloneAppliance:true,appliance,desc:'Parametrik 3D vitrifiye; üretici montaj ölçüleri sahada teyit edilir'})),
     {
       id: 'tv_console_200', code: 'TV200', category: 'bath', name: 'TV Alt Konsol Ünitesi (200)',
       w: 2000, d: 420, h: 420, z: 220, minW: 1200, maxW: 3200, minD: 320, maxD: 550, minH: 300, maxH: 600,
