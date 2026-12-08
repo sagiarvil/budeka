@@ -1,0 +1,1 @@
+Kenney Furniture Kit — CC0-1.0. https://kenney.nl/assets/furniture-kit . Mirror https://github.com/Hidencod/tge-assets/tree/910146fb1a9e598f9eafd3bf0fa6ef8294d5f693/packs/furniture-kit . Low-poly layout assets; not manufacturer-certified or photorealistic.

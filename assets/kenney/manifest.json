@@ -1,0 +1,850 @@
+{
+  "author": "Kenney",
+  "license": "CC0-1.0",
+  "source": "https://kenney.nl/assets/furniture-kit",
+  "mirror": "Hidencod/tge-assets",
+  "ref": "910146fb1a9e598f9eafd3bf0fa6ef8294d5f693",
+  "quality": "low-poly / layout",
+  "models": [
+    {
+      "id": "kenney_bathroomcabinet",
+      "file": "bathroomcabinet.glb",
+      "gitSha": "67fbd79a71b3959f4350089ea84cbc8d6b7551ae",
+      "size": 7216
+    },
+    {
+      "id": "kenney_bathroomcabinetdrawer",
+      "file": "bathroomcabinetdrawer.glb",
+      "gitSha": "a15c682a262b169ee71ebba1df2c3d1819fd7510",
+      "size": 34744
+    },
+    {
+      "id": "kenney_bathroommirror",
+      "file": "bathroommirror.glb",
+      "gitSha": "8e3604f44c3c640aca9c08e7e598058f9af88aa9",
+      "size": 6792
+    },
+    {
+      "id": "kenney_bathroomsink",
+      "file": "bathroomsink.glb",
+      "gitSha": "a35d3c119e0d0348199c313da693849123a2eaf8",
+      "size": 22536
+    },
+    {
+      "id": "kenney_bathroomsinksquare",
+      "file": "bathroomsinksquare.glb",
+      "gitSha": "867c054997f40549e77ae3858ee604dbc0ebc802",
+      "size": 15108
+    },
+    {
+      "id": "kenney_bathtub",
+      "file": "bathtub.glb",
+      "gitSha": "ece65b92558f10698d754018fc4b41531d198456",
+      "size": 35500
+    },
+    {
+      "id": "kenney_bear",
+      "file": "bear.glb",
+      "gitSha": "fb268bf7ee28e3c657f4563a00aeb52a87b3c04e",
+      "size": 11884
+    },
+    {
+      "id": "kenney_bedbunk",
+      "file": "bedbunk.glb",
+      "gitSha": "ac0820c0c6f56a269c1929bea4ce2170510c2e60",
+      "size": 40784
+    },
+    {
+      "id": "kenney_beddouble",
+      "file": "beddouble.glb",
+      "gitSha": "1b0efacc4dda050a6abc34974cb692010d29b81c",
+      "size": 23368
+    },
+    {
+      "id": "kenney_bedsingle",
+      "file": "bedsingle.glb",
+      "gitSha": "eb79d7ae7cb9a69dc8e27c5c37db72e6759ce0a0",
+      "size": 18636
+    },
+    {
+      "id": "kenney_bench",
+      "file": "bench.glb",
+      "gitSha": "7897dd0652ad3c6e94ae1dbdbbfc6180dab6b4e8",
+      "size": 10756
+    },
+    {
+      "id": "kenney_benchcushion",
+      "file": "benchcushion.glb",
+      "gitSha": "56380ad9d2f78b45ddacf1163d00fe2c48c11a5e",
+      "size": 12500
+    },
+    {
+      "id": "kenney_benchcushionlow",
+      "file": "benchcushionlow.glb",
+      "gitSha": "36c4d2b75b14ae352562038f9335b21d9fbd2394",
+      "size": 10268
+    },
+    {
+      "id": "kenney_bookcaseclosed",
+      "file": "bookcaseclosed.glb",
+      "gitSha": "43197a4cee475ab1af36309fb388402b25b85d84",
+      "size": 23132
+    },
+    {
+      "id": "kenney_bookcasecloseddoors",
+      "file": "bookcasecloseddoors.glb",
+      "gitSha": "3c80bf981b1018d91a3263a0b7554adc4fc1da5c",
+      "size": 22644
+    },
+    {
+      "id": "kenney_bookcaseclosedwide",
+      "file": "bookcaseclosedwide.glb",
+      "gitSha": "e508f7738fc99a383242c6d0a013351026f6c25e",
+      "size": 23140
+    },
+    {
+      "id": "kenney_bookcaseopen",
+      "file": "bookcaseopen.glb",
+      "gitSha": "9a0cce7691e94277f3409719e9e68c910c25aa2c",
+      "size": 18020
+    },
+    {
+      "id": "kenney_bookcaseopenlow",
+      "file": "bookcaseopenlow.glb",
+      "gitSha": "3daa396e11c843a5da87ab6547a279731e6eba58",
+      "size": 11520
+    },
+    {
+      "id": "kenney_books",
+      "file": "books.glb",
+      "gitSha": "615aaa9632cf1b262c257f2cb7c208a6f199ab84",
+      "size": 6864
+    },
+    {
+      "id": "kenney_cabinetbed",
+      "file": "cabinetbed.glb",
+      "gitSha": "df64c6689d28cac0b08f7be9a58c7cec68219a6c",
+      "size": 7496
+    },
+    {
+      "id": "kenney_cabinetbeddrawer",
+      "file": "cabinetbeddrawer.glb",
+      "gitSha": "3159b358756a150d874f82b0d06af0395554687e",
+      "size": 16088
+    },
+    {
+      "id": "kenney_cabinetbeddrawertable",
+      "file": "cabinetbeddrawertable.glb",
+      "gitSha": "96221245be060add35f10930aa38169d36912e8b",
+      "size": 12200
+    },
+    {
+      "id": "kenney_cabinettelevision",
+      "file": "cabinettelevision.glb",
+      "gitSha": "eb73b4c130f066eefdf8e586b543449bf4e7cf10",
+      "size": 10524
+    },
+    {
+      "id": "kenney_cabinettelevisiondoors",
+      "file": "cabinettelevisiondoors.glb",
+      "gitSha": "6221e85a796d9aefc0b8c910994c46d1585bf465",
+      "size": 16876
+    },
+    {
+      "id": "kenney_cardboardboxclosed",
+      "file": "cardboardboxclosed.glb",
+      "gitSha": "923e2359c0bc07cf22285f351fc98dce563f66da",
+      "size": 5400
+    },
+    {
+      "id": "kenney_cardboardboxopen",
+      "file": "cardboardboxopen.glb",
+      "gitSha": "3ebbf0001f792f2ac79c6860a9cd5a159ede7169",
+      "size": 5404
+    },
+    {
+      "id": "kenney_ceilingfan",
+      "file": "ceilingfan.glb",
+      "gitSha": "db49a5a847cae56864abe2e6702cdee87345abfc",
+      "size": 15284
+    },
+    {
+      "id": "kenney_chair",
+      "file": "chair.glb",
+      "gitSha": "2d57af4fef2a32910e3af9283d1e45f177068d63",
+      "size": 10756
+    },
+    {
+      "id": "kenney_chaircushion",
+      "file": "chaircushion.glb",
+      "gitSha": "bffa780b8f8a3efef7756025b2d00a3e01377a41",
+      "size": 12588
+    },
+    {
+      "id": "kenney_chairdesk",
+      "file": "chairdesk.glb",
+      "gitSha": "131101f3dbc72f41ca624ddd77ce53d8bafea9ed",
+      "size": 39016
+    },
+    {
+      "id": "kenney_chairmoderncushion",
+      "file": "chairmoderncushion.glb",
+      "gitSha": "a6c18d94ec17231807043b0fb18e766b020ec81e",
+      "size": 7376
+    },
+    {
+      "id": "kenney_chairmodernframecushion",
+      "file": "chairmodernframecushion.glb",
+      "gitSha": "b46a0fd4ef015dcc93eff76375b257e5d4315e61",
+      "size": 18592
+    },
+    {
+      "id": "kenney_chairrounded",
+      "file": "chairrounded.glb",
+      "gitSha": "f0b8e91011a1d664e4e4e40afdae8a82b3637a48",
+      "size": 17156
+    },
+    {
+      "id": "kenney_coatrack",
+      "file": "coatrack.glb",
+      "gitSha": "3cddd8beed819c9553749ccd75a2475b1ca1f7d4",
+      "size": 9948
+    },
+    {
+      "id": "kenney_coatrackstanding",
+      "file": "coatrackstanding.glb",
+      "gitSha": "1ea916e1dbe4964c77ecaad7d7893e5231546bc3",
+      "size": 13288
+    },
+    {
+      "id": "kenney_computerkeyboard",
+      "file": "computerkeyboard.glb",
+      "gitSha": "77e5b4fc0d2d4c748173068f8ec325497f3c9011",
+      "size": 3476
+    },
+    {
+      "id": "kenney_computermouse",
+      "file": "computermouse.glb",
+      "gitSha": "333b20fad5121354f165ca7f77b6f2e777691bbb",
+      "size": 5868
+    },
+    {
+      "id": "kenney_computerscreen",
+      "file": "computerscreen.glb",
+      "gitSha": "c509093d35ee40bb6791dde9ad8e9de4bc3348dd",
+      "size": 6404
+    },
+    {
+      "id": "kenney_desk",
+      "file": "desk.glb",
+      "gitSha": "8ca187070cd666239ab1d93dda2e98105f7de776",
+      "size": 15048
+    },
+    {
+      "id": "kenney_deskcorner",
+      "file": "deskcorner.glb",
+      "gitSha": "98fb683035e8508aac7f79504bfbf71be328ea3b",
+      "size": 17984
+    },
+    {
+      "id": "kenney_doorway",
+      "file": "doorway.glb",
+      "gitSha": "16ae8b84ad818153e2bf37257531e137fc6ef55a",
+      "size": 14532
+    },
+    {
+      "id": "kenney_doorwayfront",
+      "file": "doorwayfront.glb",
+      "gitSha": "3cddbff68df597aa34c2ce91b1e5d01119af758c",
+      "size": 13016
+    },
+    {
+      "id": "kenney_doorwayopen",
+      "file": "doorwayopen.glb",
+      "gitSha": "4e787d1972d84cf3f59825d194c0ba439f5bee65",
+      "size": 3256
+    },
+    {
+      "id": "kenney_dryer",
+      "file": "dryer.glb",
+      "gitSha": "ad3e0ab80d348f8c152e9e267d980dfbe24bb1aa",
+      "size": 17760
+    },
+    {
+      "id": "kenney_floorcorner",
+      "file": "floorcorner.glb",
+      "gitSha": "ad0a3406cc747dfc46cbdf989a79956964837dda",
+      "size": 2524
+    },
+    {
+      "id": "kenney_floorcornerround",
+      "file": "floorcornerround.glb",
+      "gitSha": "7b017233b57a25688d70fcf2cc8f980570fbd05a",
+      "size": 5168
+    },
+    {
+      "id": "kenney_floorfull",
+      "file": "floorfull.glb",
+      "gitSha": "3861276342492222b1019aea63ed50e6e52e83b3",
+      "size": 2260
+    },
+    {
+      "id": "kenney_floorhalf",
+      "file": "floorhalf.glb",
+      "gitSha": "60e377a5e1a64b26cb2e35d9b284985b81051ad3",
+      "size": 2264
+    },
+    {
+      "id": "kenney_hoodlarge",
+      "file": "hoodlarge.glb",
+      "gitSha": "cd555ba7d57ad2aabe373b0dfbaa00539c5d7d22",
+      "size": 4652
+    },
+    {
+      "id": "kenney_hoodmodern",
+      "file": "hoodmodern.glb",
+      "gitSha": "457d7013d282f6886adca0bbb36baab5e232c522",
+      "size": 3968
+    },
+    {
+      "id": "kenney_kitchenbar",
+      "file": "kitchenbar.glb",
+      "gitSha": "4202f2783d43c45b6b06cb9d4a083ae1aa6c0a1a",
+      "size": 6004
+    },
+    {
+      "id": "kenney_kitchenbarend",
+      "file": "kitchenbarend.glb",
+      "gitSha": "23c1887f4c5b26661cae45925d6daf0bf66d3f57",
+      "size": 11084
+    },
+    {
+      "id": "kenney_kitchenblender",
+      "file": "kitchenblender.glb",
+      "gitSha": "c2068a71ccd628c7ccd9850242b04fba597967c6",
+      "size": 18728
+    },
+    {
+      "id": "kenney_kitchencabinet",
+      "file": "kitchencabinet.glb",
+      "gitSha": "6292e587214afb9543734486db449c47a5e52730",
+      "size": 10444
+    },
+    {
+      "id": "kenney_kitchencabinetcornerinner",
+      "file": "kitchencabinetcornerinner.glb",
+      "gitSha": "0f2b1963fcc660fdf27fe1a78958a0c5d37a8f6c",
+      "size": 5184
+    },
+    {
+      "id": "kenney_kitchencabinetcornerround",
+      "file": "kitchencabinetcornerround.glb",
+      "gitSha": "3769f80a326d457ff34db0b3ccad9f1beb92fea6",
+      "size": 13656
+    },
+    {
+      "id": "kenney_kitchencabinetdrawer",
+      "file": "kitchencabinetdrawer.glb",
+      "gitSha": "f614bbf253f79a4a29283a90a5da3b060a0d92a0",
+      "size": 15384
+    },
+    {
+      "id": "kenney_kitchencabinetupper",
+      "file": "kitchencabinetupper.glb",
+      "gitSha": "995eaa24c923b548759256dfff48f722342601fa",
+      "size": 8168
+    },
+    {
+      "id": "kenney_kitchencabinetuppercorner",
+      "file": "kitchencabinetuppercorner.glb",
+      "gitSha": "2e67d4490d8af590702e06b7997be524ca18eab8",
+      "size": 13712
+    },
+    {
+      "id": "kenney_kitchencabinetupperdouble",
+      "file": "kitchencabinetupperdouble.glb",
+      "gitSha": "925b83263e05352b944d06cfc62e14968edf58eb",
+      "size": 18184
+    },
+    {
+      "id": "kenney_kitchencabinetupperlow",
+      "file": "kitchencabinetupperlow.glb",
+      "gitSha": "ca65235a396d18f5610295abd1c65253e6b7062b",
+      "size": 7216
+    },
+    {
+      "id": "kenney_kitchencoffeemachine",
+      "file": "kitchencoffeemachine.glb",
+      "gitSha": "f10641b44f34270570796a6115e524b53a4ecb71",
+      "size": 13332
+    },
+    {
+      "id": "kenney_kitchenfridge",
+      "file": "kitchenfridge.glb",
+      "gitSha": "936da186152577e3336f81e150fcc5eb2c2a7117",
+      "size": 20116
+    },
+    {
+      "id": "kenney_kitchenfridgebuiltin",
+      "file": "kitchenfridgebuiltin.glb",
+      "gitSha": "343681fd1bd7666b79f41d280d0abaddc5872a88",
+      "size": 22616
+    },
+    {
+      "id": "kenney_kitchenfridgelarge",
+      "file": "kitchenfridgelarge.glb",
+      "gitSha": "4d28fb70cbe14d1ad35a3911ccccbe47b5bec0e2",
+      "size": 30632
+    },
+    {
+      "id": "kenney_kitchenfridgesmall",
+      "file": "kitchenfridgesmall.glb",
+      "gitSha": "560b1ea51edab2610fb94377292dd20358824e34",
+      "size": 12988
+    },
+    {
+      "id": "kenney_kitchenmicrowave",
+      "file": "kitchenmicrowave.glb",
+      "gitSha": "1ef2100740f1935324f9ea7d3875d00b9f0659c0",
+      "size": 11248
+    },
+    {
+      "id": "kenney_kitchensink",
+      "file": "kitchensink.glb",
+      "gitSha": "58daf66a6e2ffdc16e24b886cbcd53f3a0973e5d",
+      "size": 23480
+    },
+    {
+      "id": "kenney_kitchenstove",
+      "file": "kitchenstove.glb",
+      "gitSha": "264166d92140a5b967f97ec3f5c23a7afcf742e1",
+      "size": 54324
+    },
+    {
+      "id": "kenney_kitchenstoveelectric",
+      "file": "kitchenstoveelectric.glb",
+      "gitSha": "1418ed1fc1e54ae552834def86979ec2c8be753a",
+      "size": 18604
+    },
+    {
+      "id": "kenney_lamproundfloor",
+      "file": "lamproundfloor.glb",
+      "gitSha": "69f7c9df4fb9e2fb327c59f3b20e8669faf7df0d",
+      "size": 6600
+    },
+    {
+      "id": "kenney_lamproundtable",
+      "file": "lamproundtable.glb",
+      "gitSha": "53776bc3e72a8bd09d96a227adb959153e00debe",
+      "size": 6604
+    },
+    {
+      "id": "kenney_lampsquareceiling",
+      "file": "lampsquareceiling.glb",
+      "gitSha": "8aaf95cd620ab2b96b326012137af3e8534a2e4d",
+      "size": 5628
+    },
+    {
+      "id": "kenney_lampsquarefloor",
+      "file": "lampsquarefloor.glb",
+      "gitSha": "844f5b03d2948cd54cd24cf7c4df5d7048cc99a9",
+      "size": 5624
+    },
+    {
+      "id": "kenney_lampsquaretable",
+      "file": "lampsquaretable.glb",
+      "gitSha": "983d42a136d357969e75bbce1e0bd37fc4a4fa36",
+      "size": 5624
+    },
+    {
+      "id": "kenney_lampwall",
+      "file": "lampwall.glb",
+      "gitSha": "cc2d160260a0b7ef08e611a22013043378209898",
+      "size": 4828
+    },
+    {
+      "id": "kenney_laptop",
+      "file": "laptop.glb",
+      "gitSha": "5a30fe5caac134e2c14aa9ee50a258bc11e456ba",
+      "size": 5540
+    },
+    {
+      "id": "kenney_loungechair",
+      "file": "loungechair.glb",
+      "gitSha": "fb3537daa44d3fa6ae3d13344dff5e726c82df2f",
+      "size": 9648
+    },
+    {
+      "id": "kenney_loungechairrelax",
+      "file": "loungechairrelax.glb",
+      "gitSha": "42e0a707ca2fcc1d7433983b8e46a9b13cd0d5db",
+      "size": 13904
+    },
+    {
+      "id": "kenney_loungedesignchair",
+      "file": "loungedesignchair.glb",
+      "gitSha": "50526dab735dd80c2dde5a08582bf621939cfbcb",
+      "size": 9136
+    },
+    {
+      "id": "kenney_loungedesignsofa",
+      "file": "loungedesignsofa.glb",
+      "gitSha": "c3640d2b87a260fb893a54fba862212695afe4d6",
+      "size": 9128
+    },
+    {
+      "id": "kenney_loungedesignsofacorner",
+      "file": "loungedesignsofacorner.glb",
+      "gitSha": "900a731ce2f852021b16e85c035d8bff77a7e07b",
+      "size": 13744
+    },
+    {
+      "id": "kenney_loungesofa",
+      "file": "loungesofa.glb",
+      "gitSha": "7761b15cc9d53b9cd5e28d5a5dc5eaea72a648a7",
+      "size": 9644
+    },
+    {
+      "id": "kenney_loungesofacorner",
+      "file": "loungesofacorner.glb",
+      "gitSha": "6cfc3c9a5d0c6f6e63b00b7a77ade0b0779546d5",
+      "size": 13412
+    },
+    {
+      "id": "kenney_loungesofalong",
+      "file": "loungesofalong.glb",
+      "gitSha": "8816aabe08a41566ab1a64a7014a4f23ef407a41",
+      "size": 13112
+    },
+    {
+      "id": "kenney_loungesofaottoman",
+      "file": "loungesofaottoman.glb",
+      "gitSha": "ee2b991a5795b0566504294c6cd14917fbb3b997",
+      "size": 6960
+    },
+    {
+      "id": "kenney_paneling",
+      "file": "paneling.glb",
+      "gitSha": "b78d053c27022f6d287b540aa31585285bcbd884",
+      "size": 3960
+    },
+    {
+      "id": "kenney_pillow",
+      "file": "pillow.glb",
+      "gitSha": "fdd1e10ba99257f89202549431a7617c848589fe",
+      "size": 5044
+    },
+    {
+      "id": "kenney_pillowblue",
+      "file": "pillowblue.glb",
+      "gitSha": "f9ff4aca5370529904a7602d156e8f6afdb2936e",
+      "size": 5056
+    },
+    {
+      "id": "kenney_pillowbluelong",
+      "file": "pillowbluelong.glb",
+      "gitSha": "298c54b9a6586708de97a3931f8a1181978926b7",
+      "size": 5088
+    },
+    {
+      "id": "kenney_pillowlong",
+      "file": "pillowlong.glb",
+      "gitSha": "012dfe6f0503ca346cfb8efc9e378b971ba57c83",
+      "size": 5072
+    },
+    {
+      "id": "kenney_plantsmall1",
+      "file": "plantsmall1.glb",
+      "gitSha": "6c64ddaef49e831446cf673d9d8c6c37e446928b",
+      "size": 8224
+    },
+    {
+      "id": "kenney_plantsmall2",
+      "file": "plantsmall2.glb",
+      "gitSha": "2e6b8c7d1e1a6ce83d732344e1cc1a219a87adb4",
+      "size": 12996
+    },
+    {
+      "id": "kenney_plantsmall3",
+      "file": "plantsmall3.glb",
+      "gitSha": "11043cfd364e435aeb762e419666778d74ddeefa",
+      "size": 8424
+    },
+    {
+      "id": "kenney_pottedplant",
+      "file": "pottedplant.glb",
+      "gitSha": "774d659a2d2be3f9af3fea78e13b2f250fdbb262",
+      "size": 7576
+    },
+    {
+      "id": "kenney_radio",
+      "file": "radio.glb",
+      "gitSha": "6a810e8a7fcbd0386a46bbf82a05213ff223ff29",
+      "size": 25020
+    },
+    {
+      "id": "kenney_rugdoormat",
+      "file": "rugdoormat.glb",
+      "gitSha": "347b81e458941423d1d82fb50745a8a3266cf71d",
+      "size": 13812
+    },
+    {
+      "id": "kenney_rugrectangle",
+      "file": "rugrectangle.glb",
+      "gitSha": "2ca3bb1a8a54f863d782c62d2bcc32bb15c9a733",
+      "size": 3188
+    },
+    {
+      "id": "kenney_ruground",
+      "file": "ruground.glb",
+      "gitSha": "ed464bca440a58a90319b80195576caaf75e7ab9",
+      "size": 10164
+    },
+    {
+      "id": "kenney_rugrounded",
+      "file": "rugrounded.glb",
+      "gitSha": "4827425a7448104a65b9109f8c2fffa53af8c72c",
+      "size": 10876
+    },
+    {
+      "id": "kenney_rugsquare",
+      "file": "rugsquare.glb",
+      "gitSha": "937c86b7c7461b2c96aaf7d85163ee1f079d7989",
+      "size": 3180
+    },
+    {
+      "id": "kenney_shower",
+      "file": "shower.glb",
+      "gitSha": "1182c52a9ed82250056eaeb4db7121648a7dde16",
+      "size": 52020
+    },
+    {
+      "id": "kenney_showerround",
+      "file": "showerround.glb",
+      "gitSha": "768302efc47dd88e7ed42cde7a481de2a437436d",
+      "size": 72048
+    },
+    {
+      "id": "kenney_sidetable",
+      "file": "sidetable.glb",
+      "gitSha": "061724e768063fae18b226fdee0e31ca0a133969",
+      "size": 8800
+    },
+    {
+      "id": "kenney_sidetabledrawers",
+      "file": "sidetabledrawers.glb",
+      "gitSha": "a801b290f9cd51a0dec7d5e0777ad839a727969d",
+      "size": 19072
+    },
+    {
+      "id": "kenney_speaker",
+      "file": "speaker.glb",
+      "gitSha": "2d259cedf89d98413d565a3bbc41dee2d6fbeb9b",
+      "size": 15744
+    },
+    {
+      "id": "kenney_speakersmall",
+      "file": "speakersmall.glb",
+      "gitSha": "5673177a3db49c2bc65e8131babde9092a2c3ed4",
+      "size": 15244
+    },
+    {
+      "id": "kenney_stairs",
+      "file": "stairs.glb",
+      "gitSha": "6416fcab01eab2a1d0ec5b9ebecd1b29f9b1cf26",
+      "size": 21616
+    },
+    {
+      "id": "kenney_stairscorner",
+      "file": "stairscorner.glb",
+      "gitSha": "ba055b95dbdeec2375042eb6ee10f9e1339b991a",
+      "size": 21576
+    },
+    {
+      "id": "kenney_stairsopen",
+      "file": "stairsopen.glb",
+      "gitSha": "4cf8af20b0f0a61b7b26efb319cbc12e9b76d7d3",
+      "size": 39924
+    },
+    {
+      "id": "kenney_stairsopensingle",
+      "file": "stairsopensingle.glb",
+      "gitSha": "e886f15516ada4c075469c1503ebe73f686e10b5",
+      "size": 24600
+    },
+    {
+      "id": "kenney_stoolbar",
+      "file": "stoolbar.glb",
+      "gitSha": "d068c012765129e8b634284ff53fd7770bb8bf4c",
+      "size": 11816
+    },
+    {
+      "id": "kenney_stoolbarsquare",
+      "file": "stoolbarsquare.glb",
+      "gitSha": "aa4a9900142f038b5510281efb389476348598fb",
+      "size": 9784
+    },
+    {
+      "id": "kenney_table",
+      "file": "table.glb",
+      "gitSha": "8add1baf8a97bd813524a441c947a9e1457f4b13",
+      "size": 8196
+    },
+    {
+      "id": "kenney_tablecloth",
+      "file": "tablecloth.glb",
+      "gitSha": "ea19cba05cd4a4c646ce777aa10133f69ae80d21",
+      "size": 9920
+    },
+    {
+      "id": "kenney_tablecoffee",
+      "file": "tablecoffee.glb",
+      "gitSha": "945caf455a089fcdd2dbe909db6f78326b9b4cc3",
+      "size": 8256
+    },
+    {
+      "id": "kenney_tablecoffeeglass",
+      "file": "tablecoffeeglass.glb",
+      "gitSha": "78e0f07f84ef6670da3c599b1bb6a9f64b7f0bab",
+      "size": 9428
+    },
+    {
+      "id": "kenney_tablecoffeeglasssquare",
+      "file": "tablecoffeeglasssquare.glb",
+      "gitSha": "f592c008cfc567e940b086b4057fbfdd751aea7b",
+      "size": 9448
+    },
+    {
+      "id": "kenney_tablecoffeesquare",
+      "file": "tablecoffeesquare.glb",
+      "gitSha": "77fee3c7aa935677b9d12bf97c8f80a55818d93a",
+      "size": 8276
+    },
+    {
+      "id": "kenney_tablecross",
+      "file": "tablecross.glb",
+      "gitSha": "54b42407d0acd3c793f6e2553d4aec98944d3e6e",
+      "size": 12140
+    },
+    {
+      "id": "kenney_tablecrosscloth",
+      "file": "tablecrosscloth.glb",
+      "gitSha": "e55c74e4176ce0129619ee7dd984c58bf4024d1e",
+      "size": 13852
+    },
+    {
+      "id": "kenney_tableglass",
+      "file": "tableglass.glb",
+      "gitSha": "47223952fe25e098b593a206db9eb2ce4679f3f3",
+      "size": 9848
+    },
+    {
+      "id": "kenney_tableround",
+      "file": "tableround.glb",
+      "gitSha": "885fdcd356eff8cc379e306d7b3b1ef3c5ca7475",
+      "size": 6444
+    },
+    {
+      "id": "kenney_televisionantenna",
+      "file": "televisionantenna.glb",
+      "gitSha": "d3fd1913e69936a1ed5000ca64058ad056b5ceaa",
+      "size": 4500
+    },
+    {
+      "id": "kenney_televisionmodern",
+      "file": "televisionmodern.glb",
+      "gitSha": "f047576f3d77a469e59059b1ae0aa1cdbbae7d0f",
+      "size": 6368
+    },
+    {
+      "id": "kenney_televisionvintage",
+      "file": "televisionvintage.glb",
+      "gitSha": "93d8795b15042f50f95afe7f39417eb5f14ebeab",
+      "size": 19392
+    },
+    {
+      "id": "kenney_toaster",
+      "file": "toaster.glb",
+      "gitSha": "0ee1a061f1921f5e6327d2629fce0a902411a72b",
+      "size": 14924
+    },
+    {
+      "id": "kenney_toilet",
+      "file": "toilet.glb",
+      "gitSha": "81589c8b63063ff52533a95d92b09e14cd77ecea",
+      "size": 18112
+    },
+    {
+      "id": "kenney_toiletsquare",
+      "file": "toiletsquare.glb",
+      "gitSha": "334efd4c4c2743f39addef1e493f955c45b3f9e5",
+      "size": 17548
+    },
+    {
+      "id": "kenney_trashcan",
+      "file": "trashcan.glb",
+      "gitSha": "7c7d381cd693c9ffcc37a520750f5eb6de56f462",
+      "size": 6452
+    },
+    {
+      "id": "kenney_wall",
+      "file": "wall.glb",
+      "gitSha": "ba5b8d2a16bdb6042750d1bef5e7afe78c9b0091",
+      "size": 3340
+    },
+    {
+      "id": "kenney_wallcorner",
+      "file": "wallcorner.glb",
+      "gitSha": "2a5f37ec39059115467893fbae2db5e235e6f3de",
+      "size": 4460
+    },
+    {
+      "id": "kenney_wallcornerrond",
+      "file": "wallcornerrond.glb",
+      "gitSha": "5a2e339713211599de423976e363fa8894590c8a",
+      "size": 10448
+    },
+    {
+      "id": "kenney_walldoorway",
+      "file": "walldoorway.glb",
+      "gitSha": "ea8af570824cc2197500f2a69676eede7195bd0b",
+      "size": 6444
+    },
+    {
+      "id": "kenney_walldoorwaywide",
+      "file": "walldoorwaywide.glb",
+      "gitSha": "76c658e0919d2acfd77630efc1851358579a964f",
+      "size": 6468
+    },
+    {
+      "id": "kenney_wallhalf",
+      "file": "wallhalf.glb",
+      "gitSha": "215949ecb7dc22f9a2573e3308f9c8202d9347bf",
+      "size": 3348
+    },
+    {
+      "id": "kenney_wallwindow",
+      "file": "wallwindow.glb",
+      "gitSha": "19a394ffdd7a8398ae5cffcea3b7d33f40efecf9",
+      "size": 10744
+    },
+    {
+      "id": "kenney_wallwindowslide",
+      "file": "wallwindowslide.glb",
+      "gitSha": "58e720bff111ecd01613483ebdaf6cc6cfbbe05f",
+      "size": 14564
+    },
+    {
+      "id": "kenney_washer",
+      "file": "washer.glb",
+      "gitSha": "1a5922b09c142c82a0219e7267f447b9a72df094",
+      "size": 48104
+    },
+    {
+      "id": "kenney_washerdryerstacked",
+      "file": "washerdryerstacked.glb",
+      "gitSha": "4c742bc03b87aa52359c217fb8f4609653a5fc2d",
+      "size": 64060
+    }
+  ]
+}
