@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""BUDEKA CAD/CAM — Yerel Web Sunucu & Tarayıcı Başlatıcı"""
+"""BUDEKA Studio: fixed loopback origin, no random-port fallback."""
+import argparse
 import functools
 import http.server
 import socketserver
@@ -8,19 +9,26 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 
+class LocalServer(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
 
 def main():
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT))
-    with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
-        port = httpd.server_address[1]
-        url = f"http://127.0.0.1:{port}/index.html"
-        print(f"BUDEKA CAD/CAM çalışıyor: {url}")
-        webbrowser.open(url)
-        try:
-            httpd.serve_forever()
-        except KeyboardInterrupt:
-            print("\nKapatıldı.")
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--port",type=int,default=8765)
+    parser.add_argument("--no-browser",action="store_true")
+    args=parser.parse_args()
+    handler=functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(ROOT))
+    try:
+        server=LocalServer(("127.0.0.1",args.port),handler)
+    except OSError as exc:
+        raise SystemExit(f"BUDEKA port {args.port} kullanılamıyor: {exc}. Rastgele port açılmadı; önce mevcut sunucuyu kontrol edin.")
+    with server:
+        url=f"http://127.0.0.1:{args.port}/index.html"
+        print(f"BUDEKA Studio: {url}",flush=True)
+        if not args.no_browser:
+            webbrowser.open(url)
+        try: server.serve_forever()
+        except KeyboardInterrupt: print("\nKapatıldı.")
 
-
-if __name__ == "__main__":
-    main()
+if __name__=="__main__": main()

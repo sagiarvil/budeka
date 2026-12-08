@@ -639,6 +639,8 @@
       document.getElementById('wiz-shape').value='O';
       document.getElementById('wiz-auto-place').checked=false;
       document.getElementById('wiz-error').textContent='';
+      const shapeField=document.getElementById('wiz-shape');
+      shapeField.onchange=()=>{document.getElementById('wiz-survey').hidden=shapeField.value!=='Q';};shapeField.onchange();
       document.getElementById('room-wizard-modal')?.classList.remove('hidden');
       document.getElementById('wiz-w')?.focus();
     }
@@ -655,16 +657,22 @@
       if(fields.some(e=>!e.value.trim()||!e.validity.valid)){err.textContent='Ölçüleri izin verilen aralıkta, mm olarak girin.';return;}
       const [width,depth,height,thickness]=fields.map(e=>Number(e.value));
       const name=get('wiz-name').value.trim()||'Mahal';
-      if(shape!=='O'&&(!auto||width<1800||depth<1800||height<2200||thickness!==150)){err.textContent='Otomatik mutfak için onay, en az 1800×1800×2200 mm ve 150 mm duvar gerekir.';return;}
+      if(!['O','Q'].includes(shape)&&(!auto||width<1800||depth<1800||height<2200||thickness!==150)){err.textContent='Otomatik mutfak için onay, en az 1800×1800×2200 mm ve 150 mm duvar gerekir.';return;}
       const p=this.store.project;
       if((p.walls.length||p.modules.length||(p.workItems||[]).length)&&!global.confirm('Yeni oda ayrı proje olarak açılacak. Mevcut projeyi önce JSON olarak kaydedin. Devam edilsin mi?'))return;
       try{
-        const next=shape==='O'?global.ADekoWizards.buildEmptyRoomProject({name,width,depth,height,thickness}):global.ADekoWizards.generateAutoKitchenProject({shape,roomW:width,roomD:depth,roomH:height,name});
+        let next;
+        if(shape==='Q'){
+          const extras=['wiz-c','wiz-d4','wiz-diagonal'].map(get);
+          if(extras.some(e=>!e.value.trim()||!e.validity.valid))throw new Error('D3, D4 ve köşegen ölçülerini kontrol edin.');
+          next=global.ADekoWizards.buildSurveyRoom({name,a:width,b:depth,c:Number(extras[0].value),d:Number(extras[1].value),diagonal:Number(extras[2].value),height,thickness});
+        }else if(shape==='O')next=global.ADekoWizards.buildEmptyRoomProject({name,width,depth,height,thickness});
+        else next=global.ADekoWizards.generateAutoKitchenProject({shape,roomW:width,roomD:depth,roomH:height,name});
         this.store.loadProjectObject(next);
         this.closeRoomWizard();
         this.setActiveTool('select');this.setViewMode('2d');
         this.canvas2d?.fitView();this.scene3d?.setCameraPreset('iso');
-        this.toast(shape==='O'?'Boş dört duvar oluşturuldu':'Otomatik mutfak oluşturuldu');
+        this.toast(['O','Q'].includes(shape)?'Ölçülü boş dört duvar oluşturuldu':'Otomatik mutfak oluşturuldu');
       }catch(e){err.textContent=e.message;}
     }
 
@@ -781,20 +789,18 @@
       this.toast('Kesim listesi CSV olarak indirildi');
     }
 
-    downloadRenderPNG() {
-      if (!this.scene3d) return;
-      const prev = this.store.ui.renderMode;
-      this.store.setUI({ renderMode: 'render' }, 'rendermode');
-      this.scene3d.rebuildScene();
-      const dataUrl = this.scene3d.captureSnapshotPNG();
-      const a = document.createElement('a');
-      a.href = dataUrl;
-      a.download = 'budeka-sipsak-render.png';
-      a.click();
-      if (prev !== 'render') {
-        this.store.setUI({ renderMode: prev }, 'rendermode');
-      }
-      this.toast('Şipşak 3D Render fotoğrafı indirildi (PNG)');
+    downloadRenderPNG(width=1920,height=1080) {
+      if(!this.scene3d){this.toast('WebGL kullanılamıyor');return;}
+      const prev=this.store.ui.renderMode;
+      try{
+        this.store.setUI({renderMode:'render'},'rendermode');
+        this.scene3d.rebuildScene();
+        const dataUrl=this.scene3d.captureSnapshotPNG(1,width,height);
+        if(!dataUrl.startsWith('data:image/png;base64,'))throw new Error('PNG oluşturulamadı');
+        const a=document.createElement('a');a.href=dataUrl;a.download='budeka-'+width+'x'+height+'.png';a.click();
+        this.toast(width+' × '+height+' PNG indirildi');
+      }catch(e){this.toast('Görsel alınamadı: '+e.message);}
+      finally{if(prev!=='render')this.store.setUI({renderMode:prev},'rendermode');}
     }
 
     _showContextMenu(clientX, clientY, mod) {
@@ -1352,7 +1358,7 @@
       const proj = this.store.project;
       const parts = global.ADekoCAM.generateCutlist(proj);
       const hardware = global.ADekoCAM.generateHardwareList(proj);
-      const plates = global.ADekoCAM.optimizePlates(parts, proj.meta.plateW || 2100, proj.meta.plateH || 2800, proj.meta.kerfMm || 4);
+      let plates;try{plates=global.ADekoCAM.optimizePlates(parts,proj.meta.plateW||2100,proj.meta.plateH||2800,proj.meta.kerfMm??4);}catch(e){el.replaceChildren();const msg=document.createElement('p');msg.textContent='Üretim planı engellendi: '+e.message;msg.style.padding='24px';el.append(msg);return;}
       const quote = global.ADekoCAM.calculateQuote(proj, parts, hardware, plates, this.store.assemblies);
       const remnants = global.BUDEKA_CNC.extractRemnantsFromPlates(plates);
       const savedRemnants = global.BUDEKA_CNC.loadSavedRemnants();
@@ -1883,7 +1889,7 @@
       const p = this.store.project;
       const parts = global.ADekoCAM.generateCutlist(p);
       const hardware = global.ADekoCAM.generateHardwareList(p);
-      const plates = global.ADekoCAM.optimizePlates(parts, 2100, 2800, 4);
+      let plates;try{plates=global.ADekoCAM.optimizePlates(parts,p.meta.plateW||2100,p.meta.plateH||2800,p.meta.kerfMm??4);}catch(e){camEl.textContent='Üretim planı engellendi: '+e.message;return;}
       const quote = global.ADekoCAM.calculateQuote(p, parts, hardware, plates, this.store.assemblies);
       const planImg = document.getElementById('cad-canvas-2d')?.toDataURL('image/png') || '';
       const today = new Date().toLocaleDateString('tr-TR');

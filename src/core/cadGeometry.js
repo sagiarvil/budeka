@@ -700,7 +700,7 @@
         const pts = cycle.map((e) => ({ x: e.from.x, y: e.from.y }));
         const metrics = polygonMetrics(pts);
         // Yalnızca pozitif yönelimli (ekran/dünya koordinatında iç yüzler) ve >= 0.4 m2 odalar
-        if (metrics.signedArea > 400000) {
+        if (metrics.signedArea > 1) {
           const sig = pts.map((p) => snapKey(p.x, p.y)).sort().join('|');
           if (!seenCycles.has(sig)) {
             seenCycles.add(sig);

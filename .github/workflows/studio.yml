@@ -14,3 +14,5 @@ jobs:
       - run: node tests/studio_input.cjs
 
       - run: node tests/studio_work.cjs
+
+      - run: node tests/studio_production.cjs

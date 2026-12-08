@@ -188,11 +188,16 @@
     const kerf = kerfMm != null ? kerfMm : 4;
 
     // Parçaları malzeme adına göre grupla (yalnızca 18mm gövde ve kapaklar + 8mm arkalık)
+    if(![PW,PH,kerf].every(Number.isFinite)||PW<=0||PH<=0||kerf<0)throw new RangeError('Geçersiz plaka ölçüsü');
     const groups = new Map();
     for (const p of parts) {
-      if (!groups.has(p.material)) groups.set(p.material, []);
+      const w=p.widthMm,h=p.lengthMm;
+      if(![w,h,p.thickness].every(Number.isFinite)||w<=0||h<=0||p.thickness<=0||!Number.isInteger(p.qty)||p.qty<=0||p.qty>10000)throw new RangeError('Geçersiz parça: '+p.partName);
+      if(!(w<=PW&&h<=PH)&&!(!p.grainLock&&h<=PW&&w<=PH))throw new RangeError(p.moduleCode+' '+p.partName+' '+w+'×'+h+' mm plakaya sığmıyor; ölçü değiştirilmedi.');
+      const groupKey=p.material+' — '+p.thickness+' mm';
+      if (!groups.has(groupKey)) groups.set(groupKey, []);
       for (let q = 0; q < p.qty; q++) {
-        groups.get(p.material).push({
+        groups.get(groupKey).push({
           w: p.widthMm,
           h: p.lengthMm,
           code: p.moduleCode,
@@ -220,8 +225,8 @@
             border: 0
           });
           for (const it of subset) {
-            const w = Math.min(PW, Math.max(10, Math.round(it.w)));
-            const h = Math.min(PH, Math.max(10, Math.round(it.h)));
+            const w = it.w;
+            const h = it.h;
             packer.add(w, h, { label: it.label, code: it.code, origW: w, origH: h });
           }
           for (const bin of packer.bins) {
@@ -341,9 +346,9 @@
           if (!item.grainLock && ((pw > PW && ph <= PW) || (ph > PH && pw <= PH))) {
             pw = item.h; ph = item.w; rot = true;
           }
-          const sh = { y: 0, height: Math.min(PH, ph), cursorX: pw + kerf, remW: Math.max(0, PW - pw - kerf) };
+          const sh = { y: 0, height: ph, cursorX: pw + kerf, remW: Math.max(0, PW - pw - kerf) };
           pl.shelves.push(sh);
-          pl.rects.push({ x: 0, y: 0, w: Math.min(PW, pw), h: Math.min(PH, ph), rotated: rot, label: item.label, code: item.code });
+          pl.rects.push({ x: 0, y: 0, w: pw, h: ph, rotated: rot, label: item.label, code: item.code });
           pl.usedAreaMm2 += item.w * item.h;
         }
       }

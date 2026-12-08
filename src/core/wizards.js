@@ -376,6 +376,30 @@
     return {meta:{name,customer:'',designer:'',date:new Date().toISOString().slice(0,10),currency:'TRY',vatRate:20,profitMargin:35,plateW:2100,plateH:2800,kerfMm:4},globalStyle:defaultGlobalStyle(),walls,roomMeta,openings:[],columns:[],mepPoints:[],modules:[],dimensions:[],cadEntities:[],solids:[],lights:[],workItems:[]};
   }
 
+  // Four clear wall lengths and diagonal AC uniquely determine a convex quadrilateral
+  // up to rigid motion/reflection. Reject ambiguous, impossible and near-degenerate geometry.
+  function buildSurveyRoom({name='Mahal',a,b,c,d,diagonal,height,thickness}) {
+    for(const v of [a,b,c,d,diagonal])if(!Number.isFinite(v)||v<300||v>50000)throw new RangeError('Geçersiz kenar veya köşegen');
+    const project=buildEmptyRoomProject({name,width:a,depth:b,height,thickness});
+    function triangle(x,y,z){if(x+y<=z||x+z<=y||y+z<=x)throw new RangeError('Ölçüler üçgen oluşturmuyor; köşegeni kontrol edin.');}
+    triangle(a,b,diagonal);triangle(c,d,diagonal);
+    const A={x:0,y:0},B={x:a,y:0};
+    const cx=(a*a+diagonal*diagonal-b*b)/(2*a),cy=Math.sqrt(diagonal*diagonal-cx*cx);
+    const C={x:cx,y:cy};const dx=(d*d+diagonal*diagonal-c*c)/(2*diagonal),dy=Math.sqrt(d*d-dx*dx);
+    const D={x:dx*cx/diagonal-dy*cy/diagonal,y:dx*cy/diagonal+dy*cx/diagonal};
+    const pts=[A,B,C,D];
+    if(!pts.every((p,i)=>{const q=pts[(i+1)%4],r=pts[(i+2)%4];return Number.isFinite(p.x)&&Number.isFinite(p.y)&&(q.x-p.x)*(r.y-q.y)-(q.y-p.y)*(r.x-q.x)>1;}))throw new RangeError('Bu ölçüler dışbükey dört köşe oluşturmuyor.');
+    const G=global.ADekoGeometry,t=thickness/2;
+    const edges=pts.map((p,i)=>{const q=pts[(i+1)%4],len=Math.hypot(q.x-p.x,q.y-p.y),ox=(q.y-p.y)/len*t,oy=-(q.x-p.x)/len*t;return [{x:p.x+ox,y:p.y+oy},{x:q.x+ox,y:q.y+oy}];});
+    const outer=edges.map((e,i)=>{const prev=edges[(i+3)%4];const p=G.lineIntersection(prev[0],prev[1],e[0],e[1],true,true);if(!p||Math.hypot(p.x-pts[i].x,p.y-pts[i].y)>10*thickness)throw new RangeError('Köşe çok dar; ölçüleri kontrol edin.');return p;});
+    project.walls=outer.map((p,i)=>({id:uid('wall'),name:'D'+(i+1),x1:p.x,y1:p.y,x2:outer[(i+1)%4].x,y2:outer[(i+1)%4].y,thickness,height}));
+    const rooms=G.detectClosedRooms(project.walls);
+    if(rooms.length!==1||!rooms[0].netPolygon)throw new RangeError('Net mahal doğrulanamadı.');
+    const r=rooms[0],actual=r.netPolygon.map((p,i)=>Math.hypot(p.x-r.netPolygon[(i+1)%4].x,p.y-r.netPolygon[(i+1)%4].y)).sort((a,b)=>a-b);
+    if([a,b,c,d].sort((a,b)=>a-b).some((v,i)=>Math.abs(v-actual[i])>0.1))throw new RangeError('Duvar ölçüleri doğrulanamadı.');
+    project.roomMeta={[r.id]:{name}};return project;
+  }
+
   function getPresetProjects() {
     return [
       {
@@ -664,7 +688,7 @@
     return nextModules.length;
   }
 
-  global.ADekoWizards = { buildHomeDemo, buildEmptyRoomProject,
+  global.ADekoWizards = { buildHomeDemo, buildEmptyRoomProject, buildSurveyRoom,
     uid,
     createModuleFromCatalog,
     defaultGlobalStyle,

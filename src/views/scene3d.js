@@ -398,7 +398,7 @@
 
     setCameraPreset(preset) {
       const proj = this.store.project;
-      let cx = 1.8, cz = 1.4;
+      let cx = 1.8, cz = 1.4, span=4;
       if (proj.walls && proj.walls.length) {
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
         for (const w of proj.walls) {
@@ -409,6 +409,7 @@
         }
         cx = ((minX + maxX) / 2) * S;
         cz = ((minY + maxY) / 2) * S;
+        span=Math.max(4,(maxX-minX)*S,(maxY-minY)*S);
       }
       this.controls.target.set(cx, 0.95, cz);
       if (preset === 'eye') {
@@ -416,28 +417,33 @@
       } else if (preset === 'front') {
         this.camera.position.set(cx, 1.45, cz + 4.2);
       } else if (preset === 'top') {
-        this.camera.position.set(cx, 6.2, cz + 0.25);
+        this.camera.position.set(cx,Math.max(6.2,span*1.65),cz+0.25);
       } else {
         // İzometrik ADeko açısı (mutfak L/U köşesini tam çerçeveler)
         this.controls.target.set(cx + 0.25, 0.95, cz - 0.35);
-        this.camera.position.set(cx - 1.35, 2.55, cz + 2.95);
+        const factor=Math.max(1,span/4);this.camera.position.set(cx-1.35*factor,0.95+1.6*factor,cz+2.95*factor);
       }
       this.controls.update();
     }
 
-    captureSnapshotPNG(scaleMult) {
+    captureSnapshotPNG(scaleMult, targetWidth, targetHeight) {
       this._updateWallCutaways();
-      const prevPR = this.renderer.getPixelRatio();
-      const mult = Math.max(1, Math.min(3, Number(scaleMult) || 1.5));
-      this.renderer.setPixelRatio(Math.min(3, (window.devicePixelRatio || 1) * mult));
-      if (this.composer && this.store.ui.renderMode === 'render') {
-        this.composer.render();
-      } else {
-        this.renderer.render(this.scene, this.camera);
+      const renderer=this.renderer, camera=this.camera, composer=this.composer;
+      const previousSize=renderer.getSize(new THREE.Vector2()),previousPR=renderer.getPixelRatio(),previousAspect=camera.aspect;
+      const mult=Math.max(1,Math.min(3,Number(scaleMult)||1.5));
+      const width=targetWidth||Math.round(previousSize.x*mult),height=targetHeight||Math.round(previousSize.y*mult);
+      if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width*height>10000000)throw new RangeError('Geçersiz görüntü boyutu');
+      try{
+        renderer.setPixelRatio(1);renderer.setSize(width,height,false);
+        camera.aspect=width/height;camera.updateProjectionMatrix();
+        if(composer){composer.setPixelRatio(1);composer.setSize(width,height);}
+        if(composer&&this.store.ui.renderMode==='render')composer.render();else renderer.render(this.scene,camera);
+        return renderer.domElement.toDataURL('image/png');
+      }finally{
+        renderer.setPixelRatio(previousPR);renderer.setSize(previousSize.x,previousSize.y,false);
+        if(composer){composer.setPixelRatio(previousPR);composer.setSize(previousSize.x,previousSize.y);}
+        camera.aspect=previousAspect;camera.updateProjectionMatrix();
       }
-      const dataUrl = this.renderer.domElement.toDataURL('image/png');
-      this.renderer.setPixelRatio(prevPR);
-      return dataUrl;
     }
 
     exportOBJ() {
@@ -1476,6 +1482,7 @@
     _animate() {
       if (this.isDisposed) return;
       requestAnimationFrame(() => this._animate());
+      if (!this.container.clientWidth || !this.container.clientHeight || document.hidden) return;
       if (this.controls) this.controls.update();
       this._updateWallCutaways();
       if (this.composer && this.store.ui.renderMode === 'render') {
