@@ -743,6 +743,7 @@
               mat=new THREE.MeshStandardMaterial({map:tex,roughness:0.65,side:THREE.DoubleSide,wireframe:floorMat.wireframe});
             }catch(e){console.warn('Mahal seramiği:',e.message);}
           }
+          if(!cfg&&!floorMat.wireframe&&room.boundaryKey){const m=global.BudekaPBR?.material(proj,'floor:'+room.boundaryKey,this);if(m){global.BudekaPBR.planar(geo,m,'floor');mat=m.mat;}}
           const mesh = new THREE.Mesh(geo, mat);
           mesh.position.y = 0.001;
           mesh.receiveShadow = true;
@@ -950,6 +951,7 @@
             const tex=new THREE.CanvasTexture(canvas);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.colorSpace=THREE.SRGBColorSpace;const mat=new THREE.MeshStandardMaterial({map:tex,roughness:.6,side:THREE.DoubleSide});mat.userData.wallFinishTexture=true;
             const pos=[],uv=[];for(const r of plan.solid){const corners=[[r.x0,r.z0],[r.x1,r.z0],[r.x1,r.z1],[r.x0,r.z1]];for(const i of [0,1,2,0,2,3]){const [x,z]=corners[i];pos.push((face.start+x)*S,z*S,face.side*(tM/2+.001));uv.push(x/(cfg.w+cfg.grout),(z-cfg.lo)/((cfg.h+cfg.grout)*(stagger?2:1)));}}if(pos.length){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.computeVertexNormals();const mesh=new THREE.Mesh(geo,mat);mesh.receiveShadow=true;wallGroup.add(mesh);}else{tex.dispose();mat.dispose();}
           }catch(e){console.warn('Duvar kaplama:',e.message);}}
+          if(!isCurved&&!isWire)for(const face of finishes.filter(f=>f.wallId===baseWall.id)){if(proj.wallFinishes?.[face.key])continue;const m=global.BudekaPBR?.material(proj,'wall:'+face.key,this);if(!m)continue;try{const pos=[];for(const r of global.BudekaWallFinish.solidRects(face)){const q=[[r.x0,r.z0],[r.x1,r.z0],[r.x1,r.z1],[r.x0,r.z1]];for(const i of [0,1,2,0,2,3])pos.push((face.start+q[i][0])*S,q[i][1]*S,face.side*(tM/2+.001));}if(pos.length){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(pos.length/3*2),2));geo.computeVertexNormals();global.BudekaPBR.planar(geo,m,'wall',face.start*S,0);wallGroup.add(new THREE.Mesh(geo,m.mat));}}catch(e){m.mat.dispose();console.warn(e.message);}}
           for (const op of ops) {
             const ow = op.widthMm * S;
             const oh = op.heightMm * S;
@@ -1042,8 +1044,8 @@
 
       if(mod.panelConfig&&global.BudekaFurniture){
         try{const M=global.ADekoMaterials,config=mod.panelConfig,panels=global.BudekaFurniture.panels(mod,style,M),body=M.byId(M.BODY_MATERIALS,config.bodyId),door=M.byId(M.DOOR_COLORS,config.doorId);
-          const mat=(cfg,base)=>{const m=base.clone();m.map=cfg.grain?this.texFactory.getWood(cfg.color,cfg.grainDark,false):null;m.color.set(m.map?0xffffff:cfg.color);m.bumpMap=m.map?this.texFactory.getPBRBump('wood'):null;m.roughness=cfg.roughness||.55;return m;};const bm=mat(body,mats.bodyMat),dm=mat(door,mats.doorMat),backMat=mats.bodyMat.clone();backMat.map=null;backMat.bumpMap=null;backMat.color.set('#F3F4F6');
-          for(const p of panels){if(p.group==='door'){if(hideDoors)continue;const left=mod.hingeSide!=='R',pivot=new THREE.Group();pivot.position.set((p.x+(left?-p.sx/2:p.sx/2))*S,p.y*S,p.z*S);pivot.rotation.y=(left?-1:1)*(mod.openAngle||0)*Math.PI/180;this._buildStyledDoorLeaf(pivot,p.sx*S,p.sy*S,p.sz*S,(left?p.sx/2:-p.sx/2)*S,0,0,'flat',dm,mats,isWire,left?'right':'left',mod.category==='wall');grp.add(pivot);}else this._addBox(grp,p.sx*S,p.sy*S,p.sz*S,p.x*S,p.y*S,p.z*S,p.group==='back'?backMat:bm,isWire);}
+          const mat=(cfg,base)=>{const m=base.clone();m.map=cfg.grain?this.texFactory.getWood(cfg.color,cfg.grainDark,false):null;m.color.set(m.map?0xffffff:cfg.color);m.bumpMap=m.map?this.texFactory.getPBRBump('wood'):null;m.roughness=cfg.roughness||.55;return m;};const bodyPBR=!isWire&&global.BudekaPBR?.material(this.store.project,'body:'+mod.id,this),doorPBR=!isWire&&global.BudekaPBR?.material(this.store.project,'door:'+mod.id,this);const bm=bodyPBR?bodyPBR.mat:mat(body,mats.bodyMat),dm=doorPBR?doorPBR.mat:mat(door,mats.doorMat),backMat=mats.bodyMat.clone();backMat.map=null;backMat.bumpMap=null;backMat.color.set('#F3F4F6');
+          for(const p of panels){if(p.group==='door'){if(hideDoors)continue;const left=mod.hingeSide!=='R',pivot=new THREE.Group();pivot.position.set((p.x+(left?-p.sx/2:p.sx/2))*S,p.y*S,p.z*S);pivot.rotation.y=(left?-1:1)*(mod.openAngle||0)*Math.PI/180;this._buildStyledDoorLeaf(pivot,p.sx*S,p.sy*S,p.sz*S,(left?p.sx/2:-p.sx/2)*S,0,0,'flat',dm,mats,isWire,left?'right':'left',mod.category==='wall');if(doorPBR)pivot.traverse(o=>{if(o.isMesh&&o.material===dm)global.BudekaPBR.boxUV(o.geometry,doorPBR);});grp.add(pivot);}else{const mesh=this._addBox(grp,p.sx*S,p.sy*S,p.sz*S,p.x*S,p.y*S,p.z*S,p.group==='back'?backMat:bm,isWire);if(bodyPBR&&p.group!=='back')global.BudekaPBR.boxUV(mesh.geometry,bodyPBR);}}
         }catch(e){console.warn('Panel geometri hatası:',e.message);}return grp;
       }
       const W = mod.w * S;

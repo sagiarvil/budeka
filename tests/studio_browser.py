@@ -28,6 +28,15 @@ with socketserver.TCPServer(('127.0.0.1',0),handler) as server:
         page.get_by_role('button',name='Odayı Oluştur').click()
         assert page.evaluate('()=>BUDEKAAppInstance.store.project.walls.length===4 && BUDEKAAppInstance.store.project.modules.length===0')
         page.get_by_role('button',name='Malzeme',exact=True).click()
+        page.get_by_role('button',name='PBR doku kütüphanesi',exact=True).click()
+        page.locator('#studio-pbr [name=name]').fill('Test doku')
+        texture_png=page.evaluate("""()=>{const c=document.createElement('canvas');c.width=c.height=32;const x=c.getContext('2d');x.fillStyle='#c4a078';x.fillRect(0,0,32,32);return c.toDataURL().split(',')[1]}""")
+        import base64
+        page.locator('#studio-pbr [name=color]').set_input_files({'name':'test.png','mimeType':'image/png','buffer':base64.b64decode(texture_png)})
+        page.locator('#studio-pbr').get_by_role('button',name='Dokuyu kütüphaneye ekle').click()
+        page.locator('#studio-pbr').get_by_role('button',name='Seçili yüzeye uygula').click()
+        page.wait_for_function("()=>BudekaPBR.missing(BUDEKAAppInstance.store.project).length===0",timeout=20000)
+        assert page.evaluate("()=>Object.keys(BUDEKAAppInstance.store.project.surfaceMaterials).length===1")
         page.get_by_role('button',name='Duvar seramiği',exact=True).click()
         assert page.locator('#studio-wallfinish select').first.locator('option').count()==4
         with page.expect_download() as dl:
