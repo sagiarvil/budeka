@@ -1415,6 +1415,8 @@
           }
           ctx.closePath();
           ctx.fill();
+          const cfg=proj.roomMeta?.[room.id]?.tile;
+          if(cfg&&room.netPolygon&&global.BudekaTiles){try{const plan=global.BudekaTiles.layout(room.netPolygon,cfg);ctx.fillStyle=cfg.groutColor;ctx.fill();ctx.fillStyle=cfg.color;for(const cell of plan.cells){const p=cell.polygon;ctx.beginPath();ctx.moveTo(p[0].x,p[0].y);for(const q of p.slice(1))ctx.lineTo(q.x,q.y);ctx.closePath();ctx.fill();}}catch(_e){/* invalid geometry: leave uncoated */}}
           if (layerVis('dimensions')) {
             ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
             ctx.font = `700 ${11 * px}px sans-serif`;

@@ -16,6 +16,7 @@ jobs:
       - run: node tests/studio_work.cjs
 
       - run: node tests/studio_production.cjs
+      - run: node tests/studio_tiles.cjs
 
   browser:
     runs-on: ubuntu-latest

@@ -722,7 +722,27 @@
           shape.closePath();
           const geo = new THREE.ShapeGeometry(shape);
           geo.rotateX(-Math.PI / 2);
-          const mesh = new THREE.Mesh(geo, floorMat);
+          let mat=floorMat;
+          const cfg=proj.roomMeta?.[room.id]?.tile;
+          if(cfg&&room.netPolygon&&global.BudekaTiles){
+            try{
+              global.BudekaTiles.validate(cfg);
+              const key='roomtile_'+JSON.stringify(cfg);
+              let tex=this.texFactory.cache.get(key);
+              if(!tex){
+                const c=document.createElement('canvas');c.width=512;c.height=cfg.pattern==='stagger'?1024:512;const ctx=c.getContext('2d');ctx.fillStyle=cfg.groutColor;ctx.fillRect(0,0,c.width,c.height);
+                const tw=512*cfg.w/(cfg.w+cfg.grout),th=512*cfg.h/(cfg.h+cfg.grout);ctx.fillStyle=cfg.color;
+                ctx.fillRect(0,0,tw,th);
+                if(cfg.pattern==='stagger'){ctx.fillRect(-256,512,tw,th);ctx.fillRect(256,512,tw,th);}
+                tex=new THREE.CanvasTexture(c);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.colorSpace=THREE.SRGBColorSpace;
+                if(this.texFactory.cache.size<100)this.texFactory.cache.set(key,tex);
+              }
+              const x0=Math.min(...room.netPolygon.map(p=>p.x))*S,y0=Math.min(...room.netPolygon.map(p=>p.y))*S;
+              const uv=geo.attributes.uv,pos=geo.attributes.position;for(let i=0;i<pos.count;i++)uv.setXY(i,(pos.getX(i)-x0)/(S*(cfg.w+cfg.grout)),(pos.getZ(i)-y0)/(S*(cfg.h+cfg.grout)*(cfg.pattern==='stagger'?2:1)));uv.needsUpdate=true;
+              mat=new THREE.MeshStandardMaterial({map:tex,roughness:0.65,side:THREE.DoubleSide,wireframe:floorMat.wireframe});
+            }catch(e){console.warn('Mahal seramiği:',e.message);}
+          }
+          const mesh = new THREE.Mesh(geo, mat);
           mesh.position.y = 0.001;
           mesh.receiveShadow = true;
           mesh.userData.roomId = room.id;
