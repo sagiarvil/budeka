@@ -1482,7 +1482,7 @@
           const slopeTxt = (baseWall.heightStartMm && baseWall.heightEndMm && baseWall.heightStartMm !== baseWall.heightEndMm)
             ? ` · Eğim ${baseWall.heightStartMm}→${baseWall.heightEndMm}`
             : '';
-          ctx.fillText(`${baseWall.name || 'Duvar'} (${Math.round(wm.len)} mm${slopeTxt})`, 0, 0);
+          ctx.fillText(`${baseWall.name || 'Duvar'} (${Math.round(wm.len*10)/10} mm aks${slopeTxt})`, 0, 0);
           ctx.restore();
         }
       }

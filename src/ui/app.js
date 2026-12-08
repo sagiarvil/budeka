@@ -636,7 +636,11 @@
     }
 
     openRoomWizard() {
+      document.getElementById('wiz-shape').value='O';
+      document.getElementById('wiz-auto-place').checked=false;
+      document.getElementById('wiz-error').textContent='';
       document.getElementById('room-wizard-modal')?.classList.remove('hidden');
+      document.getElementById('wiz-w')?.focus();
     }
 
     closeRoomWizard() {
@@ -644,28 +648,24 @@
     }
 
     applyRoomWizard() {
-      const shape = document.getElementById('wiz-shape').value;
-      const roomW = parseInt(document.getElementById('wiz-w').value, 10) || 3600;
-      const roomD = parseInt(document.getElementById('wiz-d').value, 10) || 2800;
-      const roomH = parseInt(document.getElementById('wiz-h').value, 10) || 2700;
-      const autoPlace = document.getElementById('wiz-auto-place').checked;
-
-      if (autoPlace) {
-        const proj = global.ADekoWizards.generateAutoKitchenProject({ shape, roomW, roomD, roomH, name: `${shape} Mutfak (${Math.round(roomW / 10)}×${Math.round(roomD / 10)})` });
-        this.store.loadProjectObject(proj);
-      } else {
-        this.store.mutate((proj) => {
-          proj.walls = global.ADekoWizards.buildRoomWalls(shape, roomW, roomD, roomH, 150);
-          proj.openings = [];
-          proj.columns = [];
-          proj.mepPoints = [];
-          proj.modules = [];
-        }, { reason: 'room_wizard' });
-      }
-      this.closeRoomWizard();
-      this.canvas2d && this.canvas2d.fitView();
-      this.scene3d && this.scene3d.setCameraPreset('iso');
-      this.toast(autoPlace ? 'Oda ve otomatik mutfak yerleşimi oluşturuldu' : 'Yeni oda duvarları oluşturuldu');
+      const get=id=>document.getElementById(id);
+      const err=get('wiz-error');
+      const shape=get('wiz-shape').value,auto=get('wiz-auto-place').checked;
+      const fields=['wiz-w','wiz-d','wiz-h','wiz-t'].map(get);
+      if(fields.some(e=>!e.value.trim()||!e.validity.valid)){err.textContent='Ölçüleri izin verilen aralıkta, mm olarak girin.';return;}
+      const [width,depth,height,thickness]=fields.map(e=>Number(e.value));
+      const name=get('wiz-name').value.trim()||'Mahal';
+      if(shape!=='O'&&(!auto||width<1800||depth<1800||height<2200||thickness!==150)){err.textContent='Otomatik mutfak için onay, en az 1800×1800×2200 mm ve 150 mm duvar gerekir.';return;}
+      const p=this.store.project;
+      if((p.walls.length||p.modules.length||(p.workItems||[]).length)&&!global.confirm('Yeni oda ayrı proje olarak açılacak. Mevcut projeyi önce JSON olarak kaydedin. Devam edilsin mi?'))return;
+      try{
+        const next=shape==='O'?global.ADekoWizards.buildEmptyRoomProject({name,width,depth,height,thickness}):global.ADekoWizards.generateAutoKitchenProject({shape,roomW:width,roomD:depth,roomH:height,name});
+        this.store.loadProjectObject(next);
+        this.closeRoomWizard();
+        this.setActiveTool('select');this.setViewMode('2d');
+        this.canvas2d?.fitView();this.scene3d?.setCameraPreset('iso');
+        this.toast(shape==='O'?'Boş dört duvar oluşturuldu':'Otomatik mutfak oluşturuldu');
+      }catch(e){err.textContent=e.message;}
     }
 
     openModuleBuilder() {

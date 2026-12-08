@@ -396,24 +396,19 @@
         <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.closeRoomWizard()">✕</button>
       </div>
       <div class="modal-body">
-        <div class="prop-field">
-          <label>Oda / Duvar Yerleşim Tipi</label>
-          <select id="wiz-shape">
-            <option value="L" selected>L-Tipi Oda / Mutfak (4 Duvar Kapalı Oda, L Yerleşim)</option>
-            <option value="U">U-Tipi Oda / Mutfak (+ Ada Opsiyonlu)</option>
-            <option value="I">I-Tipi Düz Duvar</option>
-            <option value="O">Boş 4 Duvarlı Kapalı Oda</option>
-          </select>
+        <p style="margin:0;color:#52615c;line-height:1.5">Bitmiş iç yüzeyler arasındaki net ölçüleri girin. Varsayılan olarak mobilyasız, kapalı dört duvar oluşturulur.</p>
+        <div class="prop-field"><label for="wiz-name">Mahal adı</label><input id="wiz-name" value="Mutfak" maxlength="100" /></div>
+        <div class="prop-row">
+          <div class="prop-field"><label for="wiz-w">İç genişlik (mm)</label><input id="wiz-w" type="number" step="0.1" min="300" max="30000" value="3800" required /></div>
+          <div class="prop-field"><label for="wiz-d">İç derinlik (mm)</label><input id="wiz-d" type="number" step="0.1" min="300" max="30000" value="3000" required /></div>
         </div>
         <div class="prop-row">
-          <div class="prop-field"><label>Ana Duvar Genişliği (mm)</label><input id="wiz-w" type="number" step="100" min="1800" max="9000" value="3800" /></div>
-          <div class="prop-field"><label>Yan Duvar Derinliği (mm)</label><input id="wiz-d" type="number" step="100" min="1800" max="9000" value="3000" /></div>
+          <div class="prop-field"><label for="wiz-h">Net tavan yüksekliği (mm)</label><input id="wiz-h" type="number" step="0.1" min="300" max="10000" value="2700" required /></div>
+          <div class="prop-field"><label for="wiz-t">Duvar kalınlığı (mm)</label><input id="wiz-t" type="number" step="0.1" min="30" max="1000" value="150" required /></div>
         </div>
-        <div class="prop-field"><label>Tavan Yüksekliği (mm)</label><input id="wiz-h" type="number" step="50" min="2200" max="4200" value="2700" /></div>
-        <label style="display:flex;align-items:center;gap:8px;font-weight:600">
-          <input id="wiz-auto-place" type="checkbox" checked />
-          Oda duvarlarıyla birlikte Sihirli Otomatik Mutfak Yerleşimi de oluştur
-        </label>
+        <div class="prop-field"><label for="wiz-shape">Yerleşim</label><select id="wiz-shape"><option value="O" selected>Boş dikdörtgen oda — dört duvar</option><option value="L">Otomatik L mutfak (150 mm duvar)</option><option value="U">Otomatik U mutfak (150 mm duvar)</option><option value="I">Otomatik düz mutfak (150 mm duvar)</option></select></div>
+        <label style="display:flex;gap:8px;align-items:center"><input id="wiz-auto-place" type="checkbox" /> Otomatik mutfak yerleşimine izin ver</label>
+        <p id="wiz-error" role="alert" style="color:#a32727;margin:0"></p>
       </div>
       <div class="modal-foot">
         <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.closeRoomWizard()">İptal</button>

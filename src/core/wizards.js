@@ -367,6 +367,15 @@
     return p;
   }
 
+  function buildEmptyRoomProject({name='Mahal',width,depth,height,thickness}) {
+    for(const [value,min,max] of [[width,300,30000],[depth,300,30000],[height,300,10000],[thickness,30,1000]])if(!Number.isFinite(value)||value<min||value>max)throw new RangeError('Geçersiz oda ölçüsü');
+    const t=thickness/2, left=-t,right=width+t,top=-t,bottom=depth+t;
+    const walls=[[left,top,right,top],[right,top,right,bottom],[right,bottom,left,bottom],[left,bottom,left,top]].map(([x1,y1,x2,y2],i)=>({id:uid('wall'),name:'D'+(i+1),x1,y1,x2,y2,thickness,height}));
+    const rooms=global.ADekoGeometry.detectClosedRooms(walls);
+    const roomMeta={};if(rooms.length===1)roomMeta[rooms[0].id]={name};
+    return {meta:{name,customer:'',designer:'',date:new Date().toISOString().slice(0,10),currency:'TRY',vatRate:20,profitMargin:35,plateW:2100,plateH:2800,kerfMm:4},globalStyle:defaultGlobalStyle(),walls,roomMeta,openings:[],columns:[],mepPoints:[],modules:[],dimensions:[],cadEntities:[],solids:[],lights:[],workItems:[]};
+  }
+
   function getPresetProjects() {
     return [
       {
@@ -655,7 +664,7 @@
     return nextModules.length;
   }
 
-  global.ADekoWizards = { buildHomeDemo,
+  global.ADekoWizards = { buildHomeDemo, buildEmptyRoomProject,
     uid,
     createModuleFromCatalog,
     defaultGlobalStyle,

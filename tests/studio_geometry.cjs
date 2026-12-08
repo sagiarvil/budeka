@@ -10,3 +10,5 @@ const home=ctx.ADekoWizards.buildHomeDemo();assert.equal(ctx.ADekoGeometry.detec
 console.log('PASS: straight rectangular net area, translation invariance, six-room demo');
 
 const partition={id:'partition',x1:1500,y1:-75,x2:1500,y2:2075,thickness:100,height:2700};assert.equal(ctx.ADekoGeometry.detectClosedRooms([...walls,partition]).length,2);console.log('PASS: unsplit T junction');
+
+const empty=ctx.ADekoWizards.buildEmptyRoomProject({name:'Banyo',width:1400.5,depth:1850.5,height:2430.5,thickness:80.5});assert.equal(empty.walls.length,4);assert.equal(empty.modules.length,0);assert.equal(empty.openings.length,0);assert.equal(empty.walls[0].height,2430.5);assert.equal(empty.walls[0].thickness,80.5);const er=ctx.ADekoGeometry.detectClosedRooms(empty.walls);assert.equal(er.length,1);assert.equal(er[0].netAreaM2,2.59);assert.throws(()=>ctx.ADekoWizards.buildEmptyRoomProject({width:0,depth:1800,height:2400,thickness:100}));console.log('PASS: empty rectangular room, small bathroom, fractional dimensions and invalid input');
