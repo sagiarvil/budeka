@@ -150,6 +150,7 @@
       this.project.rooms = detectedRooms;
       if(global.BudekaProject){global.BudekaProject.ensure(this.project);global.BudekaProject.sync(this.project);}
       this.issues = global.ADekoGeometry.detectIssues(this.project);
+      if(global.BudekaFurniture)for(const m of this.project.modules){if(!m.panelConfig)continue;try{if(!global.BudekaFurniture.supports(m))throw Error('Özel panel dolabı engel, eğim veya desteklenmeyen bölme içeriyor');global.BudekaFurniture.panels(m,this.project.globalStyle||{},global.ADekoMaterials);}catch(e){this.issues.push({type:'panel_invalid',severity:'error',moduleIds:[m.id],message:(m.name||m.code)+': '+e.message});}}
       if (walls.length && !walls.some((w) => w.id === this.ui.elevationWallId)) {
         this.ui.elevationWallId = walls[0].id;
       }

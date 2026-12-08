@@ -783,7 +783,7 @@
     }
 
     exportCutlistCSV() {
-      const parts = global.ADekoCAM.generateCutlist(this.store.project);
+      let parts;try{parts=global.ADekoCAM.generateCutlist(this.store.project);}catch(e){this.toast('Kesim listesi engellendi: '+e.message);return;}
       const csv = global.ADekoCAM.exportCutlistCSV(parts);
       downloadFile('budeka-kesim-listesi.csv', csv, 'text/csv;charset=utf-8');
       this.toast('Kesim listesi CSV olarak indirildi');
@@ -1188,6 +1188,7 @@
           document.getElementById(id)?.addEventListener('change', (e) => {
             const val = Number(e.target.value);
             if (e.target.value.trim()==='' || !Number.isFinite(val) || !e.target.validity.valid) {e.target.value=entity[key]??0;this.toast('Geçersiz ölçü veya değer');return;}
+            if(entity.panelConfig&&['w','d','h','doorCount','drawerCount','shelfCount','dividerCount'].includes(key)){try{const candidate={...entity,[key]:val};if(!global.BudekaFurniture.supports(candidate))throw Error('Özel panel düzeninde bu işlem desteklenmiyor');global.BudekaFurniture.panels(candidate,this.store.project.globalStyle||{},global.ADekoMaterials);}catch(err){e.target.value=entity[key]??0;this.toast(err.message+' — Panel ve raf düzenleyicisini kullanın.');return;}}
             this.store.mutate((p) => { const m=p.modules.find(x=>x.id===entity.id); if(m){m[key]=val;if(['x','y','rotDeg'].includes(key))m.wallId=null;} });
           });
         };
@@ -1363,10 +1364,10 @@
       const el = document.getElementById('cam-workspace');
       if (!el) return;
       const proj = this.store.project;
-      const parts = global.ADekoCAM.generateCutlist(proj);
+      let parts;try{parts=global.ADekoCAM.generateCutlist(proj);}catch(e){el.textContent='Kesim listesi engellendi: '+e.message;return;}
       const hardware = global.ADekoCAM.generateHardwareList(proj);
       let plates;try{plates=global.ADekoCAM.optimizePlates(parts,proj.meta.plateW||2100,proj.meta.plateH||2800,proj.meta.kerfMm??4);}catch(e){el.replaceChildren();const msg=document.createElement('p');msg.textContent='Üretim planı engellendi: '+e.message;msg.style.padding='24px';el.append(msg);return;}
-      const quote = global.ADekoCAM.calculateQuote(proj, parts, hardware, plates, this.store.assemblies);
+      let quote;try{quote=global.ADekoCAM.calculateQuote(proj,parts,hardware,plates,this.store.assemblies);}catch(e){el.textContent='Maliyet hesaplanamadı: '+e.message;return;}
       const remnants = global.BUDEKA_CNC.extractRemnantsFromPlates(plates);
       const savedRemnants = global.BUDEKA_CNC.loadSavedRemnants();
 
@@ -1617,17 +1618,21 @@
       });
       document.getElementById('cnc-dl-mpr')?.addEventListener('click', () => {
         const pt = parts[this.selectedCncPartIdx || 0];
+        if(pt?.customPanel){this.toast('Bu panel için delik ve CNC post işlemcisi doğrulanmadı');return;}
         if (pt) downloadFile(`${pt.moduleCode}-${pt.lengthMm}x${pt.widthMm}.mpr`, global.BUDEKA_CNC.exportHomagMPR(pt));
       });
       document.getElementById('cnc-dl-cix')?.addEventListener('click', () => {
         const pt = parts[this.selectedCncPartIdx || 0];
+        if(pt?.customPanel){this.toast('Bu panel için delik ve CNC post işlemcisi doğrulanmadı');return;}
         if (pt) downloadFile(`${pt.moduleCode}-${pt.lengthMm}x${pt.widthMm}.cix`, global.BUDEKA_CNC.exportBiesseCIX(pt));
       });
       document.getElementById('cnc-dl-nc')?.addEventListener('click', () => {
         const pt = parts[this.selectedCncPartIdx || 0];
+        if(pt?.customPanel){this.toast('Bu panel için delik ve CNC post işlemcisi doğrulanmadı');return;}
         if (pt) downloadFile(`${pt.moduleCode}-${pt.lengthMm}x${pt.widthMm}.nc`, global.BUDEKA_CNC.exportISOGCode(pt));
       });
       document.getElementById('cnc-dl-batch')?.addEventListener('click', () => {
+        if(parts.some(p=>p.customPanel)){this.toast('Özel panel içeren toplu CNC çıktısı doğrulanmadı');return;}
         if (parts.length) downloadFile('budeka-tum-parcalar.nc', global.BUDEKA_CNC.exportBatchGCode(parts));
       });
       document.getElementById('save-remnants-btn')?.addEventListener('click', () => {
@@ -1894,10 +1899,10 @@
       const camEl = document.getElementById('cam-workspace');
       if (!camEl) return;
       const p = this.store.project;
-      const parts = global.ADekoCAM.generateCutlist(p);
+      let parts;try{parts=global.ADekoCAM.generateCutlist(p);}catch(e){camEl.textContent='Kesim listesi engellendi: '+e.message;return;}
       const hardware = global.ADekoCAM.generateHardwareList(p);
       let plates;try{plates=global.ADekoCAM.optimizePlates(parts,p.meta.plateW||2100,p.meta.plateH||2800,p.meta.kerfMm??4);}catch(e){camEl.textContent='Üretim planı engellendi: '+e.message;return;}
-      const quote = global.ADekoCAM.calculateQuote(p, parts, hardware, plates, this.store.assemblies);
+      let quote;try{quote=global.ADekoCAM.calculateQuote(p,parts,hardware,plates,this.store.assemblies);}catch(e){camEl.textContent='Maliyet hesaplanamadı: '+e.message;return;}
       const planImg = document.getElementById('cad-canvas-2d')?.toDataURL('image/png') || '';
       const today = new Date().toLocaleDateString('tr-TR');
 

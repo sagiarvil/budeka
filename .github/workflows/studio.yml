@@ -18,6 +18,7 @@ jobs:
       - run: node tests/studio_production.cjs
       - run: node tests/studio_tiles.cjs
       - run: node tests/studio_project.cjs
+      - run: node tests/studio_furniture.cjs
 
   browser:
     runs-on: ubuntu-24.04

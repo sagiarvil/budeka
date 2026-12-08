@@ -25,7 +25,7 @@ function takeoff(p){const rows=[];
   for(const m of array(p.modules)){if(!m.id)continue;const valid=[m.w,m.h,m.d].every(x=>number(x)!==null&&x>0);
     const type=m.isStandaloneAppliance||m.isDecor?'Ürün':'Mobilya';
     const room=array(p.rooms).find(r=>r.netPolygon&&g.ADekoGeometry?.pointInPolygon({x:m.x,y:m.y},r.netPolygon));
-    add('module:'+m.id,type,m.name||m.code||'Modül',room?.name||'Atanmamış','adet',valid?1:null,valid?m.w+' × '+m.d+' × '+m.h+' mm':'Geçersiz boyut',JSON.stringify([m.w,m.h,m.d,m.x,m.y,m.z,m.rotDeg,m.doorCount,m.drawerCount,m.shelfCount,m.dividerCount,m.notches,m.slopeCut,p.globalStyle]));
+    add('module:'+m.id,type,m.name||m.code||'Modül',room?.name||'Atanmamış','adet',valid?1:null,valid?m.w+' × '+m.d+' × '+m.h+' mm':'Geçersiz boyut',JSON.stringify([m.w,m.h,m.d,m.x,m.y,m.z,m.rotDeg,m.doorCount,m.drawerCount,m.shelfCount,m.dividerCount,m.notches,m.slopeCut,m.panelConfig,p.globalStyle]));
   }
   return rows;
 }

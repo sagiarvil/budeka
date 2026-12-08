@@ -25,6 +25,7 @@
       if (edges[2] !== '-') edgeM += (W / 1000) * qty;
       if (edges[3] !== '-') edgeM += (W / 1000) * qty;
       parts.push({
+        moduleId:mod.id,
         moduleCode: mod.code || 'MOD',
         moduleName: mod.name,
         partName,
@@ -45,6 +46,13 @@
 
     for (const mod of project.modules || []) {
       if (mod.isStandaloneAppliance || mod.isDecor) continue;
+      if(mod.panelConfig){
+        const F=global.BudekaFurniture;if(!F||!F.supports(mod))throw Error((mod.name||mod.code)+': özel panel geometrisi desteklenmiyor');
+        for(const p of F.panels(mod,style,M)){
+          const edgeMeters=p.edges.reduce((sum,e,i)=>sum+(e==='-'?0:(i<2?p.lengthMm:p.widthMm)/1000),0);
+          parts.push({moduleId:mod.id,moduleCode:mod.code,moduleName:mod.name,partName:p.name,group:p.group,material:p.material,thickness:p.thickness,lengthMm:p.lengthMm,widthMm:p.widthMm,qty:1,areaM2:p.lengthMm*p.widthMm/1e6,edges:p.edges,edgeLabel:p.edges.join('/'),edgeMeters,grainLock:p.grainLock,note:'Ortak panel geometrisi; CNC delikleri doğrulanmadı',customPanel:true,unitMaterialPrice:p.unitMaterialPrice});
+        }continue;
+      }
       const bodyD = Math.max(120, mod.d - BOARD_T);
       const innerW = Math.max(80, mod.w - BOARD_T * 2);
       const notches = mod.notches || [];
@@ -377,7 +385,9 @@
     const brand = M.byId(M.HARDWARE_BRANDS, style.hardwareBrandId);
     const HP = M.HARDWARE_PRICES;
 
-    const bodyPlates = plates.filter(p=>p.materialName===bodyMat.name&&p.thickness===BOARD_T).length;
+    const bodyKeys=new Set(parts.filter(p=>p.group==='body').map(p=>p.material+'|'+p.thickness));
+    const bodyPlateList=plates.filter(p=>bodyKeys.has(p.materialName+'|'+p.thickness));
+    const bodyPlates=bodyPlateList.length;
     const backPlates = plates.filter(p=>p.thickness===BACK_T).length;
     const doorM2 = parts.filter((p) => p.group === 'door').reduce((s, p) => s + p.areaM2, 0);
     const edge08M = parts.filter((p) => p.edges[0] === '0.8').reduce((s, p) => s + p.edgeMeters, 0);
@@ -388,8 +398,12 @@
     const crownMt = (assemblies.crowns || []).reduce((s, c) => s + c.w / 1000, 0);
     const bsM2 = (assemblies.backsplashes || []).reduce((s, b) => s + (b.w * b.h) / 1000000, 0);
 
-    const costBody = bodyPlates * bodyMat.platePrice + backPlates * 720;
-    const costDoors = Math.round(doorM2 * doorColor.m2Price * doorStyle.priceFactor);
+    const costBody = bodyPlateList.reduce((sum,plate)=>{
+      const prices=new Set(parts.filter(p=>p.group==='body'&&p.material===plate.materialName&&p.thickness===plate.thickness).map(p=>p.unitMaterialPrice??bodyMat.platePrice));
+      if(prices.size!==1)throw Error('Aynı malzeme ve kalınlık için farklı plaka fiyatları girildi: '+plate.materialName);
+      return sum+[...prices][0];
+    },backPlates*720);
+    const costDoors=Math.round(parts.filter(p=>p.group==='door').reduce((sum,p)=>sum+p.areaM2*(p.unitMaterialPrice??(doorColor.m2Price*doorStyle.priceFactor)),0));
     const costEdge = Math.round(edge08M * HP.pvcEdge08PerM + edge20M * HP.pvcEdge20PerM);
     const costCounter = Math.round(counterMt * counterCfg.mtPrice);
     const costBacksplash = Math.round(bsM2 * bsCfg.m2Price);
@@ -416,8 +430,8 @@
 
     return {
       lines: [
-        { item: `Gövde & Arkalık Plakaları (${bodyPlates} plaka ${bodyMat.name} + ${backPlates} plaka 8mm)`, qty: `${bodyPlates + backPlates} Plaka`, cost: costBody },
-        { item: `Kapak & Çekmece Önleri (${doorM2.toFixed(2)} m² · ${doorStyle.name} · ${doorColor.name})`, qty: `${doorM2.toFixed(2)} m²`, cost: costDoors },
+        { item: `Gövde & Arkalık Plakaları (${bodyPlates} gövde plakası + ${backPlates} plaka 8mm)`, qty: `${bodyPlates + backPlates} Plaka`, cost: costBody },
+        { item: `Kapak & Çekmece Önleri (${doorM2.toFixed(2)} m² · parça bazında)`, qty: `${doorM2.toFixed(2)} m²`, cost: costDoors },
         { item: `PVC Kenar Bandı (0.8mm: ${edge08M.toFixed(1)}m · 2mm: ${edge20M.toFixed(1)}m)`, qty: `${(edge08M + edge20M).toFixed(1)} mtül`, cost: costEdge },
         { item: `Tezgah (${counterCfg.name})`, qty: `${counterMt.toFixed(2)} mtül`, cost: costCounter },
         { item: `Tezgah Arası (${bsCfg.name})`, qty: `${bsM2.toFixed(2)} m²`, cost: costBacksplash },
