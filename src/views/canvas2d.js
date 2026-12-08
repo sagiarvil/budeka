@@ -445,95 +445,66 @@
     }
 
     _applyTypedDraftLength(draft, lenMm) {
-      if (!draft || !lenMm || lenMm < 1) return;
-      const dx = draft.x2 - draft.x1;
-      const dy = draft.y2 - draft.y1;
-      const curLen = Math.hypot(dx, dy);
-      const tx = curLen > 1 ? dx / curLen : 1;
-      const ty = curLen > 1 ? dy / curLen : 0;
-      draft.x2 = draft.x1 + tx * lenMm;
-      draft.y2 = draft.y1 + ty * lenMm;
+      if (!draft || !Number.isFinite(lenMm) || lenMm <= 0 || lenMm > 1e7) return false;
+      const dx = draft.dirX ?? (draft.x2-draft.x1), dy = draft.dirY ?? (draft.y2-draft.y1);
+      const n = Math.hypot(dx,dy);
+      const tx = n>1e-9?dx/n:1, ty=n>1e-9?dy/n:0;
+      draft.dirX=tx; draft.dirY=ty;
+      draft.x2=draft.x1+tx*lenMm;draft.y2=draft.y1+ty*lenMm;
+      return true;
+    }
+
+    _updateLinearDraft(draft, wp) {
+      const dx=wp.x-draft.x1,dy=wp.y-draft.y1;
+      if(Math.hypot(dx,dy)>1e-6&&!draft.directionLocked){
+        if(this.store.ui.orthoEnabled){draft.dirX=Math.abs(dx)>=Math.abs(dy)?Math.sign(dx):0;draft.dirY=Math.abs(dx)<Math.abs(dy)?Math.sign(dy):0;}
+        else {draft.dirX=dx;draft.dirY=dy;}
+      }
+      if(draft.typedDigits){this._applyTypedDraftLength(draft,Number(draft.typedDigits));}
+      else {
+        const sp=this._snapPoint(wp.x,wp.y,{x:draft.x1,y:draft.y1});
+        if(this.store.ui.orthoEnabled||draft.directionLocked){
+          const x=draft.dirX??1,y=draft.dirY??0,n=Math.hypot(x,y)||1;
+          const distance=Math.max(0,((sp.x-draft.x1)*x+(sp.y-draft.y1)*y)/n);
+          draft.x2=draft.x1+x/n*distance;draft.y2=draft.y1+y/n*distance;
+        }else{draft.x2=sp.x;draft.y2=sp.y;}
+      }
+    }
+
+    _finishLinearDraft(kind) {
+      const d=kind==='wall'?this.wallDraft:this.measureDraft;
+      if(!d)return false;
+      if(d.typedDigits&&!this._applyTypedDraftLength(d,Number(d.typedDigits)))return false;
+      const len=Math.hypot(d.x2-d.x1,d.y2-d.y1);
+      if(!Number.isFinite(len)||len<(kind==='wall'?200:0.1))return false;
+      if(kind==='wall'){
+        this._commitWall(d.x1,d.y1,d.x2,d.y2);
+        this.wallDraft={x1:d.x2,y1:d.y2,x2:d.x2,y2:d.y2,typedDigits:'',dirX:d.dirX,dirY:d.dirY};
+      }else{
+        const dim={id:global.ADekoWizards.uid('dim'),x1:d.x1,y1:d.y1,x2:d.x2,y2:d.y2};
+        this.measureDraft=null;
+        this.store.mutate(p=>{(p.dimensions||(p.dimensions=[])).push(dim);},{reason:'dimension_added'});
+        this.store.setUI({activeTool:'measure'});
+      }
+      this.requestDraw();return true;
     }
 
     handleKeyDown(e) {
-      // Duvar çiziminde sayısal ölçü girişi (örn. 3200 + Enter)
-      if (this.wallDraft && this.mode === 'plan') {
-        if (/^[0-9.,]$/.test(e.key)) {
-          const key = e.key === ',' ? '.' : e.key;
-          if(key === '.' && (this.wallDraft.typedDigits || '').includes('.')) return true;
-          this.wallDraft.typedDigits = (this.wallDraft.typedDigits || '') + key;
-          this._applyTypedDraftLength(this.wallDraft, Number(this.wallDraft.typedDigits));
-          this.requestDraw();
-          return true;
+      const kind=this.store.ui.activeTool;
+      const draft=kind==='wall'?this.wallDraft:kind==='measure'?this.measureDraft:null;
+      if(draft&&this.mode==='plan'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+        const key=e.key;
+        if(/^[0-9.,]$/.test(key)){
+          const k=key===','?'.':key;
+          const next=(draft.typedDigits||'')+k;
+          if(/^(?:\d{0,8})(?:\.\d{0,3})?$/.test(next)){draft.typedDigits=next;this._applyTypedDraftLength(draft,Number(next));}
+          this.requestDraw();return true;
         }
-        if (e.key === 'Backspace' && this.wallDraft.typedDigits) {
-          this.wallDraft.typedDigits = this.wallDraft.typedDigits.slice(0, -1);
-          if (this.wallDraft.typedDigits) {
-            this._applyTypedDraftLength(this.wallDraft, Number(this.wallDraft.typedDigits));
-          }
-          this.requestDraw();
-          return true;
-        }
-        if (e.key === 'Enter' && this.wallDraft.typedDigits) {
-          const lenMm = Math.max(300, Number(this.wallDraft.typedDigits));
-          this._applyTypedDraftLength(this.wallDraft, lenMm);
-          const nx2 = this.wallDraft.x2;
-          const ny2 = this.wallDraft.y2;
-          this._commitWall(this.wallDraft.x1, this.wallDraft.y1, nx2, ny2);
-          this.wallDraft = { x1: nx2, y1: ny2, x2: nx2, y2: ny2, typedDigits: '' };
-          this.requestDraw();
-          return true;
-        }
-        if (e.key === 'Escape') {
-          this.wallDraft = null;
-          this.store.setUI({ activeTool: 'select' });
-          this.requestDraw();
-          return true;
-        }
-      }
-
-      // Ölçü çiziminde referans noktasından itibaren sayısal ölçü girişi (örn. 1250 + Enter)
-      if (this.measureDraft && this.mode === 'plan') {
-        if (/^[0-9.,]$/.test(e.key)) {
-          const key = e.key === ',' ? '.' : e.key;
-          if(key === '.' && (this.measureDraft.typedDigits || '').includes('.')) return true;
-          this.measureDraft.typedDigits = (this.measureDraft.typedDigits || '') + key;
-          this._applyTypedDraftLength(this.measureDraft, Number(this.measureDraft.typedDigits));
-          this.requestDraw();
-          return true;
-        }
-        if (e.key === 'Backspace' && this.measureDraft.typedDigits) {
-          this.measureDraft.typedDigits = this.measureDraft.typedDigits.slice(0, -1);
-          if (this.measureDraft.typedDigits) {
-            this._applyTypedDraftLength(this.measureDraft, Number(this.measureDraft.typedDigits));
-          }
-          this.requestDraw();
-          return true;
-        }
-        if (e.key === 'Enter' && this.measureDraft.typedDigits) {
-          const lenMm = Math.max(10, Number(this.measureDraft.typedDigits));
-          this._applyTypedDraftLength(this.measureDraft, lenMm);
-          this.store.mutate((proj) => {
-            proj.dimensions = proj.dimensions || [];
-            proj.dimensions.push({
-              id: global.ADekoWizards.uid('dim'),
-              x1: this.measureDraft.x1,
-              y1: this.measureDraft.y1,
-              x2: this.measureDraft.x2,
-              y2: this.measureDraft.y2
-            });
-          }, { reason: 'dimension_added' });
-          this.measureDraft = null;
-          this.store.setUI({ activeTool: 'select' });
-          this.requestDraw();
-          return true;
-        }
-        if (e.key === 'Escape') {
-          this.measureDraft = null;
-          this.store.setUI({ activeTool: 'select' });
-          this.requestDraw();
-          return true;
-        }
+        if(key==='Backspace'){draft.typedDigits=(draft.typedDigits||'').slice(0,-1);this._updateLinearDraft(draft,this.hoverWorld);this.requestDraw();return true;}
+        const directions={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+        if(directions[key]){[draft.dirX,draft.dirY]=directions[key];draft.directionLocked=true;this._applyTypedDraftLength(draft,Number(draft.typedDigits)||Math.hypot(draft.x2-draft.x1,draft.y2-draft.y1));this.requestDraw();return true;}
+        if(key==='Enter'){this._finishLinearDraft(kind);return true;}
+        if(key==='Escape'){this.wallDraft=null;this.measureDraft=null;this.store.setUI({activeTool:'select'});this.requestDraw();return true;}
       }
 
       // 2D CAD çizim taslağında sayısal uzunluk/yarıçap veya polyline bitirme (Enter / C / Esc)
@@ -714,8 +685,8 @@
           if (!this.wallDraft) {
             this.wallDraft = { x1: sp.x, y1: sp.y, x2: sp.x, y2: sp.y, typedDigits: '' };
           } else {
-            this._commitWall(this.wallDraft.x1, this.wallDraft.y1, sp.x, sp.y);
-            this.wallDraft = { x1: sp.x, y1: sp.y, x2: sp.x, y2: sp.y, typedDigits: '' };
+            this._updateLinearDraft(this.wallDraft,wp);
+            this._finishLinearDraft('wall');
           }
           this.requestDraw();
           return;
@@ -787,25 +758,9 @@
         }
 
         if (tool === 'measure') {
-          const sp = this._snapPoint(wp.x, wp.y, this.measureDraft);
-          if (!this.measureDraft) {
-            this.measureDraft = { x1: sp.x, y1: sp.y, x2: sp.x, y2: sp.y, typedDigits: '' };
-          } else {
-            this.store.mutate((proj) => {
-              proj.dimensions = proj.dimensions || [];
-              proj.dimensions.push({
-                id: global.ADekoWizards.uid('dim'),
-                x1: this.measureDraft.x1,
-                y1: this.measureDraft.y1,
-                x2: this.measureDraft.typedDigits ? this.measureDraft.x2 : sp.x,
-                y2: this.measureDraft.typedDigits ? this.measureDraft.y2 : sp.y
-              });
-            }, { reason: 'dimension_added' });
-            this.measureDraft = null;
-            this.store.setUI({ activeTool: 'select' });
-          }
-          this.requestDraw();
-          return;
+          if(!this.measureDraft){const sp=this._snapPoint(wp.x,wp.y,null);this.measureDraft={x1:sp.x,y1:sp.y,x2:sp.x,y2:sp.y,typedDigits:''};}
+          else{this._updateLinearDraft(this.measureDraft,wp);this._finishLinearDraft('measure');}
+          this.requestDraw();return;
         }
 
         if (tool === 'line' || tool === 'polyline' || tool === 'rect' || tool === 'circle' || tool === 'arc') {
@@ -986,27 +941,10 @@
         }
       }
 
-      if (this.wallDraft && this.mode === 'plan') {
-        const sp = this._snapPoint(wp.x, wp.y, { x: this.wallDraft.x1, y: this.wallDraft.y1 });
-        this.wallDraft.x2 = sp.x;
-        this.wallDraft.y2 = sp.y;
-        if (this.wallDraft.typedDigits) {
-          this._applyTypedDraftLength(this.wallDraft, Number(this.wallDraft.typedDigits));
-        }
-        this.requestDraw();
-      } else if (this.measureDraft && this.mode === 'plan') {
-        const sp = this._snapPoint(wp.x, wp.y, { x: this.measureDraft.x1, y: this.measureDraft.y1 });
-        if (this.measureDraft.typedDigits) {
-          const dx = (sp.x !== this.measureDraft.x1 || sp.y !== this.measureDraft.y1) ? (sp.x - this.measureDraft.x1) : (wp.x - this.measureDraft.x1);
-          const dy = (sp.x !== this.measureDraft.x1 || sp.y !== this.measureDraft.y1) ? (sp.y - this.measureDraft.y1) : (wp.y - this.measureDraft.y1);
-          this.measureDraft.x2 = this.measureDraft.x1 + dx;
-          this.measureDraft.y2 = this.measureDraft.y1 + dy;
-          this._applyTypedDraftLength(this.measureDraft, Number(this.measureDraft.typedDigits));
-        } else {
-          this.measureDraft.x2 = sp.x;
-          this.measureDraft.y2 = sp.y;
-        }
-        this.requestDraw();
+      if (this.wallDraft && this.store.ui.activeTool==='wall' && this.mode==='plan') {
+        this._updateLinearDraft(this.wallDraft,wp);this.requestDraw();
+      } else if(this.measureDraft && this.store.ui.activeTool==='measure' && this.mode==='plan'){
+        this._updateLinearDraft(this.measureDraft,wp);this.requestDraw();
       } else if (this.cadDraft && this.mode === 'plan') {
         const anchor = { x: this.cadDraft.x1, y: this.cadDraft.y1 };
         const sp = this._snapPoint(wp.x, wp.y, anchor);
