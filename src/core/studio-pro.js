@@ -52,6 +52,7 @@ function mount(grp,mod,refresh){
 }
 function availability(){return !!g.BudekaProVendor;}
 function missingModels(project){return (project.modules||[]).filter(m=>m.assetGLB&&!cache.has(m.assetGLB)).map(m=>m.name||m.code);}
+async function waitForAssets(view,project,signal,onStatus=()=>{}){const start=performance.now();view.rebuildScene();while(true){if(signal?.aborted)throw Error('Render iptal edildi');const missing=[...missingModels(project),...(g.BudekaPBR?.missing(project)||[])];if(!missing.length){view.rebuildScene();return;}if(performance.now()-start>30000)throw Error('Yüklenemeyen model/doku: '+missing.join(', '));onStatus('Model ve dokular yükleniyor: '+missing.length);await new Promise(r=>setTimeout(r,100));}}
 async function trace(view,{width=1280,height=720,samples=32,onProgress=()=>{},signal}={}){
   const {WebGLPathTracer,GradientEquirectTexture}=api(),T=g.THREE;
   if(![width,height,samples].every(Number.isInteger)||width<32||height<32||width*height>2100000||samples<1||samples>128)throw Error('Geçersiz render boyutu / örnek sayısı');
@@ -67,6 +68,7 @@ async function trace(view,{width=1280,height=720,samples=32,onProgress=()=>{},si
     const m=new T.Mesh(geo,Array.isArray(o.material)?cloned:cloned[0]);m.matrix.copy(o.matrixWorld);m.matrixAutoUpdate=false;scene.add(m);
   });
   view.scene.traverse(o=>{if(o.visible&&(o.isDirectionalLight||o.isSpotLight||o.isPointLight||o.isRectAreaLight)){const l=o.clone();l.position.setFromMatrixPosition(o.matrixWorld);if(l.target&&o.target){l.target.position.setFromMatrixPosition(o.target.matrixWorld);scene.add(l.target);}scene.add(l);}});
+  if(!geos.length){env.dispose();throw Error('Render için görünür 3D geometri yok');}
   const camera=view.camera.clone();camera.aspect=width/height;camera.updateProjectionMatrix();scene.updateMatrixWorld(true);
   let renderer,tracer,shaderError=null;
   try{
@@ -81,8 +83,8 @@ async function trace(view,{width=1280,height=720,samples=32,onProgress=()=>{},si
       await new Promise(resolve=>requestAnimationFrame(resolve));
     }
     const uri=renderer.domElement.toDataURL('image/png');if(!uri.startsWith('data:image/png;base64,'))throw Error('Render PNG alınamadı');
-    return {uri,samples:tracer.samples,width,height};
+    const image=new Image();image.src=uri;await image.decode();const check=document.createElement('canvas');check.width=check.height=32;const ctx=check.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0,32,32);const data=ctx.getImageData(0,0,32,32).data;let min=255,max=0;for(let i=0;i<data.length;i+=4){const v=(data[i]+data[i+1]+data[i+2])/3;min=Math.min(min,v);max=Math.max(max,v);}if(max-min<2)throw Error('Render boş veya tek renk çıktı; kamera ve ışıkları kontrol edin');return {uri,samples:tracer.samples,width,height,contrast:max-min};
   }finally{try{tracer?.dispose();}finally{renderer?.dispose();renderer?.forceContextLoss();env.dispose();for(const m of mats)m.dispose();for(const geo of geos)geo.dispose();}}
 }
-g.BudekaPro=Object.freeze({availability,validateGLB,importFile,mount,missingModels,trace});
+g.BudekaPro=Object.freeze({availability,validateGLB,importFile,mount,missingModels,waitForAssets,trace});
 })(window);

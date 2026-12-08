@@ -30,8 +30,11 @@ def main():
     parser.add_argument("--no-browser",action="store_true")
     parser.add_argument("--prepare-pro",action="store_true",help="Install pinned optional GLB/path tracing packages and build the offline bundle")
     args=parser.parse_args()
-    if args.prepare_pro:
-        prepare()
+    if args.prepare_pro or not available():
+        try:
+            prepare()
+        except Exception as exc:
+            raise SystemExit(f'Pro kütüphaneleri yüklenemedi: {exc}. Node.js/npm ve ağ bağlantısını kontrol edin.') from exc
     print("Pro GPU/GLB:", "hazır" if available() else "kurulu değil (python3 serve_budeka.py --prepare-pro)",flush=True)
     handler=functools.partial(StudioHandler,directory=str(ROOT))
     try:

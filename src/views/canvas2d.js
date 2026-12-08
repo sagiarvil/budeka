@@ -1348,6 +1348,7 @@
         c.height = h * dpr;
       }
       const ctx = this.ctx;
+      this._labelBounds=[];
       ctx.save();
       ctx.scale(dpr, dpr);
       ctx.fillStyle = '#FFFFFF';
@@ -1484,7 +1485,7 @@
           const slopeTxt = (baseWall.heightStartMm && baseWall.heightEndMm && baseWall.heightStartMm !== baseWall.heightEndMm)
             ? ` · Eğim ${baseWall.heightStartMm}→${baseWall.heightEndMm}`
             : '';
-          ctx.fillText(`${baseWall.name || 'Duvar'} (${Math.round(wm.len*10)/10} mm aks${slopeTxt})`, 0, 0);
+          this._smartLabel(ctx,`${baseWall.name || 'Duvar'} (${Math.round(wm.len*10)/10} mm aks${slopeTxt})`,0,0,{optional:true});
           ctx.restore();
         }
       }
@@ -1951,7 +1952,7 @@
       ctx.font = `700 ${Math.max(8, 10 * px)}px sans-serif`;
       ctx.textAlign = 'center';
       const labelY = isUpper ? m.d * 0.45 : m.d * 0.58;
-      ctx.fillText(`${m.code} (${m.w})`, 0, labelY);
+      this._smartLabel(ctx,`${m.code} (${m.w})`,0,labelY,{optional:true});
       if (hasNotch) {
         ctx.fillStyle = '#B45309';
         ctx.font = `700 ${Math.max(7, 8.5 * px)}px sans-serif`;
@@ -2004,11 +2005,25 @@
           let rot = Math.atan2(wm.dy, wm.dx);
           if (rot > Math.PI / 2 || rot < -Math.PI / 2) rot += Math.PI;
           ctx.rotate(rot);
-          ctx.fillText(`${Math.round(it.w*10)/10}`, 0, 0);
+          this._smartLabel(ctx,`${Math.round(it.w*10)/10}`,0,0,{optional:true});
           ctx.restore();
         }
         ctx.restore();
       }
+    }
+
+    // Resolve labels in screen coordinates, not in model coordinates.
+    _smartLabel(ctx,text,x,y,{optional=false}={}) {
+      const tm=ctx.getTransform(),dpr=Math.min(window.devicePixelRatio||1,2),px=1/this.cam.scale;
+      const fontSize=Number.parseFloat(ctx.font)||11;
+      const width=ctx.measureText(text).width+6*px,height=fontSize+4*px;
+      for(const offset of [0,-14,14,-28,28,-42,42,-56,56]){
+        const yy=y+offset*px, corners=[[-width/2,-height],[width/2,-height],[width/2,3*px],[-width/2,3*px]].map(([a,b])=>({x:(tm.a*(x+a)+tm.c*(yy+b)+tm.e)/dpr,y:(tm.b*(x+a)+tm.d*(yy+b)+tm.f)/dpr}));
+        const r={x0:Math.min(...corners.map(p=>p.x)),x1:Math.max(...corners.map(p=>p.x)),y0:Math.min(...corners.map(p=>p.y)),y1:Math.max(...corners.map(p=>p.y))};
+        if((this._labelBounds||[]).some(b=>r.x0<b.x1&&r.x1>b.x0&&r.y0<b.y1&&r.y1>b.y0))continue;
+        (this._labelBounds||(this._labelBounds=[])).push(r);ctx.fillText(text,x,yy);return true;
+      }
+      if(!optional){ctx.fillText(text,x,y);return true;}return false;
     }
 
     _drawDimLine(ctx, x1, y1, x2, y2, color) {
@@ -2034,7 +2049,7 @@
       }
       ctx.font = `700 ${11 * px}px sans-serif`;
       ctx.textAlign = 'center';
-      ctx.fillText(`${len} mm`, (x1 + x2) / 2, (y1 + y2) / 2 - 10 * px);
+      this._smartLabel(ctx,`${len} mm`,(x1+x2)/2,(y1+y2)/2-10*px);
       ctx.restore();
     }
 

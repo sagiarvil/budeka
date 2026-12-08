@@ -589,7 +589,7 @@
     toggleRightPanel(tab, forceOpen) {
       const rp = document.getElementById('right-panel');
       if (!rp) return;
-      if (window.innerWidth <= 960) {
+      if(document.body.classList.contains('studio-modern')){rp.classList.remove('mobile-open');if(forceOpen||(tab&&this.store.ui.activeRightTab!==tab))rp.classList.remove('collapsed');else rp.classList.toggle('collapsed');} else if (window.innerWidth <= 960) {
         if (forceOpen) rp.classList.add('mobile-open');
         else rp.classList.toggle('mobile-open');
       } else {
