@@ -150,6 +150,7 @@
       this.project.rooms = detectedRooms;
       if(global.BudekaProject){global.BudekaProject.ensure(this.project);global.BudekaProject.sync(this.project);}
       this.issues = global.ADekoGeometry.detectIssues(this.project);
+      if(global.BudekaPlacement)this.issues.push(...global.BudekaPlacement.warnings(this.project));
       if(global.BudekaFurniture)for(const m of this.project.modules){if(!m.panelConfig)continue;try{if(!global.BudekaFurniture.supports(m))throw Error('Özel panel dolabı engel, eğim veya desteklenmeyen bölme içeriyor');global.BudekaFurniture.panels(m,this.project.globalStyle||{},global.ADekoMaterials);}catch(e){this.issues.push({type:'panel_invalid',severity:'error',moduleIds:[m.id],message:(m.name||m.code)+': '+e.message});}}
       if (walls.length && !walls.some((w) => w.id === this.ui.elevationWallId)) {
         this.ui.elevationWallId = walls[0].id;
@@ -255,95 +256,26 @@
     }
 
     addModuleFromCatalog(catalogId, worldX, worldY) {
-      let created = null;
-      this.mutate((proj) => {
-        let tx = worldX;
-        let ty = worldY;
-        const tempMod = global.ADekoWizards.createModuleFromCatalog(catalogId, { x: 0, y: 0 });
-        if (!tempMod) return;
-
-        // Koordinat verilmediyse odada boş (çakışmasız) bir konum bul
-        if (tx == null || ty == null) {
-          const walls = proj.walls || [];
-          let placedPos = null;
-          let placedRot = 0;
-          const mZ0 = tempMod.z || 0;
-          const mZ1 = mZ0 + (tempMod.h || 720);
-          const hasOverlap = (candMod) => {
-            const candBB = global.ADekoGeometry.getModuleAABB(candMod);
-            return (proj.modules || []).some((other) => {
-              if (other.isDecor) return false;
-              const oZ0 = other.z || 0;
-              const oZ1 = oZ0 + (other.h || 720);
-              if (Math.min(mZ1, oZ1) - Math.max(mZ0, oZ0) <= 25) return false;
-              const obb = global.ADekoGeometry.getModuleAABB(other);
-              return Math.min(candBB.maxX, obb.maxX) - Math.max(candBB.minX, obb.minX) > 10 &&
-                     Math.min(candBB.maxY, obb.maxY) - Math.max(candBB.minY, obb.minY) > 10;
-            });
-          };
-
-          for (const w of walls) {
-            const wm = global.ADekoGeometry.wallMetrics(w);
-            const ht = (w.thickness || 150) / 2;
-            const ix1 = w.x1 + wm.nx * ht;
-            const iy1 = w.y1 + wm.ny * ht;
-            for (let along = 75 + tempMod.w / 2; along <= wm.len - 75 - tempMod.w / 2; along += 100) {
-              const cx = Math.round(ix1 + wm.tx * along);
-              const cy = Math.round(iy1 + wm.ty * along);
-              tempMod.x = cx;
-              tempMod.y = cy;
-              tempMod.rotDeg = wm.angleDeg;
-              if (!hasOverlap(tempMod)) {
-                placedPos = { x: cx, y: cy };
-                placedRot = wm.angleDeg;
-                break;
-              }
-            }
-            if (placedPos) break;
-          }
-
-          if (placedPos) {
-            tx = placedPos.x;
-            ty = placedPos.y;
-          } else {
-            // Duvarlar doluysa odada AABB çakışması olmayan ilk boş ızgara noktasını bul
-            const stepX = Math.max(tempMod.w + 40, 260);
-            const stepY = Math.max(tempMod.d + 40, 360);
-            let gridFound = null;
-            for (let gy = 900; gy <= 4500 && !gridFound; gy += stepY) {
-              for (let gx = 700; gx <= 4500 && !gridFound; gx += stepX) {
-                tempMod.x = gx;
-                tempMod.y = gy;
-                tempMod.rotDeg = 0;
-                if (!hasOverlap(tempMod)) gridFound = { x: gx, y: gy };
-              }
-            }
-            tx = gridFound ? gridFound.x : 1400;
-            ty = gridFound ? gridFound.y : 1400;
-          }
-          var autoRotDeg = placedRot;
-        }
-
-        const mod = global.ADekoWizards.createModuleFromCatalog(catalogId, { x: tx, y: ty, rotDeg: typeof autoRotDeg === 'number' ? autoRotDeg : 0 });
-        if (!mod) return;
-        const cs = proj.companySettings;
-        if (cs) {
-          if (mod.category === 'wall' && cs.upperHeightMm) mod.h = cs.upperHeightMm;
-          if (mod.category === 'wall' && cs.upperDepthMm) mod.d = cs.upperDepthMm;
-          if (mod.category === 'base' && cs.baseHeightMm) mod.h = cs.baseHeightMm;
-          if (mod.category === 'base' && cs.baseDepthMm) mod.d = cs.baseDepthMm;
-          if (mod.category === 'base' && typeof cs.plinthHeightMm === 'number') mod.plinthH = cs.plinthHeightMm;
-        }
-        if (this.ui.snapEnabled) {
-          global.ADekoGeometry.snapModule(mod, proj);
-        }
-        proj.modules.push(mod);
-        created = mod;
-      }, { reason: 'module_added' });
-      if (created) {
-        this.select('module', created.id);
+      const mod=global.ADekoWizards.createModuleFromCatalog(catalogId,{x:0,y:0});
+      if(!mod)return null;
+      const cs=this.project.companySettings||{};
+      if(mod.category==='wall'&&cs.upperHeightMm)mod.h=cs.upperHeightMm;
+      if(mod.category==='wall'&&cs.upperDepthMm)mod.d=cs.upperDepthMm;
+      if(mod.category==='base'&&cs.baseHeightMm)mod.h=cs.baseHeightMm;
+      if(mod.category==='base'&&cs.baseDepthMm)mod.d=cs.baseDepthMm;
+      if(mod.category==='base'&&typeof cs.plinthHeightMm==='number')mod.plinthH=cs.plinthHeightMm;
+      if(worldX==null&&worldY==null){
+        const place=global.BudekaPlacement?.find(mod,this.project);
+        if(!place)return null;
+        Object.assign(mod,place);
+      }else{
+        if(!Number.isFinite(worldX)||!Number.isFinite(worldY))return null;
+        Object.assign(mod,{x:worldX,y:worldY});
+        if(this.ui.snapEnabled)global.ADekoGeometry.snapModule(mod,this.project);
       }
-      return created;
+      this.mutate(p=>p.modules.push(mod),{reason:'module_added'});
+      this.select('module',mod.id);
+      return mod;
     }
 
     addLinkedDimensions() {

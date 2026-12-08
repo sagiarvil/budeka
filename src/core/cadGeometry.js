@@ -341,16 +341,16 @@
       for (let j = i + 1; j < mods.length; j++) {
         const b = mods[j];
         const tb = getModuleTier(b);
-        if (!tiersOverlap(ta, tb)) continue;
+        if (!global.BudekaPlacement && !tiersOverlap(ta, tb)) continue;
         const ab = getModuleAABB(b);
         const ox = Math.min(aa.maxX, ab.maxX) - Math.max(aa.minX, ab.minX);
         const oy = Math.min(aa.maxY, ab.maxY) - Math.max(aa.minY, ab.minY);
-        if (ox > 15 && oy > 15) {
+        if (global.BudekaPlacement ? global.BudekaPlacement.overlap(a,b) : ox > 15 && oy > 15) {
           issues.push({
             type: 'collision',
             severity: 'warn',
             moduleIds: [a.id, b.id],
-            message: `${a.code || a.name} ile ${b.code || b.name} ${Math.round(Math.min(ox, oy))} mm çakışıyor.`
+            message: `${a.code || a.name} ile ${b.code || b.name} izdüşüm ve yükseklik aralığında çakışıyor.`
           });
         }
       }

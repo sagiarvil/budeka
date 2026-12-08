@@ -23,6 +23,7 @@ jobs:
       - run: node tests/studio_wallfinish.cjs
       - run: node tests/studio_cnc_preflight.cjs
       - run: node tests/studio_section.cjs
+      - run: node tests/studio_placement.cjs
 
   browser:
     runs-on: ubuntu-24.04
