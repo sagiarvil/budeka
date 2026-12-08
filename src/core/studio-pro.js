@@ -25,7 +25,8 @@ async function load(buffer){
 }
 function disposeModel(m){const gs=new Set(),ms=new Set(),ts=new Set();m.root.traverse(o=>{if(o.geometry)gs.add(o.geometry);for(const mat of (Array.isArray(o.material)?o.material:[o.material]))if(mat){ms.add(mat);for(const v of Object.values(mat))if(v?.isTexture)ts.add(v);}});for(const x of gs)x.dispose();for(const x of ms)x.dispose();for(const x of ts)x.dispose();}
 function remember(key,model){if(cache.size>=24){const first=cache.keys().next().value;disposeModel(cache.get(first));cache.delete(first);}cache.set(key,model);}
-async function importFile(file,store){
+async function inspectFile(file){api();if(!file||file.size>1350000)throw Error('GLB en fazla 1,35 MB');const buffer=await file.arrayBuffer(),model=await load(buffer);let renderer;try{const T=g.THREE,scene=new T.Scene(),cam=new T.PerspectiveCamera(35,1.5,.001,200),radius=model.size.length()/2;scene.background=new T.Color('#f4f6f5');scene.add(model.root);const center=new T.Vector3(0,model.size.y/2,model.size.z/2);cam.position.copy(center).add(new T.Vector3(1,.8,1.4).normalize().multiplyScalar(Math.max(.1,radius*4)));cam.lookAt(center);scene.add(new T.HemisphereLight(0xffffff,0xbab8b2,2));const light=new T.DirectionalLight(0xffffff,2);light.position.set(2,4,3);scene.add(light);renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(240,160,false);renderer.render(scene,cam);const preview=renderer.domElement.toDataURL('image/png');const fingerprint=Array.from(new Uint8Array(await g.crypto.subtle.digest('SHA-256',buffer)),b=>b.toString(16).padStart(2,'0')).join('');return {fingerprint,w:Math.round(model.size.x*10000)/10,d:Math.round(model.size.z*10000)/10,h:Math.round(model.size.y*10000)/10,preview};}finally{renderer?.dispose();renderer?.forceContextLoss();disposeModel(model);}}
+async function importFile(file,store,metadata=null){
   api();if(!file||file.size>1350000)throw Error('GLB dosyası en fazla 1,35 MB olmalı');
   const buffer=await file.arrayBuffer();validateGLB(buffer);
   const bytes=new Uint8Array(buffer);let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
@@ -41,6 +42,7 @@ async function importFile(file,store){
   const fingerprint=Array.from(new Uint8Array(await g.crypto.subtle.digest('SHA-256',buffer)),b=>b.toString(16).padStart(2,'0')).join('');
   const m={id:g.ADekoWizards.uid('mod'),assetFingerprint:fingerprint,catalogId:'external_glb',code:'GLB',name:file.name.replace(/\.glb$/i,'').slice(0,100),category:'decor',isDecor:true,assetGLB:encoded,w,d,h,z:0,rotDeg:0,wallId:null,...pos,minW:1,minD:1,minH:1,maxW:20000,maxD:20000,maxH:20000,doorCount:0,drawerCount:0,shelfCount:0,dividerCount:0,notches:[]};
   // Keep project JSON portable; prevent localStorage silently overflowing on first import.
+  if(metadata){m.name=metadata.name;m.assetMetadata=metadata;m.code=metadata.sku;m.isDecor=false;m.isStandaloneAppliance=true;const place=g.BudekaPlacement?.find(m,store.project);if(!place)throw Error('Ürün için çakışmasız mahal bulunamadı');Object.assign(m,place);}
   const next=JSON.stringify({...store.project,modules:[...store.project.modules,m]});if(next.length>2200000)throw Error('Proje yerel kayıt sınırına yaklaştı; daha küçük model kullanın');
   store.mutate(p=>p.modules.push(m),{reason:'asset_import'});store.select('module',m.id);return m;
 }
@@ -86,5 +88,5 @@ async function trace(view,{width=1280,height=720,samples=32,onProgress=()=>{},si
     const image=new Image();image.src=uri;await image.decode();const check=document.createElement('canvas');check.width=check.height=32;const ctx=check.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0,32,32);const data=ctx.getImageData(0,0,32,32).data;let min=255,max=0;for(let i=0;i<data.length;i+=4){const v=(data[i]+data[i+1]+data[i+2])/3;min=Math.min(min,v);max=Math.max(max,v);}if(max-min<2)throw Error('Render boş veya tek renk çıktı; kamera ve ışıkları kontrol edin');return {uri,samples:tracer.samples,width,height,contrast:max-min};
   }finally{try{tracer?.dispose();}finally{renderer?.dispose();renderer?.forceContextLoss();env.dispose();for(const m of mats)m.dispose();for(const geo of geos)geo.dispose();}}
 }
-g.BudekaPro=Object.freeze({availability,validateGLB,importFile,mount,missingModels,waitForAssets,trace});
+g.BudekaPro=Object.freeze({availability,validateGLB,inspectFile,importFile,mount,missingModels,waitForAssets,trace});
 })(window);

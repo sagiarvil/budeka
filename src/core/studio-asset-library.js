@@ -1,0 +1,14 @@
+(function(g){'use strict';
+const DB='BUDEKA_ASSET_LIBRARY',STORE='models';
+function open(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:'id'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('Kütüphane başka sekmede kilitli'));});}
+async function tx(mode,fn){const d=await open();try{return await new Promise((res,rej)=>{const t=d.transaction(STORE,mode);let r;try{r=fn(t.objectStore(STORE));}catch(e){t.abort();rej(e);return;}t.oncomplete=()=>res(r?.result);t.onerror=()=>rej(t.error||Error('Kütüphane işlemi başarısız'));t.onabort=()=>rej(t.error||Error('Kütüphane kaydı iptal'));});}finally{d.close();}}
+function metadata(v){const s=k=>{const x=String(v[k]??'').trim();if(!x||x.length>300)throw Error(k+' zorunlu');return x;};const url=new URL(s('source'));if(url.protocol!=='https:')throw Error('Üretici kaynak adresi HTTPS olmalı');const license=s('license');if(!v.permissionConfirmed)throw Error('Model kullanım izni doğrulanmalı');return {manufacturer:s('manufacturer'),sku:s('sku'),name:s('name'),category:s('category'),source:url.href,license,permissionConfirmed:true};}
+async function list(){return (await tx('readonly',s=>s.getAll())).map(({blob,...r})=>r).sort((a,b)=>a.manufacturer.localeCompare(b.manufacturer,'tr')||a.name.localeCompare(b.name,'tr'));}
+async function get(id){const r=await tx('readonly',s=>s.get(id));if(!r)throw Error('Model bulunamadı');return r;}
+async function importBatch(files,manifest){if(!Array.isArray(manifest)||!manifest.length||manifest.length>100)throw Error('Manifest 1–100 ürün içermeli');const byName=new Map();for(const file of files){if(byName.has(file.name))throw Error('Aynı adlı dosya: '+file.name);byName.set(file.name,file);}const existing=await list(),batch=[],ids=new Set(existing.map(x=>x.id));let duplicates=0;
+for(const v of manifest){const meta=metadata(v),file=byName.get(v.file);if(!file||!file.name.toLowerCase().endsWith('.glb'))throw Error('GLB eksik: '+v.file);const info=await g.BudekaPro.inspectFile(file),id=info.fingerprint;if(ids.has(id)){duplicates++;continue;}ids.add(id);batch.push({id,...meta,...info,blob:file,filename:file.name,created:Date.now()});}
+if(existing.length+batch.length>1000)throw Error('Kütüphane 1.000 model sınırını aşıyor');await tx('readwrite',s=>{for(const r of batch)s.add(r);});return {added:batch.length,duplicates};}
+async function place(id,store){const r=await get(id);return g.BudekaPro.importFile(new File([r.blob],r.filename,{type:'model/gltf-binary'}),store,{manufacturer:r.manufacturer,sku:r.sku,name:r.name,category:r.category,source:r.source,license:r.license,permissionConfirmed:true});}
+async function remove(id){await tx('readwrite',s=>s.delete(id));}
+g.BudekaAssetLibrary=Object.freeze({list,metadata,importBatch,place,remove});
+})(window);

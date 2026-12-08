@@ -60,3 +60,23 @@ jobs:
         with:
           python-version: '3.12'
       - run: python tests/studio_team_api.py
+
+  platform-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python prepare_studio_pro.py
+      - run: python tests/studio_team_api.py
+      - run: pip install playwright==1.51.0
+      - run: python -m playwright install chromium
+      - run: python tests/studio_layout.py
