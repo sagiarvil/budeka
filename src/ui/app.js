@@ -752,22 +752,16 @@
       if (walls.length >= 1) {
         if ((this.store.rooms || []).length > 1) { this.toast('Çok odalı projede otomatik mutfak yerleşimi kapalı; modülleri oda içinde elle yerleştirin.'); return; }
         if ((this.store.project.modules || []).length && !global.confirm('Mevcut mobilya yerleşimi değiştirilecek. Devam edilsin mi?')) return;
-        let count = 0;
-        this.store.mutate((proj) => {
-          count = global.ADekoWizards.autoPopulateExistingRoom(proj, mode || 'kitchen');
-        }, { reason: 'magic_auto_populate' });
+        const draft=JSON.parse(JSON.stringify(this.store.project));
+        let count=0;try{count=global.ADekoWizards.autoPopulateExistingRoom(draft,mode||'kitchen');}catch(e){this.toast(e.message);return;}
+        if(count>0)this.store.mutate(proj=>{proj.modules=draft.modules;},{reason:'magic_auto_populate'});
         if (count > 0) {
           this.canvas2d && this.canvas2d.fitView();
           this.toast(`Mevcut duvarlara ${count} modül akıllı yerleştirildi!`);
           return;
         }
       }
-      const maxW = 3600, maxD = 2800, maxH = 2700;
-      const gen = global.ADekoWizards.generateAutoKitchenProject({ shape: 'L', roomW: maxW, roomD: maxD, roomH: maxH, name: this.store.project.meta.name });
-      gen.globalStyle = Object.assign({}, this.store.project.globalStyle);
-      this.store.loadProjectObject(gen);
-      this.canvas2d && this.canvas2d.fitView();
-      this.toast('Sihirli Otomatik Yerleşim uygulandı!');
+      this.toast('Uygun yerleşim bulunamadı; mevcut proje korunuyor.');
     }
 
     saveProjectJSON() {

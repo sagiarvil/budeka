@@ -5,6 +5,8 @@ import functools
 import http.server
 import socketserver
 import webbrowser
+import json
+import studio_assets
 from urllib.parse import urlsplit
 from prepare_studio_pro import available, prepare
 from pathlib import Path
@@ -12,6 +14,34 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 
 class StudioHandler(http.server.SimpleHTTPRequestHandler):
+    def _asset_json(self,code,data):
+        raw=json.dumps(data,ensure_ascii=False).encode()
+        self.send_response(code);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw)
+    def do_GET(self):
+        path=urlsplit(self.path).path
+        if path=='/api/assets/catalog':
+            try:return self._asset_json(200,{'rows':studio_assets.catalogue()})
+            except Exception as e:return self._asset_json(503,{'error':str(e)})
+        if path.startswith('/api/assets/model/'):
+            try:
+                p=studio_assets.model_path(path.rsplit('/',1)[-1])
+                self.send_response(200);self.send_header('Content-Type','model/gltf-binary');self.send_header('Content-Length',str(p.stat().st_size));self.end_headers()
+                with p.open('rb') as source:self.copyfile(source,self.wfile)
+            except (ValueError,FileNotFoundError):self._asset_json(404,{'error':'Yerel model bulunamadı'})
+            return
+        super().do_GET()
+    def do_POST(self):
+        path=urlsplit(self.path).path
+        if path not in ('/api/assets/install','/api/assets/catalog'):return self._asset_json(404,{'error':'İşlem yok'})
+        if self.headers.get('Origin')!='http://'+self.headers.get('Host','') or self.headers.get('Content-Type','').split(';')[0]!='application/json':
+            return self._asset_json(403,{'error':'Aynı kaynak gerekli'})
+        try:
+            n=int(self.headers.get('Content-Length','0'))
+            if not 0<n<=4096:raise ValueError('İstek boyutu')
+            body=json.loads(self.rfile.read(n))
+            if path.endswith('/install'):return self._asset_json(200,studio_assets.install(body['id']))
+            return self._asset_json(200,{'rows':studio_assets.catalogue(refresh=True)})
+        except Exception as e:return self._asset_json(400,{'error':str(e)})
     def translate_path(self,path):
         if urlsplit(path).path=='/vendor/three-bundle.js' and available():
             return str(ROOT/'vendor'/'three-pro-bundle.js')

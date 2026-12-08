@@ -62,6 +62,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python tests/studio_team_api.py
+      - run: python tests/studio_assets.py
 
   platform-smoke:
     strategy:

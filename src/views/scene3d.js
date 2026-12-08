@@ -1063,7 +1063,7 @@
       const bodyD = Math.max(0.1, D - doorT);
 
       // Imported model is actual GLB geometry; never substitute a pretend cabinet.
-      if(mod.assetGLB){global.BudekaPro?.mount(grp,mod,()=>this.requestRebuild());return grp;}
+      if(mod.assetGLB||mod.assetRef){global.BudekaPro?.mount(grp,mod,()=>this.requestRebuild());return grp;}
       // 0. Dekor Objeleri
       if (mod.isDecor) {
         this._buildDecor3D(grp, mod, W, D, H, mats, isWire);
