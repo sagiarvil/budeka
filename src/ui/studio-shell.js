@@ -51,7 +51,7 @@ async function importModel(){
   if(!g.BudekaPro?.availability()){app.toast('GLB için: python3 serve_budeka.py --prepare-pro');return;}
   const input=el('input');input.type='file';input.accept='.glb';input.onchange=async()=>{if(!input.files?.length)return;try{const m=await g.BudekaPro.importFile(input.files[0],store);app.setViewMode('3d');app.toast(m.name+' gerçek 3D model olarak eklendi');}catch(e){app.toast(e.message);}};input.click();
 }
-const wallFinishUI=g.BudekaWallFinishUI(app,store),pbrUI=g.BudekaPBRUI(app,store);
+const wallFinishUI=g.BudekaWallFinishUI(app,store),pbrUI=g.BudekaPBRUI(app,store),sectionUI=g.BudekaSectionUI(app,store);
 function materials(){sidebar.append(note('Proje genelinde malzeme, mahal bazında zemin seramiği.'),grid(button('Renk / kapak / zemin',()=>app.toggleRightPanel('style',true)),button('Mahal seramiği',showTiles),button('Duvar seramiği',()=>wallFinishUI.open()),button('Dolap yüzeyleri',showPanels),button('PBR doku kütüphanesi',()=>pbrUI.open()),tool('Kaplama taraması','hatch')),note('Gerçek üretici doku ve montaj ölçüleri ayrıca doğrulanmalıdır.'));}
 function showTiles(){
   let d=q('#studio-tiles');if(!d){d=el('dialog','studio-help');d.id='studio-tiles';D.body.append(d);}
@@ -109,7 +109,7 @@ function showRender(){
   size.addEventListener('change',()=>{uri=null;save.disabled=true;preview.hidden=true;status.textContent='Yeni çözünürlük seçildi. Oluştur düğmesine basın.';});
   d.append(size,grid(create,save,button('Kapat',()=>d.close())),status,preview);if(!d.open)d.showModal();
 }
-function delivery(){sidebar.append(section('Pafta ve metraj',grid(button('A3 plan PDF',()=>app.exportLayoutPDF()),button('Ölçekli duvar cephesi',()=>wallFinishUI.open()),button('DXF',()=>app.exportDXF()),button('Mahaller / m²',()=>app.showRoomReport()),button('Bağlı tasarım metrajı',showTakeoff))),section('Ticari / üretim',grid(button('Teklif',()=>app.openBTOOL('quote')),button('Kesim listesi',()=>app.openBTOOL('cutlist')),button('Aksesuarlar',()=>app.openBTOOL('hardware')),button('Kesim CSV',()=>app.exportCutlistCSV()))),note('CNC ve üretim çıktıları operatör doğrulaması gerektirir.'));}
+function delivery(){sidebar.append(section('Pafta ve metraj',grid(button('A3 plan PDF',()=>app.exportLayoutPDF()),button('Ölçekli duvar cephesi',()=>wallFinishUI.open()),button('Düşey kesit PDF',()=>sectionUI.open()),button('DXF',()=>app.exportDXF()),button('Mahaller / m²',()=>app.showRoomReport()),button('Bağlı tasarım metrajı',showTakeoff))),section('Ticari / üretim',grid(button('Teklif',()=>app.openBTOOL('quote')),button('Kesim listesi',()=>app.openBTOOL('cutlist')),button('Aksesuarlar',()=>app.openBTOOL('hardware')),button('Kesim CSV',()=>app.exportCutlistCSV()))),note('CNC ve üretim çıktıları operatör doğrulaması gerektirir.'));}
 function uid(){return g.ADekoWizards.uid('work');}
 function jobs(){return store.project.workItems||[];}
 function mutateJobs(fn){store.mutate(p=>{if(!Array.isArray(p.workItems))p.workItems=[];fn(p.workItems);},{reason:'work_edit'});workDirty=true;if(stage==='work')renderWork();}
