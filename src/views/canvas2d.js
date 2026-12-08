@@ -247,8 +247,8 @@
           }
           if (lockedX && lockedY) break;
         }
-        if (!lockedX) x = Math.round(x / 50) * 50;
-        if (!lockedY) y = Math.round(y / 50) * 50;
+        if (!lockedX) x = Math.round(x * 10) / 10;
+        if (!lockedY) y = Math.round(y * 10) / 10;
       }
       return { x, y };
     }
@@ -451,29 +451,31 @@
       const curLen = Math.hypot(dx, dy);
       const tx = curLen > 1 ? dx / curLen : 1;
       const ty = curLen > 1 ? dy / curLen : 0;
-      draft.x2 = Math.round(draft.x1 + tx * lenMm);
-      draft.y2 = Math.round(draft.y1 + ty * lenMm);
+      draft.x2 = draft.x1 + tx * lenMm;
+      draft.y2 = draft.y1 + ty * lenMm;
     }
 
     handleKeyDown(e) {
       // Duvar çiziminde sayısal ölçü girişi (örn. 3200 + Enter)
       if (this.wallDraft && this.mode === 'plan') {
-        if (/^[0-9]$/.test(e.key)) {
-          this.wallDraft.typedDigits = (this.wallDraft.typedDigits || '') + e.key;
-          this._applyTypedDraftLength(this.wallDraft, parseInt(this.wallDraft.typedDigits, 10));
+        if (/^[0-9.,]$/.test(e.key)) {
+          const key = e.key === ',' ? '.' : e.key;
+          if(key === '.' && (this.wallDraft.typedDigits || '').includes('.')) return true;
+          this.wallDraft.typedDigits = (this.wallDraft.typedDigits || '') + key;
+          this._applyTypedDraftLength(this.wallDraft, Number(this.wallDraft.typedDigits));
           this.requestDraw();
           return true;
         }
         if (e.key === 'Backspace' && this.wallDraft.typedDigits) {
           this.wallDraft.typedDigits = this.wallDraft.typedDigits.slice(0, -1);
           if (this.wallDraft.typedDigits) {
-            this._applyTypedDraftLength(this.wallDraft, parseInt(this.wallDraft.typedDigits, 10));
+            this._applyTypedDraftLength(this.wallDraft, Number(this.wallDraft.typedDigits));
           }
           this.requestDraw();
           return true;
         }
         if (e.key === 'Enter' && this.wallDraft.typedDigits) {
-          const lenMm = Math.max(300, parseInt(this.wallDraft.typedDigits, 10));
+          const lenMm = Math.max(300, Number(this.wallDraft.typedDigits));
           this._applyTypedDraftLength(this.wallDraft, lenMm);
           const nx2 = this.wallDraft.x2;
           const ny2 = this.wallDraft.y2;
@@ -492,22 +494,24 @@
 
       // Ölçü çiziminde referans noktasından itibaren sayısal ölçü girişi (örn. 1250 + Enter)
       if (this.measureDraft && this.mode === 'plan') {
-        if (/^[0-9]$/.test(e.key)) {
-          this.measureDraft.typedDigits = (this.measureDraft.typedDigits || '') + e.key;
-          this._applyTypedDraftLength(this.measureDraft, parseInt(this.measureDraft.typedDigits, 10));
+        if (/^[0-9.,]$/.test(e.key)) {
+          const key = e.key === ',' ? '.' : e.key;
+          if(key === '.' && (this.measureDraft.typedDigits || '').includes('.')) return true;
+          this.measureDraft.typedDigits = (this.measureDraft.typedDigits || '') + key;
+          this._applyTypedDraftLength(this.measureDraft, Number(this.measureDraft.typedDigits));
           this.requestDraw();
           return true;
         }
         if (e.key === 'Backspace' && this.measureDraft.typedDigits) {
           this.measureDraft.typedDigits = this.measureDraft.typedDigits.slice(0, -1);
           if (this.measureDraft.typedDigits) {
-            this._applyTypedDraftLength(this.measureDraft, parseInt(this.measureDraft.typedDigits, 10));
+            this._applyTypedDraftLength(this.measureDraft, Number(this.measureDraft.typedDigits));
           }
           this.requestDraw();
           return true;
         }
         if (e.key === 'Enter' && this.measureDraft.typedDigits) {
-          const lenMm = Math.max(10, parseInt(this.measureDraft.typedDigits, 10));
+          const lenMm = Math.max(10, Number(this.measureDraft.typedDigits));
           this._applyTypedDraftLength(this.measureDraft, lenMm);
           this.store.mutate((proj) => {
             proj.dimensions = proj.dimensions || [];
@@ -676,10 +680,7 @@
         proj.walls.push({
           id: global.ADekoWizards.uid('wall'),
           name: 'D' + idx + ' Duvarı',
-          x1: Math.round(x1),
-          y1: Math.round(y1),
-          x2: Math.round(x2),
-          y2: Math.round(y2),
+          x1, y1, x2, y2,
           thickness: 150,
           height: 2700
         });
@@ -990,7 +991,7 @@
         this.wallDraft.x2 = sp.x;
         this.wallDraft.y2 = sp.y;
         if (this.wallDraft.typedDigits) {
-          this._applyTypedDraftLength(this.wallDraft, parseInt(this.wallDraft.typedDigits, 10));
+          this._applyTypedDraftLength(this.wallDraft, Number(this.wallDraft.typedDigits));
         }
         this.requestDraw();
       } else if (this.measureDraft && this.mode === 'plan') {
@@ -1000,7 +1001,7 @@
           const dy = (sp.x !== this.measureDraft.x1 || sp.y !== this.measureDraft.y1) ? (sp.y - this.measureDraft.y1) : (wp.y - this.measureDraft.y1);
           this.measureDraft.x2 = this.measureDraft.x1 + dx;
           this.measureDraft.y2 = this.measureDraft.y1 + dy;
-          this._applyTypedDraftLength(this.measureDraft, parseInt(this.measureDraft.typedDigits, 10));
+          this._applyTypedDraftLength(this.measureDraft, Number(this.measureDraft.typedDigits));
         } else {
           this.measureDraft.x2 = sp.x;
           this.measureDraft.y2 = sp.y;
@@ -2063,7 +2064,7 @@
           let rot = Math.atan2(wm.dy, wm.dx);
           if (rot > Math.PI / 2 || rot < -Math.PI / 2) rot += Math.PI;
           ctx.rotate(rot);
-          ctx.fillText(`${Math.round(it.w)}`, 0, 0);
+          ctx.fillText(`${Math.round(it.w*10)/10}`, 0, 0);
           ctx.restore();
         }
         ctx.restore();
@@ -2072,7 +2073,7 @@
 
     _drawDimLine(ctx, x1, y1, x2, y2, color) {
       const px = 1 / this.cam.scale;
-      const len = Math.round(Math.hypot(x2 - x1, y2 - y1));
+      const len = Math.round(Math.hypot(x2 - x1, y2 - y1)*10)/10;
       ctx.save();
       ctx.strokeStyle = color || '#DC2626';
       ctx.fillStyle = color || '#DC2626';

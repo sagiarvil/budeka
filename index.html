@@ -5,18 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex,nofollow" />
   <title>BUDEKA Pro — [Çizim1] · 2D/3D Parametrik Mutfak &amp; CNC CAD/CAM</title>
-  <link rel="stylesheet" href="src/ui/styles.css?v=202612082000" />
+  <link rel="stylesheet" href="src/ui/styles.css?v=studio-v3" />
 </head>
 <body>
   <div class="adeko-shell">
     <!-- 1. PENCERE BAŞLIK ÇUBUĞU -->
     <div class="win-titlebar">
       <div class="win-title-left">
-        <span class="budeka-icon-17">B17</span>
-        <span>BUDEKA Pro -</span>
+        <span class="budeka-icon-17">B</span>
+        <span>BUDEKA Studio</span>
         <input id="project-title-input" class="project-title-input" type="text" value="Çizim1 — Modern L-Tipi Mutfak" aria-label="Proje Adı" />
       </div>
       <div class="win-title-right">
+        <span id="studio-save-state" role="status"></span>
+        <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.openHomeDemo()">Örnek daire</button>
+        <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.showRoomReport()">Mahaller</button>
+        <button class="btn-sec" type="button" aria-pressed="false" onclick="const on=document.body.classList.toggle('studio-advanced');this.setAttribute('aria-pressed',String(on));this.textContent=on?'Temel araçlar':'Gelişmiş araçlar'">Gelişmiş araçlar</button>
         <select id="preset-select" class="tool-select" aria-label="Hazır Şablon Seç"></select>
         <button class="btn-primary-cad" type="button" onclick="window.BUDEKAAppInstance.runMagicAutoKitchen()" title="Seçili odaya otomatik mutfak kur">Sihirli Yerleşim</button>
         <button class="btn-sec mobile-drawer-btn" id="btn-toggle-right" type="button" onclick="window.BUDEKAAppInstance.toggleRightPanel()">Özellikler</button>
@@ -95,7 +99,7 @@
       </div>
 
       <!-- Grup 4: Sorgu, BTOOL & CNC CAM -->
-      <div class="tb-group">
+      <div class="tb-group studio-advanced-group">
         <button class="tb-icon-btn" data-view="cutlist" type="button" onclick="window.BUDEKAAppInstance.openBTOOL('cutlist')" title="BTOOL Kesim &amp; Maliyet Listesi">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
           <span>BTOOL Kesim</span>
@@ -111,7 +115,7 @@
       <!-- SOL DİKEY İKON & ADEKO ARŞİV PANELİ (Daraltılabilir: 178px / 40px) -->
       <aside class="rail-toolbar rail-left" id="left-rail" aria-label="Sol Araç Çubuğu ve ADeko Modül Arşivi">
         <div class="rail-head">
-          <span class="rail-head-title">ADeko Arşivi</span>
+          <span class="rail-head-title">Ürün kütüphanesi</span>
           <button class="rail-collapse-btn" type="button" onclick="window.BUDEKAAppInstance.toggleLeftRail()" title="Sol Paneli Daralt / Genişlet">◀</button>
         </div>
         <div class="rail-sec-label">MİMARİ ÇİZİM</div>
@@ -581,18 +585,18 @@
 
   <div id="toast-banner" class="toast-banner hidden"></div>
 
-  <script src="vendor/three-bundle.js?v=202612081950"></script>
-  <script src="src/core/materials.js?v=202612081950"></script>
-  <script src="src/catalog/moduleCatalog.js?v=202612081950"></script>
-  <script src="src/core/cadGeometry.js?v=202612081950"></script>
-  <script src="src/core/wizards.js?v=202612081950"></script>
-  <script src="src/core/store.js?v=202612081955"></script>
-  <script src="src/views/canvas2d.js?v=202612082000"></script>
-  <script src="src/views/scene3d.js?v=202612081950"></script>
-  <script src="src/cam/cutlistEngine.js?v=202612081950"></script>
-  <script src="src/cam/cncEngine.js?v=202612081950"></script>
-  <script src="src/core/budeka-adeko-core.js?v=202612081950"></script>
-  <script src="src/core/budeka-studio-engine.js?v=202612081950"></script>
-  <script src="src/ui/app.js?v=202612081950"></script>
+  <script src="vendor/three-bundle.js?v=studio-v3"></script>
+  <script src="src/core/materials.js?v=studio-v3"></script>
+  <script src="src/catalog/moduleCatalog.js?v=studio-v3"></script>
+  <script src="src/core/cadGeometry.js?v=studio-v3"></script>
+  <script src="src/core/wizards.js?v=studio-v3"></script>
+  <script src="src/core/store.js?v=studio-v3"></script>
+  <script src="src/views/canvas2d.js?v=studio-v3"></script>
+  <script src="src/views/scene3d.js?v=studio-v3"></script>
+  <script src="src/cam/cutlistEngine.js?v=studio-v3"></script>
+  <script src="src/cam/cncEngine.js?v=studio-v3"></script>
+  <script src="src/core/budeka-adeko-core.js?v=studio-v3"></script>
+  <script src="src/core/budeka-studio-engine.js?v=studio-v3"></script>
+  <script src="src/ui/app.js?v=studio-v3"></script>
 </body>
 </html>

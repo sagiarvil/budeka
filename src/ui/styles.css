@@ -1033,3 +1033,17 @@ button, input, select {
     overflow: visible !important;
   }
 }
+
+/* Studio: temel çalışma alanı; üretim araçları gelişmiş görünümde. */
+body:not(.studio-advanced) .studio-advanced-group{display:none}
+.win-titlebar{background:#f9fafb;color:#263747;border-bottom:1px solid #dfe5eb}
+.win-title-right{flex-wrap:wrap;gap:6px}
+#studio-save-state{font-size:11px;color:#526477;white-space:nowrap}
+#studio-save-state.save-error{color:#a32727;font-weight:700}
+#studio-room-report{border:1px solid #cbd5e1;border-radius:14px;padding:24px;min-width:min(440px,85vw);box-shadow:0 12px 48px #0f172a22;color:#243341;background:#fff}
+#studio-room-report::backdrop{background:#25344955}
+#studio-room-report h2{font-size:18px;margin:0 0 16px}
+.studio-room-row{display:flex;gap:12px;align-items:center;margin:8px 0;padding:8px;border-bottom:1px solid #e5e7eb}
+.studio-room-row input{flex:1;min-width:0;border:1px solid #cbd5e1;border-radius:6px;padding:8px}
+.studio-room-row span{font-size:13px;white-space:nowrap}
+#studio-room-report>button{margin-top:12px}

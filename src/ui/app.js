@@ -713,9 +713,35 @@
       this.toast(`Özel modül "${code}" kaydedildi ve sahneye eklendi!`);
     }
 
+    openHomeDemo() {
+      if (!global.confirm('Örnek daire ayrı bir proje olarak açılacak. Önce mevcut projenizi JSON olarak kaydedin. Devam?')) return;
+      this.store.loadProjectObject(global.ADekoWizards.buildHomeDemo());
+      this.setViewMode('2d');this.canvas2d.fitView();this.scene3d?.setCameraPreset('iso');
+      this.toast('Örnek daire açıldı');
+    }
+
+    showRoomReport() {
+      let dialog=document.getElementById('studio-room-report');
+      if(!dialog){dialog=document.createElement('dialog');dialog.id='studio-room-report';document.body.append(dialog);}
+      dialog.replaceChildren();
+      const title=document.createElement('h2');title.textContent='Mahal metrajı';dialog.append(title);
+      const rooms=this.store.rooms||[];
+      if(!rooms.length){const msg=document.createElement('p');msg.textContent='Kapalı mahal bulunamadı.';dialog.append(msg);}
+      for(const room of rooms){
+        const row=document.createElement('div');row.className='studio-room-row';
+        const input=document.createElement('input');input.value=room.name;input.setAttribute('aria-label','Mahal adı');
+        input.addEventListener('change',()=>this.store.mutate(p=>{p.roomMeta[room.id]={...(p.roomMeta[room.id]||{}),name:input.value.trim()||room.name};}));
+        const label=document.createElement('span');label.textContent=room.netAreaM2==null?'Net alan doğrulanamadı':room.netAreaM2.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+' m² net';
+        row.append(input,label);dialog.append(row);
+      }
+      const close=document.createElement('button');close.className='btn-primary-cad';close.textContent='Kapat';close.onclick=()=>dialog.close();dialog.append(close);if(!dialog.open)dialog.showModal();
+    }
+
     runMagicAutoKitchen(mode) {
       const walls = this.store.project.walls || [];
       if (walls.length >= 1) {
+        if ((this.store.rooms || []).length > 1) { this.toast('Çok odalı projede otomatik mutfak yerleşimi kapalı; modülleri oda içinde elle yerleştirin.'); return; }
+        if ((this.store.project.modules || []).length && !global.confirm('Mevcut mobilya yerleşimi değiştirilecek. Devam edilsin mi?')) return;
         let count = 0;
         this.store.mutate((proj) => {
           count = global.ADekoWizards.autoPopulateExistingRoom(proj, mode || 'kitchen');
@@ -803,6 +829,8 @@
         titleInput.value = (this.store.project.meta && this.store.project.meta.name) || '';
       }
       this._renderToolbarState();
+      const saveState = document.getElementById('studio-save-state');
+      if (saveState) { saveState.textContent=this.store.storageError?'Yerel kayıt başarısız — JSON yedek alın':'Yerel kayıt hazır'; saveState.classList.toggle('save-error',!!this.store.storageError); }
       this._renderViewportLayout();
       this._renderCatalog();
       this._renderInspector();
@@ -963,12 +991,16 @@
               <input id="prop-mod-name" value="${escHtml(entity.name)}" />
             </div>
             <div class="prop-row">
-              <div class="prop-field"><label>Genişlik W (mm)</label><input id="prop-mod-w" type="number" step="10" min="${entity.minW || 150}" max="${entity.maxW || 3200}" value="${entity.w}" /></div>
-              <div class="prop-field"><label>Derinlik D (mm)</label><input id="prop-mod-d" type="number" step="10" min="${entity.minD || 120}" max="${entity.maxD || 1300}" value="${entity.d}" /></div>
+              <div class="prop-field"><label>Genişlik W (mm)</label><input id="prop-mod-w" type="number" step="0.1" min="${entity.minW || 150}" max="${entity.maxW || 3200}" value="${entity.w}" /></div>
+              <div class="prop-field"><label>Derinlik D (mm)</label><input id="prop-mod-d" type="number" step="0.1" min="${entity.minD || 120}" max="${entity.maxD || 1300}" value="${entity.d}" /></div>
             </div>
             <div class="prop-row">
-              <div class="prop-field"><label>Yükseklik H (mm)</label><input id="prop-mod-h" type="number" step="10" min="${entity.minH || 250}" max="${entity.maxH || 2800}" value="${entity.h}" /></div>
-              <div class="prop-field"><label>Zemin Kotu Z (mm)</label><input id="prop-mod-z" type="number" step="10" min="0" max="2400" value="${entity.z || 0}" /></div>
+              <div class="prop-field"><label>Yükseklik H (mm)</label><input id="prop-mod-h" type="number" step="0.1" min="${entity.minH || 250}" max="${entity.maxH || 2800}" value="${entity.h}" /></div>
+              <div class="prop-field"><label>Zemin Kotu Z (mm)</label><input id="prop-mod-z" type="number" step="0.1" min="0" max="2400" value="${entity.z || 0}" /></div>
+            </div>
+            <div class="prop-row">
+              <div class="prop-field"><label>X (mm)</label><input id="prop-mod-x" type="number" step="0.1" value="${entity.x}" /></div>
+              <div class="prop-field"><label>Y (mm)</label><input id="prop-mod-y" type="number" step="0.1" value="${entity.y}" /></div>
             </div>
             <div class="prop-row">
               <div class="prop-field"><label>Kapak Adedi</label><input id="prop-mod-doors" type="number" min="0" max="6" value="${entity.doorCount || 0}" /></div>
@@ -979,7 +1011,7 @@
               <div class="prop-field"><label>Dikey Ara Bölme</label><input id="prop-mod-divs" type="number" min="0" max="4" value="${entity.dividerCount || 0}" /></div>
             </div>
             <div class="prop-row">
-              <div class="prop-field"><label>Açı (°)</label><input id="prop-mod-rot" type="number" step="15" value="${Math.round(entity.rotDeg || 0)}" /></div>
+              <div class="prop-field"><label>Açı (°)</label><input id="prop-mod-rot" type="number" step="0.1" value="${entity.rotDeg || 0}" /></div>
               <div class="prop-field">
                 <label>Menteşe Yönü</label>
                 <select id="prop-mod-hinge">
@@ -1146,10 +1178,13 @@
       if (selType === 'module' && entity) {
         const bindNum = (id, key) => {
           document.getElementById(id)?.addEventListener('change', (e) => {
-            const val = parseFloat(e.target.value);
-            if (!isNaN(val)) this.store.mutate((p) => { const m = p.modules.find((x) => x.id === entity.id); if (m) m[key] = val; });
+            const val = Number(e.target.value);
+            if (e.target.value.trim()==='' || !Number.isFinite(val) || !e.target.validity.valid) {e.target.value=entity[key]??0;this.toast('Geçersiz ölçü veya değer');return;}
+            this.store.mutate((p) => { const m=p.modules.find(x=>x.id===entity.id); if(m){m[key]=val;if(['x','y','rotDeg'].includes(key))m.wallId=null;} });
           });
         };
+        bindNum('prop-mod-x','x');
+        bindNum('prop-mod-y','y');
         bindNum('prop-mod-w', 'w');
         bindNum('prop-mod-d', 'd');
         bindNum('prop-mod-h', 'h');
@@ -1179,8 +1214,8 @@
             const w = p.walls.find((x) => x.id === entity.id);
             if (!w) return;
             const wm = global.ADekoGeometry.wallMetrics(w);
-            w.x2 = Math.round(w.x1 + wm.tx * nextLen);
-            w.y2 = Math.round(w.y1 + wm.ty * nextLen);
+            w.x2 = w.x1 + wm.tx * nextLen;
+            w.y2 = w.y1 + wm.ty * nextLen;
           });
         });
       } else if (selType === 'opening' && entity) {

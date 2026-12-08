@@ -341,6 +341,29 @@
     };
   }
 
+  // Daire örneği: ortak duvarlar tek kayıt, her birleşim düğümü açıkça tanımlı.
+  function buildHomeDemo() {
+    const p = generateAutoKitchenProject({shape:'L',name:'BUDEKA Studio — 3+1 Daire'});
+    p.meta.customer=''; p.walls=[]; p.openings=[]; p.modules=[]; p.columns=[]; p.mepPoints=[]; p.dimensions=[]; p.roomMeta={};
+    const xs=[0,3600,6600,10400], ys=[0,3400,7800];
+    function wall(x1,y1,x2,y2,t){const id=uid('wall');p.walls.push({id,name:'D'+(p.walls.length+1),x1,y1,x2,y2,thickness:t,height:2700});return id;}
+    for(let j=0;j<ys.length;j++)for(let i=0;i<xs.length-1;i++)wall(xs[i],ys[j],xs[i+1],ys[j],j===1?120:200);
+    for(let i=0;i<xs.length;i++)for(let j=0;j<ys.length-1;j++)wall(xs[i],ys[j],xs[i],ys[j+1],i===0||i===3?200:120);
+    // Koridor ve kapılar: örnek şematik yerleşim, gerçek keşif ölçüsü değildir.
+    for(const a of p.walls.filter(a=>a.y1===3400&&a.y2===3400))p.openings.push({id:uid('op'),wallId:a.id,type:'door',offsetMm:Math.abs(a.x2-a.x1)-1050,widthMm:900,heightMm:2100,sillMm:0,label:'Oda kapısı'});
+    for(const a of p.walls.filter(a=>a.y1===0&&a.y2===0))p.openings.push({id:uid('op'),wallId:a.id,type:'window',offsetMm:500,widthMm:1400,heightMm:1200,sillMm:900,label:'Pencere'});
+    for(const [id,x,y] of [['base_sink_80',850,100],['base_3dr_60',1550,100],['base_oven_60',2150,100],['bath_vanity_100',4500,100],['wardrobe_hinged_100',7800,100],['tv_console_200',1800,7600],['wardrobe_slide_180',5100,7600]]){
+      const m=createModuleFromCatalog(id,{x,y,rotDeg:y===7600?180:0});if(m)p.modules.push(m);
+    }
+    const names=['Mutfak','Banyo','Yatak odası','Salon','Çalışma odası','Çocuk odası'];
+    for(const room of global.ADekoGeometry.detectClosedRooms(p.walls)){
+      const i=xs.findIndex((v,i)=>i<3&&room.centroid.x>=v&&room.centroid.x<xs[i+1]);
+      const j=room.centroid.y<ys[1]?0:1;
+      if(i>=0)p.roomMeta[room.id]={name:names[j*3+i]};
+    }
+    return p;
+  }
+
   function getPresetProjects() {
     return [
       {
@@ -629,7 +652,7 @@
     return nextModules.length;
   }
 
-  global.ADekoWizards = {
+  global.ADekoWizards = { buildHomeDemo,
     uid,
     createModuleFromCatalog,
     defaultGlobalStyle,

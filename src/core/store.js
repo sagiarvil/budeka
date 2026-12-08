@@ -90,8 +90,9 @@
     _saveToStorage() {
       try {
         global.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.project));
+        this.storageError = false;
       } catch (_e) {
-        // Storage quota dolarsa sessizce devam et
+        this.storageError = true;
       }
     }
 

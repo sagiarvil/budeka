@@ -638,12 +638,12 @@
    */
   function detectClosedRooms(walls) {
     if (!walls || walls.length < 3) return [];
-    const snapKey = (x, y) => `${Math.round(x / 20) * 20}_${Math.round(y / 20) * 20}`;
+    const snapKey = (x, y) => `${Math.round(x * 10)}_${Math.round(y * 10)}`;
     const nodes = new Map();
     const getOrAddNode = (x, y) => {
-      const rx = Math.round(x / 20) * 20;
-      const ry = Math.round(y / 20) * 20;
-      const k = `${rx}_${ry}`;
+      const rx = x;
+      const ry = y;
+      const k = snapKey(x, y);
       if (!nodes.has(k)) nodes.set(k, { id: k, x: rx, y: ry, edges: [] });
       return nodes.get(k);
     };
@@ -673,7 +673,7 @@
       const cycle = [];
       let curr = startEdge;
       let guard = 0;
-      while (curr && !curr.used && guard++ < 48) {
+      while (curr && !curr.used && guard++ <= halfEdges.length) {
         curr.used = true;
         cycle.push(curr);
         const targetNode = curr.to;
@@ -692,13 +692,22 @@
           const sig = pts.map((p) => snapKey(p.x, p.y)).sort().join('|');
           if (!seenCycles.has(sig)) {
             seenCycles.add(sig);
-            const avgH = Math.round(cycle.reduce((s, e) => s + (e.wall.height || 2700), 0) / cycle.length);
+            const avgH = cycle.reduce((s, e) => s + (e.wall.height || 2700), 0) / cycle.length;
+            // Net yüz: merkez hattından iç duvar yüzüne ofset. Kavisli veya karmaşık geometride kesin net metraj iddiası yok.
+            const lines = cycle.map(e => { const dx=e.to.x-e.from.x, dy=e.to.y-e.from.y, len=Math.hypot(dx,dy), t=(e.wall.thickness || 150)/2; return {a:{x:e.from.x-dy/len*t,y:e.from.y+dx/len*t},b:{x:e.to.x-dy/len*t,y:e.to.y+dx/len*t}}; });
+            const inner = lines.map((l,i)=>{const prev=lines[(i+lines.length-1)%lines.length];return lineIntersection(prev.a,prev.b,l.a,l.b,true,true) || l.a;});
+            const net = polygonMetrics(inner);
+            const convex = pts.every((p,i)=>{const q=pts[(i+1)%pts.length],r=pts[(i+2)%pts.length];return (q.x-p.x)*(r.y-q.y)-(q.y-p.y)*(r.x-q.x)>=-0.01;});
+            const netValid = convex && !cycle.some(e=>e.wall.curveMm) && net.signedArea>0 && net.areaMm2<=metrics.areaMm2 && inner.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
             rooms.push({
               id: `room_${rooms.length + 1}`,
               name: `Mahal ${rooms.length + 1}`,
               polygon: pts,
-              areaM2: metrics.areaM2,
-              perimeterM: metrics.perimeterM,
+              areaM2: netValid ? net.areaM2 : metrics.areaM2,
+              centerlineAreaM2: metrics.areaM2,
+              netAreaM2: netValid ? net.areaM2 : null,
+              perimeterM: netValid ? net.perimeterM : metrics.perimeterM,
+              netPolygon: netValid ? inner : null,
               centroid: metrics.centroid,
               ceilingHeightMm: avgH
             });

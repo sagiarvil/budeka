@@ -302,8 +302,9 @@
             this.store.mutate((proj) => {
               const m = proj.modules.find((x) => x.id === modId);
               if (!m) return;
-              m.x = Math.round(obj.position.x * 1000);
-              m.y = Math.round(obj.position.z * 1000);
+              m.x = Math.round(obj.position.x * 10000)/10;
+              m.y = Math.round(obj.position.z * 10000)/10;
+              m.wallId = null;
               if (this.store.ui.snapEnabled) global.ADekoGeometry.snapModule(m, proj);
             }, { reason: '3d_gizmo_move' });
           });
@@ -345,7 +346,13 @@
         e.preventDefault();
         const catId = e.dataTransfer && e.dataTransfer.getData('text/adeko-module');
         if (catId) {
-          this.store.addModuleFromCatalog(catId, 1600, 1200);
+          const rect = dom.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          const pointer = new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1, 1-(e.clientY-rect.top)/rect.height*2);
+          this.raycaster.setFromCamera(pointer, this.camera);
+          const hit = new THREE.Vector3();
+          if (!this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0), hit)) return;
+          this.store.addModuleFromCatalog(catId, Math.round(hit.x*10000)/10, Math.round(hit.z*10000)/10);
         }
       });
 
