@@ -16,8 +16,10 @@
     const parts = [];
 
     function pushPart(mod, partName, group, matName, thickness, lengthMm, widthMm, qty, edges, grainLock, note) {
-      const L = Math.max(40, Math.round(lengthMm));
-      const W = Math.max(40, Math.round(widthMm));
+      if(![lengthMm,widthMm,thickness].every(Number.isFinite)||lengthMm<=0||widthMm<=0||thickness<=0||!Number.isInteger(qty)||qty<=0)throw new RangeError((mod.name||mod.code)+': '+partName+' parça ölçüsü geçersiz');
+      const L = Math.round(lengthMm*10)/10;
+      const W = Math.round(widthMm*10)/10;
+      if(L<=0||W<=0)throw new RangeError('Parça çözünürlük sınırının altında');
       // Kenar bandı: edges = [Ust, Alt, Sol, Sag] ('0.8', '2', '-')
       let edgeM = 0;
       if (edges[0] !== '-') edgeM += (L / 1000) * qty;
@@ -53,8 +55,9 @@
           parts.push({moduleId:mod.id,moduleCode:mod.code,moduleName:mod.name,partName:p.name,group:p.group,material:p.material,thickness:p.thickness,lengthMm:p.lengthMm,widthMm:p.widthMm,qty:1,areaM2:p.lengthMm*p.widthMm/1e6,edges:p.edges,edgeLabel:p.edges.join('/'),edgeMeters,grainLock:p.grainLock,note:'Ortak panel geometrisi; CNC delikleri doğrulanmadı',customPanel:true,unitMaterialPrice:p.unitMaterialPrice});
         }continue;
       }
-      const bodyD = Math.max(120, mod.d - BOARD_T);
-      const innerW = Math.max(80, mod.w - BOARD_T * 2);
+      const bodyD = mod.d - BOARD_T;
+      const innerW = mod.w - BOARD_T * 2;
+      if(![mod.w,mod.d,mod.h].every(Number.isFinite)||bodyD<=0||innerW<=0||mod.h<=BOARD_T*2)throw new RangeError((mod.name||mod.code)+': gövde ölçüleri geçersiz');
       const notches = mod.notches || [];
       const noteParts = [];
       if (notches.length) {
@@ -67,7 +70,7 @@
 
       if (mod.appliance !== 'fridge_cabinet') {
         const topOverSide = (project.companySettings && project.companySettings.joineryRule) === 'TOP_OVER_SIDE';
-        const sideH = topOverSide ? Math.max(80, mod.h - BOARD_T * 2) : mod.h;
+        const sideH = topOverSide ? mod.h - BOARD_T * 2 : mod.h;
         const horizW = topOverSide ? mod.w : innerW;
         // Yan dikmeler
         pushPart(mod, 'Yan Dikme', 'body', bodyMat.name, BOARD_T, sideH, bodyD, 2, ['0.8', '0.8', '0.8', '-'], bodyMat.grain, notchNote);
@@ -101,15 +104,15 @@
       if ((mod.doorCount || 0) > 0 && !mod.openShelf) {
         const doorLabel = `${doorColor.name} (${doorStyle.name.split(' ')[0]})`;
         let doorH = mod.h - 4;
-        if (mod.appliance === 'fridge_cabinet') doorH = Math.max(250, mod.h - 1740);
-        if (mod.appliance === 'tall_oven_mw') doorH = Math.max(250, mod.h - 1780);
+        if (mod.appliance === 'fridge_cabinet') doorH = mod.h - 1740;
+        if (mod.appliance === 'tall_oven_mw') doorH = mod.h - 1780;
         if (mod.liftDoor) {
-          pushPart(mod, 'Kalkar Çift Kapak', 'door', doorLabel, BOARD_T, Math.round(doorH / 2) - 3, mod.w - 4, 2, ['2', '2', '2', '2'], doorColor.grain, 'Aventos HF');
+          pushPart(mod, 'Kalkar Çift Kapak', 'door', doorLabel, BOARD_T, doorH / 2 - 3, mod.w - 4, 2, ['2', '2', '2', '2'], doorColor.grain, 'Aventos HF');
         } else if (mod.sliding) {
-          const dw = Math.round(mod.w / mod.doorCount) + 22;
+          const dw = mod.w / mod.doorCount + 22;
           pushPart(mod, 'Sürgü Kapak Kanadı', 'door', doorLabel, BOARD_T, mod.h - 35, dw, mod.doorCount, ['2', '2', '2', '2'], doorColor.grain, 'Alüminyum Ray');
         } else {
-          const dw = Math.round((mod.w - 3 * (mod.doorCount + 1)) / mod.doorCount);
+          const dw = (mod.w - 3 * (mod.doorCount + 1)) / mod.doorCount;
           pushPart(mod, 'Dolap Kapağı', 'door', doorLabel, BOARD_T, doorH, dw, mod.doorCount, ['2', '2', '2', '2'], doorColor.grain, '');
         }
       }
@@ -118,10 +121,10 @@
       if ((mod.drawerCount || 0) > 0 && mod.doorCount === 0) {
         const doorLabel = `${doorColor.name} (${doorStyle.name.split(' ')[0]})`;
         const dc = mod.drawerCount;
-        const dh = Math.round((mod.h - 4 * (dc + 1)) / dc);
+        const dh = (mod.h - 4 * (dc + 1)) / dc;
         pushPart(mod, 'Çekmece Klapa (Ön)', 'door', doorLabel, BOARD_T, dh, mod.w - 4, dc, ['2', '2', '2', '2'], doorColor.grain, '');
-        pushPart(mod, 'Çekmece Yanları', 'body', bodyMat.name, BOARD_T, Math.max(100, bodyD - 60), Math.min(180, dh - 35), dc * 2, ['0.8', '-', '-', '-'], false, '');
-        pushPart(mod, 'Çekmece Tabanı (8mm)', 'back', 'Beyaz MDF Arkalık (8mm)', BACK_T, innerW - 70, Math.max(100, bodyD - 80), dc, ['-', '-', '-', '-'], false, '');
+        pushPart(mod, 'Çekmece Yanları', 'body', bodyMat.name, BOARD_T, bodyD - 60, Math.min(180, dh - 35), dc * 2, ['0.8', '-', '-', '-'], false, '');
+        pushPart(mod, 'Çekmece Tabanı (8mm)', 'back', 'Beyaz MDF Arkalık (8mm)', BACK_T, innerW - 70, bodyD - 80, dc, ['-', '-', '-', '-'], false, '');
       }
     }
 

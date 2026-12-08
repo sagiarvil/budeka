@@ -139,7 +139,7 @@
       const detectedRooms = global.ADekoGeometry.detectClosedRooms(walls);
       // Room ordinal IDs are display-only. Match prior metadata by boundary identity.
       const previous=(this.project.rooms||[]).filter(r=>r.boundaryKey);
-      if(previous.length){const byKey=new Map(previous.map(r=>[r.boundaryKey,this.project.roomMeta[r.id]]));const next={};for(const r of detectedRooms){if(byKey.has(r.boundaryKey)&&byKey.get(r.boundaryKey))next[r.id]=byKey.get(r.boundaryKey);}this.project.roomMeta=next;}
+      if(previous.length){const byKey=new Map(previous.map(r=>[r.boundaryKey,this.project.roomMeta[r.id]]));const detached=new Map(Array.isArray(this.project.detachedRoomMeta)?this.project.detachedRoomMeta:[]);const active=new Set(detectedRooms.map(r=>r.boundaryKey));for(const [key,meta]of byKey)if(meta&&!active.has(key))detached.set(key,meta);const next={};for(const r of detectedRooms){const meta=byKey.get(r.boundaryKey)||detached.get(r.boundaryKey);if(meta){next[r.id]=meta;detached.delete(r.boundaryKey);}}this.project.detachedRoomMeta=[...detached].slice(-100);this.project.roomMeta=next;}
       for (const r of detectedRooms) {
         const meta = this.project.roomMeta[r.id];
         if (meta && meta.name) r.name = meta.name;

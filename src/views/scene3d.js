@@ -1036,8 +1036,8 @@
 
       if(mod.panelConfig&&global.BudekaFurniture){
         try{const M=global.ADekoMaterials,config=mod.panelConfig,panels=global.BudekaFurniture.panels(mod,style,M),body=M.byId(M.BODY_MATERIALS,config.bodyId),door=M.byId(M.DOOR_COLORS,config.doorId);
-          const mat=(cfg,base)=>{const m=base.clone();m.map=cfg.grain?this.texFactory.getWood(cfg.color,cfg.grainDark,false):null;m.color.set(m.map?0xffffff:cfg.color);m.bumpMap=m.map?this.texFactory.getPBRBump('wood'):null;m.roughness=cfg.roughness||.55;return m;};const bm=mat(body,mats.bodyMat),dm=mat(door,mats.doorMat);
-          for(const p of panels){if(p.group==='door'){if(hideDoors)continue;const left=mod.hingeSide!=='R',pivot=new THREE.Group();pivot.position.set((p.x+(left?-p.sx/2:p.sx/2))*S,p.y*S,p.z*S);pivot.rotation.y=(left?-1:1)*(mod.openAngle||0)*Math.PI/180;this._buildStyledDoorLeaf(pivot,p.sx*S,p.sy*S,p.sz*S,(left?p.sx/2:-p.sx/2)*S,0,0,'flat',dm,mats,isWire,left?'right':'left',mod.category==='wall');grp.add(pivot);}else this._addBox(grp,p.sx*S,p.sy*S,p.sz*S,p.x*S,p.y*S,p.z*S,bm,isWire);}
+          const mat=(cfg,base)=>{const m=base.clone();m.map=cfg.grain?this.texFactory.getWood(cfg.color,cfg.grainDark,false):null;m.color.set(m.map?0xffffff:cfg.color);m.bumpMap=m.map?this.texFactory.getPBRBump('wood'):null;m.roughness=cfg.roughness||.55;return m;};const bm=mat(body,mats.bodyMat),dm=mat(door,mats.doorMat),backMat=mats.bodyMat.clone();backMat.map=null;backMat.bumpMap=null;backMat.color.set('#F3F4F6');
+          for(const p of panels){if(p.group==='door'){if(hideDoors)continue;const left=mod.hingeSide!=='R',pivot=new THREE.Group();pivot.position.set((p.x+(left?-p.sx/2:p.sx/2))*S,p.y*S,p.z*S);pivot.rotation.y=(left?-1:1)*(mod.openAngle||0)*Math.PI/180;this._buildStyledDoorLeaf(pivot,p.sx*S,p.sy*S,p.sz*S,(left?p.sx/2:-p.sx/2)*S,0,0,'flat',dm,mats,isWire,left?'right':'left',mod.category==='wall');grp.add(pivot);}else this._addBox(grp,p.sx*S,p.sy*S,p.sz*S,p.x*S,p.y*S,p.z*S,p.group==='back'?backMat:bm,isWire);}
         }catch(e){console.warn('Panel geometri hatası:',e.message);}return grp;
       }
       const W = mod.w * S;
