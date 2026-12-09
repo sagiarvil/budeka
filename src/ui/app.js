@@ -136,6 +136,7 @@
     _bindGlobalEvents() {
       this._initMenus();
       this._initCommandLine();
+      this._initSketchUpVCB();
       this._renderPinnedModules();
       window.addEventListener('click', (e) => {
         const ctx = document.getElementById('context-menu');
@@ -275,10 +276,110 @@
       }
     }
 
+    _initSketchUpVCB() {
+      const vcb = document.getElementById('sketchup-vcb-input');
+      if (!vcb) return;
+      vcb.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const raw = vcb.value.trim();
+        if (!raw || !global.BudekaProSuite) return;
+        const unit = this.store.ui.displayUnit || 'cm';
+        const parsed = global.BudekaProSuite.parseVCB(raw, unit);
+        if (!parsed) {
+          this.toast('Ölçü formatı anlaşılamadı (ör: 380;300, 80, *3 veya /3)');
+          return;
+        }
+        // 1. SketchUp Çoğaltma (*3) ve Eşit Bölme (/3)
+        if (parsed.kind === 'array_mul' || parsed.kind === 'array_div') {
+          const added = global.BudekaProSuite.applyLinearArray(this.store, this.store.ui.lastMoveInfo, parsed.kind, parsed.count);
+          if (added > 0) {
+            this.toast(`SketchUp Dizi Kopyalama (${raw}): ${added} adet modül eşit aralıkla yerleştirildi.`);
+          } else {
+            this.toast('Dizi kopyalama (*3 veya /3) için önce bir modülü sürükleyerek taşıyın veya Ctrl+Sürükle ile kopyalayın.');
+          }
+          vcb.value = '';
+          vcb.blur();
+          return;
+        }
+        // 2. Aktif çizim taslağı varsa ona uygula
+        if (this.canvas2d) {
+          const c2 = this.canvas2d;
+          if (c2.wallDraft && parsed.kind === 'single') {
+            c2.wallDraft.typedDigits = String(parsed.mm);
+            c2._finishLinearDraft('wall');
+            vcb.value = ''; vcb.blur();
+            return;
+          }
+          if (c2.guideDraft && parsed.kind === 'single') {
+            c2.guideDraft.typedDigits = String(parsed.mm);
+            c2._finishLinearDraft('tape_guide');
+            vcb.value = ''; vcb.blur();
+            return;
+          }
+          if (c2.measureDraft && parsed.kind === 'single') {
+            c2.measureDraft.typedDigits = String(parsed.mm);
+            c2._finishLinearDraft('measure');
+            vcb.value = ''; vcb.blur();
+            return;
+          }
+          if (c2.cadDraft && c2.cadDraft.tool === 'rect' && parsed.kind === 'pair') {
+            this.store.addCadEntity({
+              type: 'rect',
+              x1: c2.cadDraft.x1,
+              y1: c2.cadDraft.y1,
+              x2: c2.cadDraft.x1 + parsed.aMm,
+              y2: c2.cadDraft.y1 + parsed.bMm
+            });
+            c2.cadDraft = null;
+            this.setActiveTool('select');
+            vcb.value = ''; vcb.blur();
+            return;
+          }
+        }
+        // 3. Seçili öğe varsa boyutlandır, yoksa En;Boy girilmişse yeni ölçülü oda kur
+        const sel = this.store.getSelectedEntity();
+        const selType = this.store.ui.selectedType;
+        if (sel && selType === 'module') {
+          this.store.mutate((proj) => {
+            const m = proj.modules.find((x) => x.id === sel.id);
+            if (!m) return;
+            if (parsed.kind === 'single') m.w = Math.max(150, Math.min(3200, parsed.mm));
+            else if (parsed.kind === 'pair') { m.w = Math.max(150, parsed.aMm); m.d = Math.max(120, parsed.bMm); }
+            else if (parsed.kind === 'triple') { m.w = Math.max(150, parsed.aMm); m.d = Math.max(120, parsed.bMm); m.h = Math.max(200, parsed.cMm); }
+          }, { reason: 'vcb_resize_module' });
+          this.toast(`${sel.code} ölçüsü VCB üzerinden güncellendi.`);
+        } else if (sel && selType === 'wall' && parsed.kind === 'single') {
+          this.store.mutate((proj) => {
+            const w = proj.walls.find((x) => x.id === sel.id);
+            if (!w || parsed.mm < 300) return;
+            const wm = global.ADekoGeometry.wallMetrics(w);
+            w.x2 = Math.round(w.x1 + wm.tx * parsed.mm);
+            w.y2 = Math.round(w.y1 + wm.ty * parsed.mm);
+          }, { reason: 'vcb_resize_wall' });
+          this.toast('Duvar uzunluğu VCB üzerinden güncellendi.');
+        } else if (sel && (selType === 'cad' || selType === 'solid') && parsed.kind === 'single') {
+          const res = global.BudekaProSuite.applyPushPull(this.store, { type: selType, entity: sel }, parsed.mm);
+          this.toast(res.message);
+        } else if (parsed.kind === 'pair' || parsed.kind === 'triple') {
+          const wMm = Math.max(500, parsed.aMm);
+          const dMm = Math.max(500, parsed.bMm);
+          const hMm = parsed.kind === 'triple' ? Math.max(1800, parsed.cMm) : 2700;
+          const proj = global.ADekoWizards.buildEmptyRoomProject({ name: 'Hızlı Ölçülü Oda', width: wMm, depth: dMm, height: hMm, thickness: 150 });
+          this.store.loadProjectObject(proj);
+          this.canvas2d?.fitView();
+          this.toast(`VCB ile ${global.BudekaProSuite.formatLength(wMm, unit)} × ${global.BudekaProSuite.formatLength(dMm, unit)} oda oluşturuldu.`);
+        }
+        vcb.value = '';
+        vcb.blur();
+      });
+    }
+
     _initMenus() {
       const MENUS = {
         dosya: [
-          { label: 'Yeni Oda / Çizim Sihirbazı', sc: 'Ctrl+N', fn: () => this.openRoomWizard() },
+          { label: 'Yeni Boş Sayfa & Hızlı Oda Ölçüsü…', sc: 'Ctrl+N', fn: () => this.proUI ? this.proUI.openQuickBlankPage() : this.openRoomWizard() },
+          { label: 'Yeni Oda / 4 Duvar Çizim Sihirbazı…', fn: () => this.openRoomWizard() },
           { label: 'Proje Aç (.bdk.json)…', sc: 'Ctrl+O', fn: () => document.getElementById('open-project-input')?.click() },
           { label: 'Kaydet (.bdk.json)', sc: 'Ctrl+S', fn: () => this.saveProjectJSON() },
           { label: 'Merkezi proje arşivi', fn: () => this.openCloudProjects() },
@@ -328,7 +429,11 @@
           { label: 'Odaya Asma Tavan + Gizli LED Ekle', fn: () => this.addDropCeilingToActiveRoom() },
           { label: 'Tavan Spot Işık Yerleştir', fn: () => this.setActiveTool('light') },
           { sep: true },
-          { label: 'Su & Gider Tesisatı', fn: () => this.setActiveTool('mep_water') },
+          { label: 'SketchUp Push/Pull (İt / Çek · P)', sc: 'P', fn: () => this.setActiveTool('pushpull') },
+          { label: 'SketchUp Şerit Metre / Rehber Çizgisi', sc: 'T', fn: () => this.setActiveTool('tape_guide') },
+          { sep: true },
+          { label: 'Gelen / Giden Atık Su Tesisatı', fn: () => this.setActiveTool('mep_water') },
+          { label: 'Baca (Davlumbaz / Ocak Aksı)', fn: () => this.setActiveTool('mep_flue') },
           { label: 'Doğalgaz Noktası', fn: () => this.setActiveTool('mep_gas') },
           { label: 'Elektrik Prizi', fn: () => this.setActiveTool('mep_socket') }
         ],
@@ -342,7 +447,8 @@
           { label: 'Banyo & TV Üniteleri…', fn: () => this.openModuleDialog('bath') },
           { label: 'Dekor & Aydınlatma…', fn: () => this.openModuleDialog('decor') },
           { sep: true },
-          { label: 'Sihirli Otomatik Mutfak Yerleşimi', fn: () => this.runMagicAutoKitchen('kitchen') },
+          { label: 'ADeko 17 Otomatik Mutfak Parametreleri & Alternatifler…', fn: () => this.proUI ? this.proUI.openAutoKitchenDialog() : this.runMagicAutoKitchen('kitchen') },
+          { label: 'Hızlı Tek Tık Otomatik Mutfak', fn: () => this.runMagicAutoKitchen('kitchen') },
           { label: 'Sihirli Otomatik Gardırop Yerleşimi', fn: () => this.runMagicAutoKitchen('wardrobe') }
         ],
         degistir: [
@@ -374,6 +480,10 @@
           { label: 'Render Fotoğrafı İndir (PNG)', fn: () => this.downloadRenderPNG() }
         ],
         ayarlar: [
+          { label: 'ADeko 22 Gövde & Arkalık Ayarları (Kanallı/Faturalı/Çakma)…', fn: () => this.proUI?.openCarcassConfigurator() },
+          { label: 'ADeko 17 Malzeme & Kapak Yöneticisi (Katman/Nesne)…', fn: () => this.proUI?.openMaterialManager() },
+          { label: 'SketchUp Model Info, Birimler & Kısayollar…', fn: () => this.proUI?.openModelInfoModal() },
+          { sep: true },
           { label: 'Katman Yöneticisi (LAYERS)…', fn: () => this.openLayersModal() },
           { label: 'Firma Ayarları (Standart Ölçüler)…', fn: () => this.openCompanySettings() },
           { label: 'Tek Tuşla Giydirme & Malzemeler', fn: () => this.toggleRightPanel('style', true) },
@@ -384,6 +494,8 @@
           { label: 'Otomatik Taç Aç/Kapat', fn: () => this.toggleGlobalFlag('autoCrown') }
         ],
         sorgu: [
+          { label: 'adekoCAM — Ürün / Parça / Kapak Üretim Stüdyosu…', fn: () => this.proUI?.openAdekoCamStudio('urun') },
+          { sep: true },
           { label: 'BTOOL — Kesim & Maliyet Listesi', fn: () => this.openBTOOL('cutlist') },
           { label: '2D Plaka Kesim Optimizasyonu', fn: () => this.openBTOOL('plates') },
           { label: 'CNC Delik & MPR / CIX / G-Code', fn: () => this.openBTOOL('cnc') },
@@ -484,6 +596,13 @@
         else if (cmd === 'obj') this.export3D('obj');
         else if (cmd === 'stl') this.export3D('stl');
         else if (cmd === 'sihir' || cmd === 'magic') this.runMagicAutoKitchen('kitchen');
+        else if (cmd === '_lopen' || cmd === 'lopen' || cmd === 'kapak') this.store.toggleDoorsGlobal();
+        else if (cmd === 'arkalik' || cmd === 'arkalık' || cmd === 'govde' || cmd === 'gövde') this.proUI?.openCarcassConfigurator();
+        else if (cmd === 'adekocam' || cmd === 'urun' || cmd === 'ürün') this.proUI?.openAdekoCamStudio('urun');
+        else if (cmd === 'otomutfak' || cmd === 'alternatif') this.proUI?.openAutoKitchenDialog();
+        else if (cmd === 'pushpull' || cmd === 'itcek') this.setActiveTool('pushpull');
+        else if (cmd === 'rehber' || cmd === 'tape' || cmd === 'guide') this.setActiveTool('tape_guide');
+        else if (cmd === 'baca' || cmd === 'flue') this.setActiveTool('mep_flue');
         else if (cmd === 'firma' || cmd === 'ayarlar') this.openCompanySettings();
         else this.toast(`Komut anlaşıldı: "${cmd}" — (duvar, line, rec, circle, trim, extend, extrude, tavan, katman, btool, cnc, render, dxf, glb)`);
         inp.blur();
@@ -826,11 +945,17 @@
         });
       } else if (act === 'mirror') this.store.mirrorSelected();
       else if (act === 'duplicate') this.store.duplicateSelected();
-      else if (act === 'toggle_door') {
-        this.store.mutate((proj) => {
-          const m = proj.modules.find((x) => x.id === this.store.ui.selectedId);
-          if (m) m.openAngle = (m.openAngle || 0) > 10 ? 0 : 65;
-        });
+      else if (act === 'carcass') {
+        this.proUI?.openCarcassConfigurator();
+      } else if (act === 'toggle_door') {
+        if (this.scene3d && ['3d', 'split'].includes(this.store.ui.viewMode) && this.store.ui.selectedId) {
+          this.scene3d.animateModuleDoorToggle(this.store.ui.selectedId);
+        } else {
+          this.store.mutate((proj) => {
+            const m = proj.modules.find((x) => x.id === this.store.ui.selectedId);
+            if (m) m.openAngle = (m.openAngle || 0) > 10 ? 0 : 65;
+          });
+        }
       } else if (act === 'delete') this.store.deleteSelected();
     }
 
@@ -989,6 +1114,10 @@
 
       if (tab === 'style') {
         this._renderStyleInspector(body);
+        return;
+      }
+      if (tab === 'tray') {
+        this.proUI?.renderSketchUpTray(body);
         return;
       }
 
@@ -1663,7 +1792,10 @@
           column: 'Kolon Ekle: Odaya yapısal kolon ekle (modüle temas ederse otomatik kertme uygular).',
           mep_water: 'Su & Gider: Duvara sıhhi tesisat noktası yerleştirin.',
           mep_gas: 'Doğalgaz: Duvara doğalgaz/ocak noktası yerleştirin.',
+          mep_flue: 'Baca (ADeko MEP): Davlumbaz ve ocak referansı için duvara baca noktası yerleştirin.',
           mep_socket: 'Elektrik Prizi: Duvara priz noktası yerleştirin.',
+          pushpull: 'SketchUp İt / Çek (P): 2D şekli 3D katıya yükseltin veya duvara tıklayarak pencere boşluğu açın.',
+          tape_guide: 'SketchUp Şerit Metre (T): İlk noktayı tıklayıp mesafe girerek kesikli yardımcı rehber çizgisi oluşturun.',
           measure: 'Ölçü Çiz: İki nokta tıklayarak kalıcı mm ölçüsü ekleyin.',
           line: 'Çizgi (LINE): Başlangıç/bitiş tıkla veya mm yazıp Enter ile çiz. Esc bitirir.',
           polyline: 'Çoklu Çizgi (PLINE): Köşeleri tıkla. C ile kapat, Enter/Sağ tık bitirir.',

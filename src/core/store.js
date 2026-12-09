@@ -41,6 +41,13 @@
         activeRightTab: 'properties',
         activeBottomTab: 'summary',
         cursorWorld: { x: 0, y: 0 },
+        displayUnit: 'cm',
+        cameraProjection: 'perspective',
+        showHumanScale: false,
+        show3DModuleCodes: true,
+        materialAssignScope: 'layer',
+        eyedropperActive: false,
+        lastMoveInfo: null,
         lastToast: ''
       };
       this.init();
@@ -62,6 +69,12 @@
       }
       if (!proj.roomMeta || typeof proj.roomMeta !== 'object') proj.roomMeta = {};
       if(!Array.isArray(proj.workItems))proj.workItems=[];
+      if (!Array.isArray(proj.guides)) proj.guides = [];
+      if (!Array.isArray(proj.camCustomParts)) proj.camCustomParts = [];
+      if (!Array.isArray(proj.camDoorOrders)) proj.camDoorOrders = [];
+      if (!Array.isArray(proj.camBatchModules)) proj.camBatchModules = [];
+      if (!proj.camStage) proj.camStage = 'projeler';
+      if (global.BudekaProSuite) global.BudekaProSuite.ensureDefaultScenes(proj);
     }
 
     init() {
@@ -488,6 +501,23 @@
         }
       }, { reason: 'align_modules' });
       return count;
+    }
+
+    addGuideLine(gSpec) {
+      if (!gSpec) return null;
+      const item = Object.assign({ id: global.ADekoWizards.uid('guide') }, gSpec);
+      this.mutate((proj) => {
+        if (!Array.isArray(proj.guides)) proj.guides = [];
+        proj.guides.push(item);
+      }, { reason: 'guide_added' });
+      return item;
+    }
+
+    clearGuides() {
+      const cnt = ((this.project && this.project.guides) || []).length;
+      if (!cnt) return 0;
+      this.mutate((proj) => { proj.guides = []; }, { reason: 'guides_cleared' });
+      return cnt;
     }
 
     addCadEntity(ent) {

@@ -234,8 +234,16 @@
       this.scene = new THREE.Scene();
       this.scene.background = new THREE.Color('#E9EEF4');
 
-      this.camera = new THREE.PerspectiveCamera(42, w / h, 0.05, 80);
-      this.camera.position.set(4.5, 3.2, 4.8);
+      this.perspCamera = new THREE.PerspectiveCamera(42, w / h, 0.05, 80);
+      this.perspCamera.position.set(4.5, 3.2, 4.8);
+      const halfFrustum = 3.2;
+      this.orthoCamera = new THREE.OrthographicCamera(
+        -halfFrustum * (w / h), halfFrustum * (w / h), halfFrustum, -halfFrustum, -40, 80
+      );
+      this.orthoCamera.position.copy(this.perspCamera.position);
+      this.camera = this.perspCamera;
+      this._camAnim = null;
+      this._doorTweens = new Map();
 
       this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
       this.renderer.setSize(w, h);
@@ -347,6 +355,52 @@
       });
       dom.addEventListener('pointercancel', () => { this.pointerDownPos = null; });
 
+      // ADeko 17 & SketchUp 3D Çift Tık (_LOPEN Kapak Aç/Kapat Animasyonu) ve Sağ Tık Bağlam Menüsü
+      dom.addEventListener('dblclick', (e) => {
+        const hitModId = this._pickModuleIdAt(e);
+        if (hitModId) {
+          this.store.select('module', hitModId);
+          this.animateModuleDoorToggle(hitModId);
+        }
+      });
+      dom.addEventListener('contextmenu', (e) => {
+        const hitModId = this._pickModuleIdAt(e);
+        if (hitModId && global.BUDEKAAppInstance) {
+          e.preventDefault();
+          this.store.select('module', hitModId);
+          const mod = (this.store.project.modules || []).find((m) => m.id === hitModId);
+          if (mod) global.BUDEKAAppInstance._showContextMenu(e.clientX, e.clientY, mod);
+        }
+      });
+
+      // ADeko 17 Fare Navigasyonu: Ctrl + Sol Sürükle = Orbit, Ctrl + Shift + Sol Sürükle = Zoom
+      this._adekoNav = null;
+      dom.addEventListener('pointerdown', (e) => {
+        if (e.ctrlKey && e.shiftKey && e.button === 0) {
+          this._adekoNav = { mode: 'zoom', startY: e.clientY, startDist: this.camera.position.distanceTo(this.controls.target) };
+          if (this.controls) this.controls.enabled = false;
+        }
+      }, true);
+      window.addEventListener('pointermove', (e) => {
+        if (!this._adekoNav) return;
+        const dy = e.clientY - this._adekoNav.startY;
+        const factor = Math.max(0.25, Math.min(3.5, 1 + dy * 0.006));
+        if (this.camera.isOrthographicCamera) {
+          this.camera.zoom = Math.max(0.2, Math.min(6, 1 / factor));
+          this.camera.updateProjectionMatrix();
+        } else {
+          const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+          this.camera.position.copy(this.controls.target).addScaledVector(dir, Math.max(0.6, Math.min(22, this._adekoNav.startDist * factor)));
+        }
+        this._needsRender = true;
+      });
+      window.addEventListener('pointerup', () => {
+        if (this._adekoNav) {
+          this._adekoNav = null;
+          if (this.controls) this.controls.enabled = true;
+        }
+      });
+
       // Katalog sürükle-bırak 3D sahneye doğrudan bırakma
       dom.addEventListener('dragover', (e) => e.preventDefault());
       dom.addEventListener('drop', (e) => {
@@ -375,11 +429,73 @@
       if (this.isDisposed) return;
       const w = Math.max(100, this.container.clientWidth);
       const h = Math.max(100, this.container.clientHeight);
-      this.camera.aspect = w / h;
-      this.camera.updateProjectionMatrix();
+      const aspect = w / h;
+      if (this.perspCamera) {
+        this.perspCamera.aspect = aspect;
+        this.perspCamera.updateProjectionMatrix();
+      }
+      if (this.orthoCamera) {
+        const halfF = 3.2;
+        this.orthoCamera.left = -halfF * aspect;
+        this.orthoCamera.right = halfF * aspect;
+        this.orthoCamera.top = halfF;
+        this.orthoCamera.bottom = -halfF;
+        this.orthoCamera.updateProjectionMatrix();
+      }
       this.renderer.setSize(w, h);
       if (this.composer) this.composer.setSize(w, h);
       this._needsRender = true;
+    }
+
+    setProjectionMode(mode) {
+      const wantOrtho = mode === 'orthographic';
+      const nextCam = wantOrtho ? this.orthoCamera : this.perspCamera;
+      if (!nextCam || this.camera === nextCam) return;
+      nextCam.position.copy(this.camera.position);
+      nextCam.quaternion.copy(this.camera.quaternion);
+      if (wantOrtho) {
+        const dist = Math.max(1.2, this.camera.position.distanceTo(this.controls.target));
+        nextCam.zoom = Math.max(0.35, Math.min(5, 4.2 / dist));
+      }
+      nextCam.updateProjectionMatrix();
+      this.camera = nextCam;
+      if (this.controls) {
+        this.controls.object = nextCam;
+        this.controls.update();
+      }
+      if (this.transformControls) {
+        this.transformControls.camera = nextCam;
+      }
+      if (this.composer && this.composer.passes && this.composer.passes[0]) {
+        this.composer.passes[0].camera = nextCam;
+      }
+      this.store.ui.cameraProjection = wantOrtho ? 'orthographic' : 'perspective';
+      this._needsRender = true;
+    }
+
+    animateModuleDoorToggle(modId) {
+      const mod = (this.store.project.modules || []).find((m) => m.id === modId);
+      if (!mod) return;
+      const from = mod.openAngle || 0;
+      const to = from > 10 ? 0 : 68;
+      this._doorTweens.set(modId, { from, to, start: performance.now(), duration: 280 });
+      this._needsRender = true;
+    }
+
+    _pickModuleIdAt(e) {
+      const rect = this.renderer.domElement.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      this.camera.updateMatrixWorld();
+      this.raycaster.setFromCamera(ndc, this.camera);
+      const hits = this.raycaster.intersectObjects(Array.from(this.moduleMeshes.values()), true);
+      if (!hits.length) return null;
+      let obj = hits[0].object;
+      while (obj && !obj.userData.moduleId) obj = obj.parent;
+      return (obj && obj.userData.moduleId) || null;
     }
 
     _handlePick(e) {
@@ -403,6 +519,20 @@
           obj = obj.parent;
         }
         if (obj && obj.userData.moduleId) {
+          if (this.store.ui.activeTool === 'pushpull' && global.BudekaProSuite) {
+            const mod = (this.store.project.modules || []).find((m) => m.id === obj.userData.moduleId);
+            if (mod) {
+              const vcbEl = document.getElementById('sketchup-vcb-input');
+              const parsed = vcbEl && vcbEl.value.trim() ? global.BudekaProSuite.parseVCB(vcbEl.value, this.store.ui.displayUnit) : null;
+              const nextH = (parsed && parsed.kind === 'single') ? parsed.mm : mod.h + 120;
+              const res = global.BudekaProSuite.applyPushPull(this.store, { type: 'module', entity: mod }, nextH);
+              global.BUDEKAAppInstance?.toast(res.message);
+            }
+            return;
+          }
+          if (typeof this.onModulePicked === 'function' && this.onModulePicked(obj.userData.moduleId)) {
+            return;
+          }
           this.store.select('module', obj.userData.moduleId);
           return;
         }
@@ -524,19 +654,50 @@
         cz = ((minY + maxY) / 2) * S;
         span=Math.max(4,(maxX-minX)*S,(maxY-minY)*S);
       }
-      this.controls.target.set(cx, 0.95, cz);
+      let tx = cx, ty = 0.95, tz = cz;
+      let px = cx, py = 1.45, pz = cz + 4.2;
+      const dist = Math.max(4.2, span * 1.25);
       if (preset === 'eye') {
-        this.camera.position.set(cx - 0.5, 1.65, cz + 2.5);
+        px = cx - 0.5; py = 1.65; pz = cz + 2.5;
       } else if (preset === 'front') {
-        this.camera.position.set(cx, 1.45, cz + 4.2);
+        px = cx; py = 1.35; pz = cz + dist;
+      } else if (preset === 'back') {
+        px = cx; py = 1.35; pz = cz - dist;
+      } else if (preset === 'left') {
+        px = cx - dist; py = 1.35; pz = cz;
+      } else if (preset === 'right') {
+        px = cx + dist; py = 1.35; pz = cz;
       } else if (preset === 'top') {
-        this.camera.position.set(cx,Math.max(6.2,span*1.65),cz+0.25);
+        px = cx; py = Math.max(6.2, span * 1.65); pz = cz + 0.05;
+      } else if (preset === 'bottom') {
+        px = cx; py = -Math.max(4.5, span * 1.2); pz = cz + 0.05;
       } else {
-        // İzometrik ADeko açısı (mutfak L/U köşesini tam çerçeveler)
-        this.controls.target.set(cx + 0.25, 0.95, cz - 0.35);
-        const factor=Math.max(1,span/4);this.camera.position.set(cx-1.35*factor,0.95+1.6*factor,cz+2.95*factor);
+        // İzometrik ADeko / SketchUp açısı
+        tx = cx + 0.25; ty = 0.95; tz = cz - 0.35;
+        const factor = Math.max(1, span / 4);
+        px = cx - 1.35 * factor; py = 0.95 + 1.6 * factor; pz = cz + 2.95 * factor;
+      }
+      this.controls.target.set(tx, ty, tz);
+      this.camera.position.set(px, py, pz);
+      if (this.camera.isOrthographicCamera) {
+        this.camera.zoom = Math.max(0.45, Math.min(4.0, 4.4 / Math.max(2.5, span)));
+        this.camera.updateProjectionMatrix();
       }
       this.controls.update();
+      this._needsRender = true;
+    }
+
+    animateToPreset(preset, durationMs = 340) {
+      const startPos = this.camera.position.clone();
+      const startTarget = this.controls.target.clone();
+      this.setCameraPreset(preset);
+      const endPos = this.camera.position.clone();
+      const endTarget = this.controls.target.clone();
+      if (durationMs <= 0) return;
+      this.camera.position.copy(startPos);
+      this.controls.target.copy(startTarget);
+      this._camAnim = { startPos, endPos, startTarget, endTarget, start: performance.now(), duration: durationMs };
+      this._needsRender = true;
     }
 
     captureSnapshotPNG(scaleMult, targetWidth, targetHeight) {
@@ -697,8 +858,95 @@
         this._buildUnderCabinetLeds(proj);
       }
 
+      // 5b. ADeko 17 3D Zemin Modül Kodu Etiketleri (BZD, EV80, FR60...)
+      if (ui.show3DModuleCodes && !isRender && layerVis('modules')) {
+        this._build3DModuleCodeLabels(proj);
+      }
+
+      // 5c. SketchUp 180 cm İnsan Ölçeği Rehber Figürü
+      if (ui.showHumanScale && !isRender) {
+        this._buildHumanScaleFigure(proj);
+      }
+
       // 6. Seçili Modül Vurgusu
       this.updateSelectionHighlight();
+    }
+
+    _build3DModuleCodeLabels(proj) {
+      for (const m of proj.modules || []) {
+        if (m.isDecor || (m.z || 0) >= 1000) continue;
+        const text = `${m.code || 'MOD'}`;
+        const key = 'lbl3d_' + text;
+        let tex = this.texFactory.cache.get(key);
+        if (!tex) {
+          const c = document.createElement('canvas');
+          c.width = 160; c.height = 56;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = 'rgba(255,255,255,0.88)';
+          ctx.strokeStyle = '#1f6b5c';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.roundRect(4, 4, 152, 48, 10);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '700 22px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(text, 80, 29);
+          tex = new THREE.CanvasTexture(c);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          this.texFactory.cache.set(key, tex);
+        }
+        const rad = -(m.rotDeg || 0) * Math.PI / 180;
+        const frontDist = (m.d + 135) * S;
+        const lx = m.x * S + Math.sin(-rad) * frontDist;
+        const lz = m.y * S + Math.cos(-rad) * frontDist;
+        const plane = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.32, 0.11),
+          new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })
+        );
+        plane.rotation.x = -Math.PI / 2;
+        plane.rotation.z = rad;
+        plane.position.set(lx, 0.008, lz);
+        this.rootGroup.add(plane);
+      }
+    }
+
+    _buildHumanScaleFigure(proj) {
+      // SketchUp 180 cm (1.80m) mimari ölçek insan silüeti (oda girişine/köşesine yakın)
+      let hx = 1.6, hz = 2.1;
+      if (this.store.rooms && this.store.rooms[0] && this.store.rooms[0].centroid) {
+        hx = this.store.rooms[0].centroid.x * S;
+        hz = (this.store.rooms[0].centroid.y + 350) * S;
+      } else if (proj.walls && proj.walls.length) {
+        hx = ((proj.walls[0].x1 + proj.walls[0].x2) / 2) * S;
+        hz = ((proj.walls[0].y1 + proj.walls[0].y2) / 2 + 1200) * S;
+      }
+      const fig = new THREE.Group();
+      fig.position.set(hx, 0, hz);
+      const coatMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.6 });
+      const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.55 });
+      // Bacaklar (0..0.88m)
+      const legGeo = new THREE.CylinderGeometry(0.055, 0.048, 0.88, 12);
+      const legL = new THREE.Mesh(legGeo, legMat); legL.position.set(-0.085, 0.44, 0);
+      const legR = new THREE.Mesh(legGeo, legMat); legR.position.set(0.085, 0.44, 0);
+      // Gövde (0.88..1.48m)
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 0.60, 14), coatMat);
+      torso.position.set(0, 1.18, 0);
+      // Baş (1.54..1.80m -> tam 180 cm tepe noktası!)
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), skinMat);
+      head.position.set(0, 1.68, 0);
+      // 180 cm taban halkası
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.22, 0.26, 24),
+        new THREE.MeshBasicMaterial({ color: 0x2563eb, side: THREE.DoubleSide })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.004;
+      fig.add(legL, legR, torso, head, ring);
+      this.rootGroup.add(fig);
     }
 
     updateSelectionHighlight() {
@@ -1309,9 +1557,22 @@
           this._addBox(grp, W - 2 * t, t, innerD, 0, H - t / 2, innerZ, mats.bodyMat, isWire);
         }
 
-        // Arkalık (8mm)
+        // Arkalık (ADeko 22 Kanallı / Faturalı / Çakma gerçek 3D konumu)
         if (mod.hasBack !== false && !hasNotch) {
-          this._addBox(grp, W - 2 * t, H - 2 * t, 0.008, 0, H / 2, 0.012, mats.bodyMat, isWire);
+          const bCfg = mod.carcassConfig;
+          if (!bCfg || bCfg.backType !== 'yok') {
+            const bt = ((bCfg && bCfg.backThickMm) || 8) * S;
+            if (bCfg && bCfg.backType === 'cakma') {
+              this._addBox(grp, W - 0.002, H - 0.002, bt, 0, H / 2, bt / 2, mats.bodyMat, isWire);
+            } else if (bCfg && bCfg.backType === 'faturali') {
+              const g = ((bCfg.backGrooveMm) || 8) * S;
+              this._addBox(grp, W - 2 * t + 2 * g - 0.002, H - 2 * t + 2 * g - 0.002, bt, 0, H / 2, bt / 2, mats.bodyMat, isWire);
+            } else {
+              const inset = ((bCfg && bCfg.backInsetMm) != null ? bCfg.backInsetMm : 12) * S;
+              const g = ((bCfg && bCfg.backGrooveMm) || 8) * S;
+              this._addBox(grp, W - 2 * t + (bCfg ? 2 * g - 0.002 : 0), H - 2 * t + (bCfg ? 2 * g - 0.002 : 0), bt, 0, H / 2, inset + bt / 2, mats.bodyMat, isWire);
+            }
+          }
         }
 
         // İç raflar
@@ -1643,6 +1904,31 @@
       if (this.isDisposed) return;
       requestAnimationFrame(() => this._animate());
       if (!this.container.clientWidth || !this.container.clientHeight || document.hidden) return;
+      if (this._camAnim) {
+        const t = Math.min(1, (performance.now() - this._camAnim.start) / this._camAnim.duration);
+        const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        this.camera.position.lerpVectors(this._camAnim.startPos, this._camAnim.endPos, ease);
+        this.controls.target.lerpVectors(this._camAnim.startTarget, this._camAnim.endTarget, ease);
+        if (t >= 1) this._camAnim = null;
+        this._needsRender = true;
+      }
+      if (this._doorTweens && this._doorTweens.size) {
+        const now = performance.now();
+        let changed = false;
+        for (const [modId, tw] of [...this._doorTweens.entries()]) {
+          const t = Math.min(1, (now - tw.start) / tw.duration);
+          const ease = 1 - Math.pow(1 - t, 3);
+          const ang = Math.round(tw.from + (tw.to - tw.from) * ease);
+          const mod = (this.store.project.modules || []).find((m) => m.id === modId);
+          if (mod && mod.openAngle !== ang) {
+            mod.openAngle = ang;
+            changed = true;
+          }
+          if (t >= 1) this._doorTweens.delete(modId);
+        }
+        if (changed) this.rebuildScene();
+        if (this._doorTweens.size) this._needsRender = true;
+      }
       if (this.controls) this.controls.update();
       if (!this._needsRender) return;
       this._needsRender = false;

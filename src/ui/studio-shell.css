@@ -26,7 +26,8 @@ body.studio-modern{--cad-blue:#1f6b5c;--cad-blue-soft:#e8f2ed;--cad-blue-border:
 .studio-project-menu summary{list-style:none}
 .studio-project-menu summary::-webkit-details-marker{display:none}
 .studio-project-menu summary:hover,.studio-project-menu[open] summary{background:#edf4f0;border-color:#9fc2b4}
-.studio-popover{position:absolute;right:0;top:40px;width:240px;padding:10px;background:#fff;box-shadow:0 12px 32px #163c2922;border:1px solid #dce5e0;border-radius:10px;z-index:100;display:grid;gap:7px}
+.studio-popover{position:absolute;right:0;top:calc(100% + 6px);width:min(256px,calc(100vw - 24px));max-height:calc(100dvh - 76px);overflow-y:auto;overflow-x:hidden;padding:10px;background:#fff;box-shadow:0 16px 38px rgba(15,43,33,.18);border:1px solid #c9dad2;border-radius:11px;z-index:180;display:grid;gap:6px}
+.studio-popover .studio-btn,.studio-popover select{width:100%;justify-content:center;text-align:center;box-sizing:border-box}
 
 /* Symmetrical Top Stage Navigation */
 .studio-modern .studio-nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;padding:8px 16px;background:#f6f8f7;border-bottom:1px solid #dfe6e2;align-items:stretch;flex-shrink:0;overflow:visible}
@@ -138,7 +139,7 @@ body.studio-modern{--cad-blue:#1f6b5c;--cad-blue-soft:#e8f2ed;--cad-blue-border:
 
 /* Work & Operations Workspace */
 .studio-modern[data-studio-stage=work] #split-container,.studio-modern[data-studio-stage=work] #cam-workspace,.studio-modern[data-studio-stage=work] .sheet-tab-strip{display:none!important}
-.studio-modern[data-studio-stage=work] .studio-legacy,.studio-modern[data-studio-stage=work] .studio-actionbar,.studio-modern[data-studio-stage=work] .studio-advanced-btn,.studio-modern[data-studio-stage=work] #right-panel,.studio-modern[data-studio-stage=work] .status-bar{display:none!important}
+.studio-modern[data-studio-stage=work] .studio-legacy,.studio-modern[data-studio-stage=work] .studio-actionbar,.studio-modern[data-studio-stage=work] .studio-quickbar,.studio-modern[data-studio-stage=work] .studio-advanced-btn,.studio-modern[data-studio-stage=work] #right-panel,.studio-modern[data-studio-stage=work] .status-bar{display:none!important}
 .studio-workspace{padding:24px;background:#f7f9f7;flex:1;overflow:auto;min-width:0}
 .studio-workspace[hidden]{display:none}
 .studio-metrics,.studio-modern .studio-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:20px 0}
@@ -231,12 +232,13 @@ body.studio-modern{--cad-blue:#1f6b5c;--cad-blue-soft:#e8f2ed;--cad-blue-border:
   .ops-body .studio-metrics{grid-template-columns:1fr 1fr}
 }
 @media print{
-  .studio-nav,.studio-actionbar,.studio-sidebar,.studio-modern .win-titlebar{display:none!important}
+  .studio-nav,.studio-actionbar,.studio-quickbar,.studio-sidebar,.studio-modern .win-titlebar{display:none!important}
 }
 
 /* Focus Mode */
 .studio-modern.studio-focus .win-titlebar,
 .studio-modern.studio-focus .studio-nav,
+.studio-modern.studio-focus .studio-quickbar,
 .studio-modern.studio-focus .studio-sidebar,
 .studio-modern.studio-focus .rail-toolbar,
 .studio-modern.studio-focus .cmd-console,
@@ -277,3 +279,105 @@ body.studio-modern{--cad-blue:#1f6b5c;--cad-blue-soft:#e8f2ed;--cad-blue-border:
 .studio-color-mini{display:flex;gap:3px;flex-wrap:wrap}
 .studio-color-mini span{height:22px;width:22px;border:1px solid #0002;border-radius:4px}
 @media(max-width:600px){.studio-color-alternative{grid-template-columns:1fr 1fr}}
+
+/* === Vivid Colorized New Blank Page, SketchUp Tools, Quick Dimension Bar & Pro Dialogs === */
+.studio-modern .studio-btn-newblank{background:linear-gradient(135deg,#0d9488,#0f766e);border-color:#0f766e;color:#fff;font-weight:700;box-shadow:0 2px 6px rgba(13,148,136,.22)}
+.studio-modern .studio-btn-newblank:hover{background:linear-gradient(135deg,#0f766e,#115e59);border-color:#115e59;color:#fff}
+
+.studio-modern .studio-actionbar [data-tool="pushpull"]{background:#f5f0ff;border-color:#d8b4fe;color:#6b21a8}
+.studio-modern .studio-actionbar [data-tool="pushpull"]:hover{background:#ede9fe;border-color:#a855f7}
+.studio-modern .studio-actionbar [data-tool="pushpull"].active{background:#7c3aed;border-color:#6d28d9;color:#fff;box-shadow:0 2px 6px rgba(124,58,237,.28)}
+
+.studio-modern .studio-actionbar [data-tool="tape_guide"]{background:#fffbeb;border-color:#fde68a;color:#92400e}
+.studio-modern .studio-actionbar [data-tool="tape_guide"]:hover{background:#fef3c7;border-color:#f59e0b}
+.studio-modern .studio-actionbar [data-tool="tape_guide"].active{background:#d97706;border-color:#b45309;color:#fff;box-shadow:0 2px 6px rgba(217,119,6,.28)}
+
+/* Symmetrical Quick Dimension & SketchUp Scene Bar */
+.studio-modern .studio-quickbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;padding:5px 16px;background:#f1f6f4;border-bottom:1px solid #d7e2dd;flex-shrink:0}
+.studio-qb-left,.studio-qb-right{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.studio-unit-pills{display:inline-flex;border:1px solid #bfd3ca;border-radius:7px;overflow:hidden;background:#fff}
+.studio-unit-pill{border:0;border-right:1px solid #dce6e1;border-radius:0;padding:4px 8px;font-size:11px;font-weight:700;background:#fff;color:#335247;cursor:pointer}
+.studio-unit-pill:last-child{border-right:0}
+.studio-unit-pill.active{background:#1f6b5c;color:#fff}
+.studio-qb-label{font-size:11.5px;font-weight:700;color:#234237;white-space:nowrap}
+.studio-qb-input{width:68px;height:28px;padding:3px 6px;border:1px solid #bfd3ca;border-radius:6px;background:#fff;color:#0f172a;font-size:12px;font-weight:650;text-align:center}
+.studio-qb-x{font-size:11.5px;color:#64748b;font-weight:700}
+.studio-modern .studio-quickbar .studio-btn{min-height:28px;padding:4px 10px;font-size:11.5px}
+.studio-scene-pills{display:inline-flex;flex-wrap:wrap;gap:4px}
+.studio-scene-tab{font:inherit;font-size:11px;font-weight:650;padding:4px 9px;border-radius:6px;border:1px solid #c7d6ec;background:#eef4fd;color:#1e40af;cursor:pointer;white-space:nowrap}
+.studio-scene-tab:hover{background:#dbeafe;border-color:#60a5fa}
+.studio-qb-toggle.active{background:#1d4ed8;border-color:#1e40af;color:#fff}
+
+/* SketchUp Bottom VCB (Measurements) Box */
+.vcb-box{display:inline-flex;align-items:center;gap:5px;background:#f8fafc;border:1px solid #94a3b8;border-radius:5px;padding:1px 6px;height:22px}
+.vcb-label{font-size:10.5px;font-weight:700;color:#1e3a8a;white-space:nowrap}
+.vcb-input{width:88px;border:0;background:transparent;font:700 11px/1.2 ui-monospace,SFMono-Regular,monospace;color:#0f172a;outline:none}
+
+/* Pro Dialogs (ADeko 22 Carcass, ADeko 17 AutoKitchen, adekoCAM, SketchUp Tray) */
+.studio-pro-wide-dialog{width:min(1080px,95vw)!important;max-width:95vw!important;padding:20px!important}
+.pro-dlg-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;margin-bottom:12px}
+.pro-dlg-head h2{margin:0 0 4px;font-size:17px;color:#16382e}
+.pro-dlg-foot{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid #e2e8f0}
+.pro-dlg-section{display:grid;gap:9px;align-content:start}
+.pro-sec-h3{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#1f6b5c}
+.pro-segmented-bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.pro-unit-row,.pro-chip-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0}
+.pro-chip-btn{font-size:11.5px;padding:5px 9px;background:#f1f7f4;border-color:#bdd5ca}
+.pro-callout-card{padding:10px 12px;border-radius:8px;background:#f3f8f6;border:1px solid #c6dcd2;font-size:12px;line-height:1.45;color:#1e352d}
+.pro-check-stack{display:grid;gap:6px;margin-top:4px}
+.pro-check-item{display:flex;align-items:center;gap:8px;font-size:12px;color:#243830;cursor:pointer}
+.pro-check-item input{width:16px;height:16px;accent-color:#1f6b5c;flex:0 0 auto}
+.pro-err-text{color:#b91c1c;font-weight:600}
+
+/* ADeko 22 Carcass 3-Column Layout */
+.pro-carcass-layout{display:grid;grid-template-columns:220px minmax(280px,1fr) 265px;gap:14px;align-items:start}
+.pro-carcass-col,.pro-carcass-center{display:grid;gap:8px;padding:11px;border:1px solid #dce5e0;border-radius:10px;background:#fcfdfd}
+.pro-choice-card{display:grid;gap:3px;text-align:left;justify-items:start;padding:8px 10px;white-space:normal}
+.pro-choice-card small{font-size:10.5px;font-weight:400;opacity:.88;line-height:1.25}
+.pro-dim-stack{display:grid;gap:7px;margin-top:4px}
+
+/* ADeko 17 AutoKitchen & Material Manager */
+.pro-alt-banner{margin-top:10px;padding:10px 14px;border-radius:9px;background:#eef6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:12.5px}
+.pro-mat-toolbar{display:grid;grid-template-columns:auto minmax(200px,1fr);gap:10px;align-items:center;margin-bottom:8px}
+.pro-swatch-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:8px;max-height:52vh;overflow-y:auto;padding:4px 2px}
+.pro-swatch-card{display:grid;justify-items:center;gap:5px;padding:10px;text-align:center;white-space:normal}
+.pro-color-dot{width:40px;height:28px;border-radius:6px;border:1px solid rgba(0,0,0,.15);display:block}
+.pro-eyedropper-cursor,.pro-eyedropper-cursor *{cursor:crosshair!important}
+
+/* adekoCAM 5-Column Kanban & Batch Tables */
+.pro-kanban-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.pro-kanban-step{font:inherit;font-size:11.5px;font-weight:700;padding:8px 6px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;cursor:pointer;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pro-kanban-step.active{background:#0f766e;border-color:#115e59;color:#fff;box-shadow:0 2px 6px rgba(15,118,110,.24)}
+.pro-cam-split{display:grid;grid-template-columns:230px minmax(0,1fr);gap:12px;align-items:start}
+.pro-cam-lib{display:grid;gap:6px;max-height:56vh;overflow-y:auto;padding:10px;border:1px solid #dce5e0;border-radius:9px;background:#f8faf9}
+.pro-cam-main{display:grid;gap:10px;min-width:0;overflow-x:auto}
+.pro-type-pill{justify-content:flex-start;text-align:left;font-size:11px;padding:6px 8px}
+.pro-valid-badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
+.pro-valid-badge.ok{background:#dcfce7;color:#166534;border:1px solid #86efac}
+.pro-valid-badge.err{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}
+.pro-edge-box{display:grid;gap:5px;margin:6px 0}
+.pro-row-selected{background:#ecfdf5!important}
+.pro-door-model-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px;margin-bottom:10px}
+.pro-door-card{display:grid;justify-items:center;gap:4px;padding:10px 8px;white-space:normal;text-align:center}
+.pro-door-card small{font-size:10px;color:#64748b;font-weight:400}
+.pro-barcode-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:10px}
+.pro-barcode-card{border:1px dashed #64748b;border-radius:8px;padding:8px;background:#fff;display:grid;gap:5px}
+
+/* SketchUp Right Default Tray Accordion */
+.pro-tray-accordion{border:1px solid #dce5e0;border-radius:9px;background:#fff;margin-bottom:8px;overflow:hidden}
+.pro-tray-summary{padding:9px 11px;font-size:12px;font-weight:700;color:#1e3a31;background:#f3f7f5;cursor:pointer;user-select:none}
+.pro-tray-body{padding:10px 11px;display:grid;gap:8px}
+.pro-inst-title{font-size:12px;color:#1e40af}
+.pro-inst-list{margin:0;padding-left:16px;font-size:11px;color:#334155;display:grid;gap:3px}
+.pro-std-views-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.pro-scene-list{display:grid;gap:5px}
+
+@media(max-width:960px){
+  .pro-carcass-layout,.pro-cam-split,.pro-mat-toolbar{grid-template-columns:1fr}
+  .pro-kanban-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .studio-modern .studio-quickbar{padding:5px 10px}
+}
+@media(max-width:760px){
+  .studio-modern .studio-quickbar{display:none}
+  .vcb-box{display:none}
+}

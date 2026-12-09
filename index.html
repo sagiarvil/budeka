@@ -291,6 +291,7 @@
         <div class="inspector-tabs">
           <button class="insp-tab active" data-insp="properties" type="button" onclick="window.BUDEKAAppInstance.setRightTab('properties')">Özellikler</button>
           <button class="insp-tab" data-insp="style" type="button" onclick="window.BUDEKAAppInstance.setRightTab('style')">Giydirme &amp; Malzeme</button>
+          <button class="insp-tab" data-insp="tray" type="button" onclick="window.BUDEKAAppInstance.setRightTab('tray')">SketchUp Tepsi</button>
         </div>
         <div class="inspector-body" id="inspector-body"></div>
       </aside>
@@ -341,6 +342,10 @@
         <span id="status-counts" style="color:#4B5563"></span>
       </div>
       <div class="status-group">
+        <label class="vcb-box" for="sketchup-vcb-input" title="SketchUp Ölçüler (VCB): 380;300 · 75 · *3 çoğalt · /3 eşit böl">
+          <span class="vcb-label">Ölçüler</span>
+          <input id="sketchup-vcb-input" class="vcb-input" type="text" placeholder="380;300 / *3" autocomplete="off" />
+        </label>
         <span id="status-coords" class="status-coords-box">0, 0, 0</span>
         <button id="pill-grid" class="status-pill on" type="button" onclick="window.BUDEKAAppInstance.store.setUI({showGrid:!window.BUDEKAAppInstance.store.ui.showGrid})">IZGARA</button>
         <button id="pill-ortho" class="status-pill on" type="button" onclick="window.BUDEKAAppInstance.store.setUI({orthoEnabled:!window.BUDEKAAppInstance.store.ui.orthoEnabled})">DİK</button>
@@ -384,7 +389,8 @@
     <button class="ctx-item" type="button" onclick="window.BUDEKAAppInstance.contextAction('snap')">Duvara Otomatik Yasla</button>
     <button class="ctx-item" type="button" onclick="window.BUDEKAAppInstance.contextAction('rotate')">90° Döndür (R)</button>
     <button class="ctx-item" type="button" onclick="window.BUDEKAAppInstance.contextAction('mirror')">Menteşe Yönünü Çevir</button>
-    <button class="ctx-item" type="button" onclick="window.BUDEKAAppInstance.contextAction('toggle_door')">Kapağı Aç / Kapat</button>
+    <button class="ctx-item" type="button" onclick="window.BUDEKAAppInstance.contextAction('toggle_door')">Kapağı Aç / Kapat (_LOPEN)</button>
+    <button class="ctx-item" type="button" onclick="window.BUDEKAAppInstance.contextAction('carcass')">ADeko 22 Gövde &amp; Arkalık Ayarları…</button>
     <button class="ctx-item" type="button" onclick="window.BUDEKAAppInstance.contextAction('duplicate')">Modülü Çoğalt</button>
     <button class="ctx-item danger" type="button" onclick="window.BUDEKAAppInstance.contextAction('delete')">Modülü Sil (Del)</button>
   </div>
@@ -596,8 +602,9 @@
   <script src="src/core/store.js?v=studio-v26"></script>
   <script src="src/views/canvas2d.js?v=studio-v18"></script>
   <script src="src/core/studio-fixtures.js?v=studio-v13"></script>
-  <script src="src/views/scene3d.js?v=studio-v25"></script>
-  <script src="src/cam/cutlistEngine.js?v=studio-v21"></script>
+  <script src="src/core/studio-adeko-sketchup.js?v=studio-v30"></script>
+  <script src="src/views/scene3d.js?v=studio-v30"></script>
+  <script src="src/cam/cutlistEngine.js?v=studio-v30"></script>
   <script src="src/cam/cncEngine.js?v=studio-v3"></script>
   <script src="src/core/budeka-adeko-core.js?v=studio-v3"></script>
   <script src="src/core/budeka-studio-engine.js?v=studio-v3"></script>
@@ -625,6 +632,7 @@
   <script src="src/ui/studio-color-ui.js?v=studio-v22"></script>
   <script src="src/ui/studio-real-library.js?v=studio-v29"></script>
   <script src="src/core/studio-cycles.js?v=studio-v27"></script>
-  <script src="src/ui/studio-shell.js?v=studio-v28"></script>
+  <script src="src/ui/studio-pro-dialogs.js?v=studio-v30"></script>
+  <script src="src/ui/studio-shell.js?v=studio-v30"></script>
 </body>
 </html>

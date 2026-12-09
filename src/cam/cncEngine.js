@@ -18,30 +18,58 @@
 
     const name = (part.partName || '').toLowerCase();
 
+    const cv = part.cncVars || null;
+    const computeYPts = () => {
+      if (!cv) return [Math.min(60, Math.round(W * 0.16)), Math.round(W / 2), Math.max(W - 60, Math.round(W * 0.84))];
+      const cOff = Math.max(25, Math.min(120, Number(cv.c) || 50));
+      const eStep = Math.max(45, Number(cv.e) || 150);
+      if (W <= 2 * cOff + 20) return [Math.round(W / 2)];
+      const span = W - 2 * cOff;
+      const intervals = Math.max(1, Math.ceil(span / eStep));
+      const pts = [];
+      for (let i = 0; i <= intervals; i++) {
+        pts.push(Math.round((cOff + (span * i) / intervals) * 10) / 10);
+      }
+      return pts;
+    };
+
     if (part.group === 'body' && (name.includes('dikme') || name.includes('bölme'))) {
-      // System-32 Raf Pimi Delikleri (Ø5 x 12 mm, önden ve arkadan 37 mm)
-      const step = 32;
+      // System-32 Raf Pimi Delikleri (a = 32mm adım, b = 37mm ön ofset)
+      const step = cv ? Math.max(16, Number(cv.a) || 32) : 32;
+      const frontB = cv ? Math.max(20, Number(cv.b) || 37) : 37;
+      const drillDepth = cv ? Math.min(T - 2, Math.abs(Number(cv.h) || 13.5)) : 13.5;
       const startX = Math.max(96, Math.round(L * 0.22));
       const endX = Math.min(L - 96, Math.round(L * 0.78));
       for (let x = startX; x <= endX; x += step) {
-        holes.push({ x, y: 37, d: 5, depth: 12, face: 'TOP', kind: 'Raf Pimi (Sys-32)' });
+        holes.push({ x, y: frontB, d: 5, depth: 12, face: 'TOP', kind: 'Raf Pimi (Sys-32)' });
         holes.push({ x, y: Math.max(80, W - 55), d: 5, depth: 12, face: 'TOP', kind: 'Raf Pimi (Sys-32)' });
       }
-      // Alt/Üst Minifiks + Kavelye (Ø15 x 13 mm ve Ø8 x 12 mm)
-      const yPts = [Math.min(60, Math.round(W * 0.16)), Math.round(W / 2), Math.max(W - 60, Math.round(W * 0.84))];
+      // Alt/Üst Minifiks + Kavelye (adekoCAM 'e' parametresi küçüldükçe bağlantı deliği sayısı artar!)
+      const yPts = computeYPts();
       for (const y of yPts) {
-        holes.push({ x: 34, y, d: 15, depth: 13.5, face: 'TOP', kind: 'Minifiks Eksantrik' });
-        holes.push({ x: L - 34, y, d: 15, depth: 13.5, face: 'TOP', kind: 'Minifiks Eksantrik' });
+        holes.push({ x: 34, y, d: 15, depth: drillDepth, face: 'TOP', kind: 'Minifiks Eksantrik' });
+        holes.push({ x: L - 34, y, d: 15, depth: drillDepth, face: 'TOP', kind: 'Minifiks Eksantrik' });
         holes.push({ x: 9, y, d: 8, depth: 12, face: 'TOP', kind: 'Kavelye' });
         holes.push({ x: L - 9, y, d: 8, depth: 12, face: 'TOP', kind: 'Kavelye' });
       }
-      // 8mm Arkalık Kanalı (arka kenardan 18mm içeride, 9mm genişlik, 8mm derinlik)
+      // ADeko 22 Arkalık Kanalı / Faturası (Kanallı: D içeride kanal; Faturalı: arka kenarda L-fatura; Çakma: kanalsız)
       if (!name.includes('çekmece')) {
-        grooves.push({ x1: 0, y1: 18, x2: L, y2: 18, width: 9, depth: 8, kind: 'Arkalık Freze Kanalı' });
+        const bType = part.carcassBackType || 'kanalli';
+        if (bType === 'kanalli') {
+          const inset = part.backInsetMm != null ? Number(part.backInsetMm) : 14;
+          const bThick = Number(part.backThickMm) || 8;
+          const gDepth = Math.min(T - 4, Number(part.backGrooveMm) || 8);
+          const yCenter = Math.max(8, inset + bThick / 2);
+          grooves.push({ x1: 0, y1: yCenter, x2: L, y2: yCenter, width: bThick + 1, depth: gDepth, kind: 'Arkalık Freze Kanalı (Kanallı)' });
+        } else if (bType === 'faturali') {
+          const bThick = Number(part.backThickMm) || 8;
+          const gDepth = Math.min(T - 4, Number(part.backGrooveMm) || 8);
+          grooves.push({ x1: 0, y1: Math.max(5, Math.ceil((bThick + 1) / 2)), x2: L, y2: Math.max(5, Math.ceil((bThick + 1) / 2)), width: bThick + 1, depth: gDepth, kind: 'Arkalık Kenar Faturası (Faturalı)' });
+        }
       }
     } else if (part.group === 'body' && name.includes('tabla')) {
       // Yatay kenar kavelye & minifiks saplama delikleri (X=0 ve X=L kenar kalınlığında)
-      const yPts = [Math.min(60, Math.round(W * 0.16)), Math.round(W / 2), Math.max(W - 60, Math.round(W * 0.84))];
+      const yPts = computeYPts();
       for (const y of yPts) {
         holes.push({ x: 0, y, z: T / 2, d: 8, depth: 24, face: 'EDGE_L', kind: 'Yatay Kavelye/Saplama' });
         holes.push({ x: L, y, z: T / 2, d: 8, depth: 24, face: 'EDGE_R', kind: 'Yatay Kavelye/Saplama' });

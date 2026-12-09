@@ -14,6 +14,7 @@
       this.dragState = null;
       this.wallDraft = null; // { x1, y1, x2, y2, typedDigits }
       this.measureDraft = null;
+      this.guideDraft = null; // SketchUp Tape Measure Guide Line draft
       this.cadDraft = null; // { tool, x1, y1, x2, y2, points, typedDigits }
       this.marqueeRect = null;
       this.multiSelectedIds = [];
@@ -34,6 +35,7 @@
       this.mode = mode;
       this.wallDraft = null;
       this.measureDraft = null;
+      this.guideDraft = null;
       this.cadDraft = null;
       this.fitView();
       this.requestDraw();
@@ -193,6 +195,15 @@
               this.activeSnapMarker = { x: pxr, y: pyr, kind: 'endpoint' };
               return { x: pxr, y: pyr };
             }
+          }
+        }
+        for (const gLine of this.store.project.guides || []) {
+          const gRes = global.ADekoGeometry.pointToSegmentDist(x, y, gLine.x1, gLine.y1, gLine.x2, gLine.y2);
+          if (gRes.dist < snapR * 0.75) {
+            const gx = Math.round(gLine.x1 + (gLine.x2 - gLine.x1) * gRes.t);
+            const gy = Math.round(gLine.y1 + (gLine.y2 - gLine.y1) * gRes.t);
+            this.activeSnapMarker = { x: gx, y: gy, kind: 'midpoint' };
+            return { x: gx, y: gy };
           }
         }
         for (const dim of this.store.project.dimensions || []) {
@@ -472,7 +483,7 @@
     }
 
     _finishLinearDraft(kind) {
-      const d=kind==='wall'?this.wallDraft:this.measureDraft;
+      const d=kind==='wall'?this.wallDraft:(kind==='tape_guide'?this.guideDraft:this.measureDraft);
       if(!d)return false;
       if(d.typedDigits&&!this._applyTypedDraftLength(d,Number(d.typedDigits)))return false;
       const len=Math.hypot(d.x2-d.x1,d.y2-d.y1);
@@ -480,6 +491,21 @@
       if(kind==='wall'){
         this._commitWall(d.x1,d.y1,d.x2,d.y2);
         this.wallDraft={x1:d.x2,y1:d.y2,x2:d.x2,y2:d.y2,typedDigits:'',dirX:d.dirX,dirY:d.dirY};
+      }else if(kind==='tape_guide'){
+        // SketchUp Tape Measure: hedef noktadan dik doğrultuda sonsuz hissi veren (±12000 mm) kesikli rehber çizgisi üretir
+        const dx = d.x2 - d.x1, dy = d.y2 - d.y1;
+        const n = Math.hypot(dx, dy) || 1;
+        const px = -dy / n, py = dx / n;
+        const span = 12000;
+        this.guideDraft = null;
+        this.store.addGuideLine({
+          x1: Math.round(d.x2 - px * span),
+          y1: Math.round(d.y2 - py * span),
+          x2: Math.round(d.x2 + px * span),
+          y2: Math.round(d.y2 + py * span),
+          offsetMm: Math.round(len * 10) / 10
+        });
+        this.store.setUI({activeTool:'tape_guide'});
       }else{
         const dim={id:global.ADekoWizards.uid('dim'),x1:d.x1,y1:d.y1,x2:d.x2,y2:d.y2};
         this.measureDraft=null;
@@ -491,7 +517,7 @@
 
     handleKeyDown(e) {
       const kind=this.store.ui.activeTool;
-      const draft=kind==='wall'?this.wallDraft:kind==='measure'?this.measureDraft:null;
+      const draft=kind==='wall'?this.wallDraft:(kind==='tape_guide'?this.guideDraft:kind==='measure'?this.measureDraft:null);
       if(draft&&this.mode==='plan'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
         const key=e.key;
         if(/^[0-9.,]$/.test(key)){
@@ -714,25 +740,64 @@
           return;
         }
 
-        if (tool === 'mep_water' || tool === 'mep_gas' || tool === 'mep_socket') {
+        if (tool === 'mep_water' || tool === 'mep_gas' || tool === 'mep_socket' || tool === 'mep_flue') {
           const snapW = this._findClosestWallPoint(wp.x, wp.y);
           if (snapW) {
-            const typeMap = { mep_water: 'water', mep_gas: 'gas', mep_socket: 'socket' };
-            const labelMap = { mep_water: 'Su & Gider', mep_gas: 'Doğalgaz', mep_socket: 'Elektrik Prizi' };
-            const zMap = { mep_water: 520, mep_gas: 620, mep_socket: 1150 };
+            const typeMap = { mep_water: 'water', mep_gas: 'gas', mep_socket: 'socket', mep_flue: 'flue' };
+            const labelMap = { mep_water: 'Gelen/Giden Atık Su', mep_gas: 'Doğalgaz', mep_socket: 'Elektrik Prizi', mep_flue: 'Baca (Davlumbaz/Ocak Aksı)' };
+            const zMap = { mep_water: 520, mep_gas: 620, mep_socket: 1150, mep_flue: 2150 };
             this.store.mutate((proj) => {
               proj.mepPoints = proj.mepPoints || [];
+              let along = Math.max(50, Math.min(snapW.len - 50, Math.round(snapW.along)));
+              // ADeko 17 kuralı: Pencere altına yakın yerleştirilen Atık Su tesisatı otomatik olarak pencere merkezini referans alır!
+              if (tool === 'mep_water') {
+                const win = (proj.openings || []).find((o) =>
+                  o.wallId === snapW.wall.id && o.type === 'window' &&
+                  along >= o.offsetMm - 250 && along <= o.offsetMm + o.widthMm + 250
+                );
+                if (win) along = Math.round(win.offsetMm + win.widthMm / 2);
+              }
               proj.mepPoints.push({
                 id: global.ADekoWizards.uid('mep'),
                 wallId: snapW.wall.id,
                 type: typeMap[tool],
-                offsetMm: Math.max(50, Math.min(snapW.len - 50, Math.round(snapW.along))),
+                offsetMm: along,
                 zMm: zMap[tool],
                 label: labelMap[tool]
               });
             }, { reason: 'mep_added' });
             this.store.setUI({ activeTool: 'select' });
           }
+          return;
+        }
+
+        if (tool === 'tape_guide') {
+          if (!this.guideDraft) {
+            const sp = this._snapPoint(wp.x, wp.y, null);
+            this.guideDraft = { x1: sp.x, y1: sp.y, x2: sp.x, y2: sp.y, typedDigits: '' };
+          } else {
+            this._updateLinearDraft(this.guideDraft, wp);
+            this._finishLinearDraft('tape_guide');
+          }
+          this.requestDraw();
+          return;
+        }
+
+        if (tool === 'pushpull') {
+          const hit = this._hitTestPlan(wp.x, wp.y);
+          if (hit && global.BudekaProSuite) {
+            const vcbEl = document.getElementById('sketchup-vcb-input');
+            const parsed = vcbEl && vcbEl.value.trim()
+              ? global.BudekaProSuite.parseVCB(vcbEl.value, this.store.ui.displayUnit)
+              : null;
+            const depthOrH = (parsed && parsed.kind === 'single') ? parsed.mm : 850;
+            const res = global.BudekaProSuite.applyPushPull(this.store, hit, depthOrH, wp);
+            if (global.BUDEKAAppInstance) global.BUDEKAAppInstance.toast(res.message);
+            if (res.ok) this.store.setUI({ activeTool: 'select' });
+          } else if (global.BUDEKAAppInstance) {
+            global.BUDEKAAppInstance.toast('Push/Pull (İt/Çek) için kapalı 2D şekil, 3D katı veya duvar üzerine tıklayın.');
+          }
+          this.requestDraw();
           return;
         }
 
@@ -884,11 +949,26 @@
         const hit = this._hitTestPlan(wp.x, wp.y);
         if (hit) {
           this.multiSelectedIds = [];
-          this.store.select(hit.selectType || hit.type, hit.entity.id);
-          this.store.pushHistory();
+          let dragEntity = hit.entity;
+          // SketchUp Move + Ctrl Kopyalama: Ctrl basılıyken modül sürüklenirse kopyasını çıkarıp sürükler!
+          if (hit.type === 'module' && (e.ctrlKey || e.metaKey)) {
+            this.store.pushHistory();
+            let cloned = null;
+            this.store.mutate((proj) => {
+              cloned = JSON.parse(JSON.stringify(hit.entity));
+              cloned.id = global.ADekoWizards.uid('mod');
+              proj.modules.push(cloned);
+            }, { history: false, reason: 'ctrl_drag_clone' });
+            if (cloned) dragEntity = cloned;
+            this.store.select('module', dragEntity.id);
+          } else {
+            this.store.select(hit.selectType || hit.type, dragEntity.id);
+            this.store.pushHistory();
+          }
           this.dragState = {
             kind: 'move_' + hit.type,
-            entityId: hit.entity.id,
+            entityId: dragEntity.id,
+            wasCtrlCopy: !!(hit.type === 'module' && (e.ctrlKey || e.metaKey)),
             startWorld: wp,
             origX: hit.entity.x || hit.entity.cx || 0,
             origY: hit.entity.y || hit.entity.cy || 0,
@@ -945,6 +1025,8 @@
         this._updateLinearDraft(this.wallDraft,wp);this.requestDraw();
       } else if(this.measureDraft && this.store.ui.activeTool==='measure' && this.mode==='plan'){
         this._updateLinearDraft(this.measureDraft,wp);this.requestDraw();
+      } else if(this.guideDraft && this.store.ui.activeTool==='tape_guide' && this.mode==='plan'){
+        this._updateLinearDraft(this.guideDraft,wp);this.requestDraw();
       } else if (this.cadDraft && this.mode === 'plan') {
         const anchor = { x: this.cadDraft.x1, y: this.cadDraft.y1 };
         const sp = this._snapPoint(wp.x, wp.y, anchor);
@@ -1233,7 +1315,17 @@
         this.marqueeRect = null;
         this.requestDraw();
       }
-      if (this.dragState && this.dragState.kind.startsWith('move_') && !this.dragState.moved) {
+      if (this.dragState && this.dragState.kind === 'move_module' && this.dragState.moved) {
+        const mod = (this.store.project.modules || []).find((m) => m.id === this.dragState.entityId);
+        if (mod) {
+          this.store.ui.lastMoveInfo = {
+            moduleId: mod.id,
+            dx: mod.x - this.dragState.origX,
+            dy: mod.y - this.dragState.origY
+          };
+        }
+      }
+      if (this.dragState && this.dragState.kind.startsWith('move_') && !this.dragState.moved && !this.dragState.wasCtrlCopy) {
         // Sürükleme yapılmadıysa boşuna eklenen history'yi geri al
         this.store.undoStack.pop();
       }
@@ -1639,18 +1731,27 @@
         const mx = wall.x1 + wm.nx * (halfT + 42) + wm.tx * mp.offsetMm;
         const my = wall.y1 + wm.ny * (halfT + 42) + wm.ty * mp.offsetMm;
         ctx.save();
-        ctx.fillStyle = mp.type === 'water' ? '#0284C7' : (mp.type === 'gas' ? '#EA580C' : '#16A34A');
+        const isFlue = mp.type === 'flue';
+        ctx.fillStyle = mp.type === 'water' ? '#0284C7' : (mp.type === 'gas' ? '#EA580C' : (isFlue ? '#7C3AED' : '#16A34A'));
         ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 1.5 * px;
-        ctx.beginPath();
-        ctx.arc(mx, my, 44, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        if (isFlue) {
+          ctx.fillRect(mx - 48, my - 48, 96, 96);
+          ctx.strokeRect(mx - 48, my - 48, 96, 96);
+          ctx.beginPath();
+          ctx.arc(mx, my, 32, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(mx, my, 44, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
         ctx.fillStyle = '#FFFFFF';
         ctx.font = `800 ${7.5 * px}px sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(mp.type === 'water' ? 'SU' : (mp.type === 'gas' ? 'GAZ' : 'PRZ'), mx, my);
+        ctx.fillText(mp.type === 'water' ? 'SU' : (mp.type === 'gas' ? 'GAZ' : (isFlue ? 'BACA' : 'PRZ')), mx, my);
         ctx.restore();
       }
       }
@@ -1687,6 +1788,21 @@
       // 8. Otomatik Modül Ölçü Zincirleri (Duvar boyunca)
       if (ui.showDimensions && layerVis('dimensions')) {
         this._drawAutoDimensions(ctx);
+      }
+
+      // 8b. SketchUp Yardımcı Rehber Çizgileri (Tape Measure Guides)
+      if (Array.isArray(proj.guides) && proj.guides.length) {
+        ctx.save();
+        ctx.strokeStyle = '#0891B2';
+        ctx.lineWidth = 1.3 * px;
+        ctx.setLineDash([7 * px, 5 * px]);
+        for (const gLine of proj.guides) {
+          ctx.beginPath();
+          ctx.moveTo(gLine.x1, gLine.y1);
+          ctx.lineTo(gLine.x2, gLine.y2);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
 
       // 9. Kullanıcı Ölçü Çizgileri
@@ -1745,6 +1861,20 @@
           ctx.fillText(`${this.measureDraft.typedDigits} mm (Enter)`, mx, my - 1 * px);
           ctx.restore();
         }
+      } else if (this.guideDraft) {
+        this._drawDimLine(ctx, this.guideDraft.x1, this.guideDraft.y1, this.guideDraft.x2, this.guideDraft.y2, '#0891B2');
+        const dx = this.guideDraft.x2 - this.guideDraft.x1, dy = this.guideDraft.y2 - this.guideDraft.y1;
+        const n = Math.hypot(dx, dy) || 1;
+        const pxN = -dy / n, pyN = dx / n;
+        ctx.save();
+        ctx.strokeStyle = '#0891B2';
+        ctx.lineWidth = 1.4 * px;
+        ctx.setLineDash([7 * px, 5 * px]);
+        ctx.beginPath();
+        ctx.moveTo(this.guideDraft.x2 - pxN * 3500, this.guideDraft.y2 - pyN * 3500);
+        ctx.lineTo(this.guideDraft.x2 + pxN * 3500, this.guideDraft.y2 + pyN * 3500);
+        ctx.stroke();
+        ctx.restore();
       } else if (this.cadDraft) {
         this._drawCadDraft(ctx, this.cadDraft, px);
       } else if ((ui.activeTool === 'door' || ui.activeTool === 'window') && this.hoverWorld) {
@@ -1889,6 +2019,36 @@
       ctx.fill();
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // ADeko 22 Gövde Dikmeleri, Pl. Ayaklar & Mor Arkalık Kesiti (Kanallı / Faturalı / Çakma)
+      if (!m.isStandaloneAppliance && !m.isDecor && !m.corner && (m.carcassConfig || this.cam.scale >= 0.19) && global.BudekaProSuite) {
+        const cg = global.BudekaProSuite.computeCarcassGeometry(m, this.store.project.companySettings);
+        const ps = cg.planSection;
+        ctx.save();
+        // Sol ve sağ 18mm dikme çizgileri
+        ctx.strokeStyle = isSel ? '#2563EB' : '#94A3B8';
+        ctx.lineWidth = 1.0 * px;
+        ctx.strokeRect(-hw, ps.sideY0, ps.boardT, cg.bodyD);
+        ctx.strokeRect(hw - ps.boardT, ps.sideY0, ps.boardT, cg.bodyD);
+        // 4 adet Baza Ayağı dairesi (ADeko 22 Pl. ayak: Var)
+        if (!isUpper && ps.legs.length) {
+          ctx.strokeStyle = 'rgba(100, 116, 139, 0.55)';
+          for (const leg of ps.legs) {
+            ctx.beginPath();
+            ctx.arc(leg.x, leg.y, leg.r, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        // Mor Arkalık Hattı: Kanallı (içeride kanalda), Faturalı (arka L-faturada sıfır), Çakma (dikme arkasında tam boy)
+        if (ps.backRect) {
+          ctx.fillStyle = 'rgba(124, 58, 237, 0.28)';
+          ctx.strokeStyle = '#7C3AED';
+          ctx.lineWidth = 1.3 * px;
+          ctx.fillRect(ps.backRect.x0, ps.backRect.y0, ps.backRect.width, ps.backRect.thickness);
+          ctx.strokeRect(ps.backRect.x0, ps.backRect.y0, ps.backRect.width, ps.backRect.thickness);
+        }
+        ctx.restore();
+      }
 
       // Kapak çizgisi + Açık kapak sembolü
       if (m.doorCount > 0 && !m.isStandaloneAppliance && !m.corner) {
