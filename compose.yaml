@@ -1,0 +1,55 @@
+name: budeka
+services:
+  studio:
+    build:
+      context: .
+      args:
+        BUDEKA_BUILD_SHA: ${BUDEKA_BUILD_SHA:-local}
+    environment:
+      BUDEKA_PUBLIC_ORIGIN: https://${BUDEKA_DOMAIN:-budeka.77.216.202.133.sslip.io}
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:mode=1777,exec
+    volumes:
+      - studio_data:/var/lib/budeka
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - >-
+          import json, os, urllib.request;
+          host = os.environ['BUDEKA_PUBLIC_ORIGIN'].removeprefix('https://');
+          req = urllib.request.Request('http://127.0.0.1:8765/api/health', headers={'Host': host});
+          res = json.load(urllib.request.urlopen(req, timeout=3));
+          assert res['ok'] and res['renderer']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      BUDEKA_DOMAIN: ${BUDEKA_DOMAIN:-budeka.77.216.202.133.sslip.io}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      studio:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  studio_data:
+  caddy_data:
+  caddy_config:

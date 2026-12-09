@@ -1,0 +1,53 @@
+name: BUDEKA Contabo VPS
+on:
+  push:
+    paths:
+      - ".github/workflows/vps.yml"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "compose.yaml"
+      - "deploy/**"
+      - "backend/**"
+      - "serve_budeka.py"
+      - "studio_assets.py"
+      - "studio_cycles*.py"
+      - "prepare_studio_pro.py"
+      - "package*.json"
+      - "index.html"
+      - "src/**"
+      - "assets/**"
+      - "tests/studio_vps_acceptance.py"
+      - "tests/studio_cycles_native.py"
+  workflow_dispatch:
+
+jobs:
+  vps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BUDEKA_DOMAIN: localhost
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the production stack
+        run: bash deploy/vps.sh
+      - name: Verify HTTPS, 505 GLBs, native PNG and persistent projects
+        run: |
+          cert="$RUNNER_TEMP/budeka-ca.crt"
+          for attempt in $(seq 1 30); do
+            if docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > "$cert" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          test -s "$cert"
+          export BUDEKA_TEST_PASSWORD
+          BUDEKA_TEST_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+          docker compose exec -T -e BUDEKA_TEST_PASSWORD studio python3 -c 'import os; from backend.server import add_user; add_user("vps_acceptance", os.environ["BUDEKA_TEST_PASSWORD"], "admin")'
+          python3 tests/studio_vps_acceptance.py --origin https://localhost --ca "$cert"
+          docker compose restart studio
+          docker compose up -d --wait --wait-timeout 120
+          python3 tests/studio_vps_acceptance.py --origin https://localhost --ca "$cert" --after-restart
+      - name: Service status
+        if: failure()
+        run: docker compose ps && docker compose logs --tail=140
+      - name: Stop CI services
+        if: always()
+        run: docker compose down

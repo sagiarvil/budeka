@@ -3,7 +3,7 @@ import hashlib,json,re,struct,threading,time,urllib.request,urllib.parse,os,temp
 from functools import lru_cache
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
-CACHE=ROOT/'asset_cache'
+CACHE=Path(os.environ.get('BUDEKA_ASSET_CACHE',ROOT/'asset_cache')).resolve()
 MAX_MODEL=32*1024*1024
 MAX_DISK=4*1024**3
 MAX_PINNED_TRIANGLES=1_000_000
@@ -298,7 +298,8 @@ def install_many(scope='all',workers=4,progress=print):
     selected=[r for r in rows if scope=='all' or r['interior']]
     pending=[r for r in selected if not r.get('downloaded')]
     needed=sum(r['size'] for r in pending)
-    if needed and (shutil.disk_usage(ROOT).free<needed+128*1024**2 or disk_used()+needed>MAX_DISK):
+    CACHE.mkdir(parents=True,exist_ok=True)
+    if needed and (shutil.disk_usage(CACHE).free<needed+128*1024**2 or disk_used()+needed>MAX_DISK):
         raise ValueError('Tam kurulum için yerel disk alanı yetersiz')
     items={x['id']:x for x in data['models']}
     failures={}

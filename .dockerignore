@@ -1,0 +1,14 @@
+.git
+.env
+.env.*
+node_modules
+asset_cache
+__pycache__
+**/__pycache__
+*.pyc
+*.log
+*.sqlite3*
+acceptance-output
+vendor/three-pro-bundle.js
+vendor/three-pro-bundle.stamp
+vendor/three-pro-bundle.tmp.js

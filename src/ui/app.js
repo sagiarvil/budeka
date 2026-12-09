@@ -281,8 +281,7 @@
           { label: 'Yeni Oda / Çizim Sihirbazı', sc: 'Ctrl+N', fn: () => this.openRoomWizard() },
           { label: 'Proje Aç (.bdk.json)…', sc: 'Ctrl+O', fn: () => document.getElementById('open-project-input')?.click() },
           { label: 'Kaydet (.bdk.json)', sc: 'Ctrl+S', fn: () => this.saveProjectJSON() },
-          { label: 'Buluta Kaydet (Contabo VPS)', fn: () => this.saveProjectCloud() },
-          { label: 'Buluttan Proje Aç (VPS)…', fn: () => this.openCloudProjects() },
+          { label: 'Merkezi proje arşivi', fn: () => this.openCloudProjects() },
           { sep: true },
           { label: 'AutoCAD DXF İçe Aktar (.dxf)…', fn: () => document.getElementById('import-dxf-input')?.click() },
           { label: 'AutoCAD DXF İhracı (.dxf)', fn: () => this.exportDXF() },
@@ -1961,54 +1960,8 @@
       doc.save((clean(p.meta?.name||'budeka').replace(/[^a-z0-9]+/gi,'-')||'budeka')+'-plan.pdf');this.toast('Olcekli vektor plan indirildi');
     }
 
-    async saveProjectCloud() {
-      try {
-        const p = this.store.project;
-        const id = p.meta.cloudId || ('proj_' + Date.now());
-        p.meta.cloudId = id;
-        const resp = await fetch('/api/projects', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id,
-            name: p.meta.name || 'Adsız Proje',
-            customer: p.meta.customer || '',
-            modules_count: (p.modules || []).length,
-            data: p
-          })
-        });
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        this.toast('Proje Contabo VPS SQLite bulutuna kaydedildi');
-      } catch (err) {
-        this.toast('Bulut kayıt yalnızca canlı VPS (/api/projects) üzerinde aktiftir: ' + err.message);
-      }
-    }
-
-    async openCloudProjects() {
-      try {
-        const resp = await fetch('/api/projects');
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        const data = await resp.json();
-        const items = data.projects || [];
-        if (!items.length) {
-          this.toast('Bulutta henüz kayıtlı proje yok');
-          return;
-        }
-        const listStr = items.map((x, idx) => `${idx + 1}) ${x.name} (${x.modules_count} modül)`).join('\n');
-        const pick = window.prompt(`Buluttan Açılacak Proje Numarası:\n${listStr}`, '1');
-        if (!pick) return;
-        const chosen = items[Number(pick) - 1];
-        if (!chosen) return;
-        const detail = await fetch(`/api/projects/${encodeURIComponent(chosen.id)}`);
-        const doc = await detail.json();
-        if (doc && doc.data) {
-          this.store.loadProjectObject(doc.data);
-          this.canvas2d && this.canvas2d.fitView();
-          this.toast(`Buluttan yüklendi: ${chosen.name}`);
-        }
-      } catch (err) {
-        this.toast('Bulut arşivi okunamadı: ' + err.message);
-      }
+    openCloudProjects() {
+      this.teamUI?.open();
     }
   }
 
