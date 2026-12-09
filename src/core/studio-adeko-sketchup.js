@@ -1245,6 +1245,55 @@
       }
     }
 
+    // Kapı açılım kanadı / modül çakışma kontrolü
+    const walls = p.walls || [];
+    const G = global.ADekoGeometry;
+    if (G && (p.openings || []).length && mods.length) {
+      let doorClash = null;
+      for (const op of p.openings || []) {
+        if (op.type !== 'door') continue;
+        const host = walls.find((w) => w.id === op.wallId);
+        if (!host) continue;
+        const wm = G.wallMetrics(host);
+        const ht = (host.thickness || 150) / 2;
+        const dirSign = op.swingIn === false ? -1 : 1;
+        const cx = host.x1 + wm.tx * (op.offsetMm + op.widthMm / 2) + wm.nx * dirSign * (ht + op.widthMm * 0.45);
+        const cy = host.y1 + wm.ty * (op.offsetMm + op.widthMm / 2) + wm.ny * dirSign * (ht + op.widthMm * 0.45);
+        const hit = mods.find((m) => !m.isDecor && (m.z || 0) < 2000 && Math.hypot(m.x - cx, m.y - cy) < (op.widthMm * 0.48 + Math.min(m.w, m.d) * 0.35));
+        if (hit) { doorClash = hit.code || hit.name; break; }
+      }
+      checks.push({
+        id: 'door_swing_clearance',
+        ok: !doorClash,
+        title: 'Kapı Açılım Mesafesi',
+        detail: doorClash ? `${doorClash} kapı kanadıyla çakışıyor` : 'Tüm kapı açılımları serbest'
+      });
+    }
+
+    // Islak hacim IP44 priz güvenlik mesafesi kontrolü (banyo modülleri varsa)
+    const wetMods = mods.filter((m) => m.category === 'bath' && /shower|bath/i.test(m.appliance || m.code || ''));
+    const sockets = (p.mepPoints || []).filter((mp) => mp.type === 'socket');
+    if (wetMods.length && sockets.length) {
+      let unsafeSocket = false;
+      for (const mp of sockets) {
+        const host = walls.find((w) => w.id === mp.wallId);
+        if (!host || !G) continue;
+        const wm = G.wallMetrics(host);
+        const sx = host.x1 + wm.tx * mp.offsetMm;
+        const sy = host.y1 + wm.ty * mp.offsetMm;
+        if (wetMods.some((wmMod) => Math.hypot(wmMod.x - sx, wmMod.y - sy) < 600)) {
+          unsafeSocket = true;
+          break;
+        }
+      }
+      checks.push({
+        id: 'wet_zone_ip44',
+        ok: !unsafeSocket,
+        title: 'Islak Hacim Priz (IP44)',
+        detail: unsafeSocket ? 'Duş/küvete <60 cm mesafede priz var (IP44 şart)' : 'Elektrik prizi ıslak zondan güvenli'
+      });
+    }
+
     const okCount = checks.filter((c) => c.ok).length;
     return {
       ok: okCount === checks.length,

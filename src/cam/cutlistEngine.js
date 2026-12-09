@@ -848,45 +848,54 @@
     const parser = new global.DxfParser();
     const parsed = parser.parseSync(String(dxfText || ''));
     const entities = (parsed && parsed.entities) || [];
+    const blocks = (parsed && parsed.blocks) || {};
     const rawSegs = [];
     const rawBoxes = [];
 
-    for (const ent of entities) {
+    const collectEntity = (ent, ox, oy, sx, sy, rotRad) => {
+      const cosR = Math.cos(rotRad || 0);
+      const sinR = Math.sin(rotRad || 0);
+      const txPt = (px, py) => {
+        const lx = px * (sx || 1);
+        const ly = py * (sy || 1);
+        return { x: (ox || 0) + lx * cosR - ly * sinR, y: -((oy || 0) + lx * sinR + ly * cosR) };
+      };
       if (ent.type === 'LINE' && ent.vertices && ent.vertices.length >= 2) {
-        rawSegs.push({
-          x1: ent.vertices[0].x,
-          y1: -ent.vertices[0].y,
-          x2: ent.vertices[1].x,
-          y2: -ent.vertices[1].y,
-          layer: ent.layer || '0'
-        });
+        const p0 = txPt(ent.vertices[0].x, ent.vertices[0].y);
+        const p1 = txPt(ent.vertices[1].x, ent.vertices[1].y);
+        rawSegs.push({ x1: p0.x, y1: p0.y, x2: p1.x, y2: p1.y, layer: ent.layer || '0' });
       } else if ((ent.type === 'LWPOLYLINE' || ent.type === 'POLYLINE') && ent.vertices && ent.vertices.length >= 2) {
-        const verts = ent.vertices;
+        const pts = ent.vertices.map((v) => txPt(v.x, v.y));
         const closed = !!ent.shape || !!ent.closed;
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (const v of verts) {
-          const vx = v.x;
-          const vy = -v.y;
-          if (vx < minX) minX = vx;
-          if (vy < minY) minY = vy;
-          if (vx > maxX) maxX = vx;
-          if (vy > maxY) maxY = vy;
+        for (const v of pts) {
+          if (v.x < minX) minX = v.x;
+          if (v.y < minY) minY = v.y;
+          if (v.x > maxX) maxX = v.x;
+          if (v.y > maxY) maxY = v.y;
         }
         const bw = maxX - minX;
         const bh = maxY - minY;
-        if (closed && verts.length >= 4 && bw > 0 && bh > 0 && String(ent.layer || '').toUpperCase().includes('KOLON')) {
+        if (closed && pts.length >= 4 && bw > 0 && bh > 0 && String(ent.layer || '').toUpperCase().includes('KOLON')) {
           rawBoxes.push({ x: (minX + maxX) / 2, y: (minY + maxY) / 2, w: bw, d: bh });
         } else {
-          for (let i = 0; i < verts.length - 1; i++) {
-            rawSegs.push({ x1: verts[i].x, y1: -verts[i].y, x2: verts[i + 1].x, y2: -verts[i + 1].y, layer: ent.layer || '0' });
+          for (let i = 0; i < pts.length - 1; i++) {
+            rawSegs.push({ x1: pts[i].x, y1: pts[i].y, x2: pts[i + 1].x, y2: pts[i + 1].y, layer: ent.layer || '0' });
           }
-          if (closed && verts.length > 2) {
-            const last = verts[verts.length - 1];
-            rawSegs.push({ x1: last.x, y1: -last.y, x2: verts[0].x, y2: -verts[0].y, layer: ent.layer || '0' });
+          if (closed && pts.length > 2) {
+            const last = pts[pts.length - 1];
+            rawSegs.push({ x1: last.x, y1: last.y, x2: pts[0].x, y2: pts[0].y, layer: ent.layer || '0' });
           }
         }
+      } else if (ent.type === 'INSERT' && ent.name && blocks[ent.name]?.entities && ent.position) {
+        const bRot = ((ent.rotation || 0) * Math.PI) / 180;
+        for (const sub of blocks[ent.name].entities) {
+          collectEntity(sub, ent.position.x, ent.position.y, ent.xScale || 1, ent.yScale || 1, bRot);
+        }
       }
-    }
+    };
+
+    for (const ent of entities) collectEntity(ent, 0, 0, 1, 1, 0);
 
     if (!rawSegs.length && !rawBoxes.length) {
       return { walls: [], columns: [], scale: 1 };
@@ -905,8 +914,9 @@
       maxX = Math.max(maxX, b.x + b.w / 2);
       maxY = Math.max(maxY, b.y + b.d / 2);
     }
+    const insUnits = Number(parsed?.header?.$INSUNITS || 0);
     const span = Math.max(maxX - minX, maxY - minY);
-    const scale = span > 0 && span < 60 ? 1000 : (span < 1200 ? 10 : 1);
+    const scale = insUnits === 4 ? 1 : (insUnits === 5 ? 10 : (insUnits === 6 ? 1000 : (span > 0 && span < 60 ? 1000 : (span < 1200 ? 10 : 1))));
 
     const walls = [];
     let idx = 1;

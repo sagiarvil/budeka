@@ -2134,16 +2134,20 @@
         }
       }
 
-      // Modül kodu & genişlik etiketi
+      // Modül kodu & genişlik etiketi (Üst ve alt dolap çakışmasız, okunaklı rozet arka planlı)
+      const isTallOrApp = (m.h || 720) >= 1400 || m.isStandaloneAppliance;
+      const labelY = isUpper ? m.d * 0.42 : (isTallOrApp ? m.d * 0.50 : m.d * 0.84);
+      const pillBg = isUpper ? 'rgba(239, 246, 255, 0.94)' : 'rgba(255, 255, 255, 0.92)';
+      const pillBorder = isUpper ? '#BFDBFE' : '#CBD5E1';
       ctx.fillStyle = isUpper ? '#1E40AF' : '#0F172A';
       ctx.font = `700 ${Math.max(8, 10 * px)}px sans-serif`;
       ctx.textAlign = 'center';
-      const labelY = isUpper ? m.d * 0.45 : m.d * 0.58;
-      this._smartLabel(ctx,`${m.code} (${m.w})`,0,labelY,{optional:true});
+      ctx.textBaseline = 'middle';
+      this._smartLabel(ctx, `${m.code} (${m.w})`, 0, labelY, { optional: true, pillBg, pillBorder });
       if (hasNotch) {
         ctx.fillStyle = '#B45309';
         ctx.font = `700 ${Math.max(7, 8.5 * px)}px sans-serif`;
-        ctx.fillText('KERTME', 0, labelY + 13 * px);
+        this._smartLabel(ctx, 'KERTME', 0, labelY + 13 * px, { optional: true, pillBg: 'rgba(254, 243, 199, 0.94)', pillBorder: '#F59E0B' });
       }
 
       ctx.restore();
@@ -2200,17 +2204,26 @@
     }
 
     // Resolve labels in screen coordinates, not in model coordinates.
-    _smartLabel(ctx,text,x,y,{optional=false}={}) {
+    _smartLabel(ctx,text,x,y,{optional=false,pillBg=null,pillBorder=null}={}) {
       const tm=ctx.getTransform(),dpr=Math.min(window.devicePixelRatio||1,2),px=1/this.cam.scale;
-      const fontSize=Number.parseFloat(ctx.font)||11;
-      const width=ctx.measureText(text).width+6*px,height=fontSize+4*px;
-      for(const offset of [0,-14,14,-28,28,-42,42,-56,56]){
-        const yy=y+offset*px, corners=[[-width/2,-height],[width/2,-height],[width/2,3*px],[-width/2,3*px]].map(([a,b])=>({x:(tm.a*(x+a)+tm.c*(yy+b)+tm.e)/dpr,y:(tm.b*(x+a)+tm.d*(yy+b)+tm.f)/dpr}));
+      const fm=String(ctx.font||'').match(/(\d+(?:\.\d+)?)px/);
+      const fontSize=fm?Number(fm[1]):(11*px);
+      const width=ctx.measureText(text).width+10*px,height=fontSize+6*px;
+      const drawPill=(yy)=>{
+        if(!pillBg)return;
+        ctx.save();
+        ctx.fillStyle=pillBg;
+        ctx.fillRect(x-width/2,yy-height*0.52,width,height);
+        if(pillBorder){ctx.strokeStyle=pillBorder;ctx.lineWidth=0.9*px;ctx.strokeRect(x-width/2,yy-height*0.52,width,height);}
+        ctx.restore();
+      };
+      for(const offset of [0,-14,14,-26,26,-38,38,-50,50]){
+        const yy=y+offset*px, corners=[[-width/2,-height*0.56],[width/2,-height*0.56],[width/2,height*0.44],[-width/2,height*0.44]].map(([a,b])=>({x:(tm.a*(x+a)+tm.c*(yy+b)+tm.e)/dpr,y:(tm.b*(x+a)+tm.d*(yy+b)+tm.f)/dpr}));
         const r={x0:Math.min(...corners.map(p=>p.x)),x1:Math.max(...corners.map(p=>p.x)),y0:Math.min(...corners.map(p=>p.y)),y1:Math.max(...corners.map(p=>p.y))};
         if((this._labelBounds||[]).some(b=>r.x0<b.x1&&r.x1>b.x0&&r.y0<b.y1&&r.y1>b.y0))continue;
-        (this._labelBounds||(this._labelBounds=[])).push(r);ctx.fillText(text,x,yy);return true;
+        (this._labelBounds||(this._labelBounds=[])).push(r);drawPill(yy);ctx.fillText(text,x,yy);return true;
       }
-      if(!optional){ctx.fillText(text,x,y);return true;}return false;
+      if(!optional){drawPill(y);ctx.fillText(text,x,y);return true;}return false;
     }
 
     _drawDimLine(ctx, x1, y1, x2, y2, color) {
@@ -2406,7 +2419,7 @@
       ctx.fillStyle = '#0F172A';
       ctx.font = `700 ${13 * px}px sans-serif`;
       ctx.textAlign = 'left';
-      ctx.fillText(`CEPHESEL GÖRÜNÜŞ: ${wall.name || wall.id} — Uzunluk: ${Math.round(wm.len)} mm · Yükseklik: ${H} mm`, 0, -24 * px);
+      ctx.fillText(`CEPHESEL GÖRÜNÜŞ: ${wall.name || wall.id} — Uzunluk: ${Math.round(wm.len)} mm · Yükseklik: ${H} mm`, 0, -180 - 16 * px);
 
       // Kot çizgileri (+0, +100, +858, +1450, +2170, +2700)
       const kots = [0, 100, 858, 1450, 2170, H];
@@ -2437,6 +2450,49 @@
         ctx.lineWidth = 2 * px;
         ctx.fillRect(op.offsetMm, oy, op.widthMm, op.heightMm);
         ctx.strokeRect(op.offsetMm, oy, op.widthMm, op.heightMm);
+      }
+
+      // 2.5. Duvara Bitişik Kolonlar & Tavan Kirişleri (Cephe görünümü)
+      for (const col of proj.columns || []) {
+        const cx = col.x + col.w / 2, cy = col.y + col.d / 2;
+        const nDist = Math.abs((cx - ix1) * wm.nx + (cy - iy1) * wm.ny);
+        const along = (cx - ix1) * wm.tx + (cy - iy1) * wm.ty;
+        const ch = col.h || H;
+        if (nDist <= col.d + 220 && along + col.w / 2 >= 0 && along - col.w / 2 <= wm.len) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 1.4 * px;
+          ctx.fillRect(along - col.w / 2, H - ch, col.w, ch);
+          ctx.strokeRect(along - col.w / 2, H - ch, col.w, ch);
+          ctx.fillStyle = '#334155';
+          ctx.font = `700 ${8 * px}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText(col.label || 'KOLON', along, H - ch / 2);
+          ctx.restore();
+        }
+      }
+      for (const sld of proj.solids || []) {
+        if (sld.kind !== 'beam') continue;
+        const pts = sld.points || [];
+        if (!pts.length) continue;
+        const sxMin = Math.min(...pts.map((p) => (p.x - ix1) * wm.tx + (p.y - iy1) * wm.ty));
+        const sxMax = Math.max(...pts.map((p) => (p.x - ix1) * wm.tx + (p.y - iy1) * wm.ty));
+        const nMin = Math.min(...pts.map((p) => Math.abs((p.x - ix1) * wm.nx + (p.y - iy1) * wm.ny)));
+        if (nMin <= 450 && sxMax >= 0 && sxMin <= wm.len) {
+          const zBot = sld.z || 2350, bh = sld.h || 350;
+          ctx.save();
+          ctx.fillStyle = 'rgba(217, 119, 6, 0.22)';
+          ctx.strokeStyle = '#B45309';
+          ctx.lineWidth = 1.4 * px;
+          ctx.fillRect(sxMin, H - zBot - bh, sxMax - sxMin, bh);
+          ctx.strokeRect(sxMin, H - zBot - bh, sxMax - sxMin, bh);
+          ctx.fillStyle = '#92400E';
+          ctx.font = `700 ${7.5 * px}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText(sld.name || 'KİRİŞ', (sxMin + sxMax) / 2, H - zBot - bh / 2);
+          ctx.restore();
+        }
       }
 
       // 3. Tezgahlar (Bu duvardaki)
@@ -2569,11 +2625,15 @@
         ctx.fillText(`X:${Math.round(mp.offsetMm)} Z:${Math.round(mp.zMm || 520)}`, mp.offsetMm, my - 56);
       }
 
-      // 6. ADeko 3-Kademeli Yatay Zincir Ölçülendirme (Tekil Modül + Grup + Tam Duvar)
+      // 6. ADeko 3-Kademeli Yatay Zincir Ölçülendirme + Üst Dolap & Sağ Dikey Kot Zinciri
       const baseSpans = wallMods.map((m) => {
         const along = (m.x - ix1) * wm.tx + (m.y - iy1) * wm.ty;
         return { s: Math.round(along - m.w / 2), e: Math.round(along + m.w / 2), w: Math.round(m.w), z: m.z || 0 };
       }).filter((x) => x.z < 1100).sort((a, b) => a.s - b.s);
+      const upperSpans = wallMods.map((m) => {
+        const along = (m.x - ix1) * wm.tx + (m.y - iy1) * wm.ty;
+        return { s: Math.round(along - m.w / 2), e: Math.round(along + m.w / 2), w: Math.round(m.w), z: m.z || 0 };
+      }).filter((x) => x.z >= 1100).sort((a, b) => a.s - b.s);
 
       const drawChainSeg = (xA, xB, yLine, txt, col) => {
         if (xB - xA < 25) return;
@@ -2591,6 +2651,7 @@
         ctx.fillText(txt, (xA + xB) / 2, yLine - 8 * px);
         ctx.restore();
       };
+      for (const us of upperSpans) drawChainSeg(us.s, us.e, -90, `${us.w}`, '#1E40AF');
       for (const sp of baseSpans) drawChainSeg(sp.s, sp.e, H + 130, `${sp.w}`, '#0F766E');
       if (baseSpans.length) {
         const minS = Math.min(...baseSpans.map((b) => b.s));
@@ -2600,6 +2661,31 @@
         if (wm.len - maxE > 30) drawChainSeg(maxE, Math.round(wm.len), H + 240, `${Math.round(wm.len - maxE)}`, '#64748B');
       }
       drawChainSeg(0, Math.round(wm.len), H + 350, `Tam Duvar: ${Math.round(wm.len)} mm`, '#0F172A');
+
+      // Sağ Dikey Kot Zinciri
+      const drawVChain = (zA, zB, xLine, lbl, col) => {
+        if (zB - zA < 35) return;
+        const y1 = H - zB, y2 = H - zA;
+        ctx.save();
+        ctx.strokeStyle = col;
+        ctx.fillStyle = col;
+        ctx.lineWidth = 1.2 * px;
+        ctx.beginPath();
+        ctx.moveTo(xLine, y1); ctx.lineTo(xLine, y2);
+        ctx.moveTo(xLine - 18, y1); ctx.lineTo(xLine + 18, y1);
+        ctx.moveTo(xLine - 18, y2); ctx.lineTo(xLine + 18, y2);
+        ctx.stroke();
+        ctx.font = `700 ${8.5 * px}px sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(lbl, xLine + 24, (y1 + y2) / 2);
+        ctx.restore();
+      };
+      const kotTicks = [0, 100, 820, 858, 1450, 2170, H].filter((z, i, arr) => z <= H && (i === 0 || z > arr[i - 1]));
+      for (let i = 0; i < kotTicks.length - 1; i++) {
+        drawVChain(kotTicks[i], kotTicks[i + 1], wm.len + 90, `${kotTicks[i + 1] - kotTicks[i]}`, '#0369A1');
+      }
+      drawVChain(0, H, wm.len + 260, `H: ${H}`, '#0F172A');
     }
   }
 

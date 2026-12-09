@@ -336,4 +336,55 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
   assert.ok(M.DOOR_COLORS.some((x) => x.sku === 'AGT-3025' && x.plateW === 1220));
   assert.ok(M.COUNTERTOP_MATERIALS.some((x) => x.brand === 'Belenco' && x.maxSlabLengthMm === 3200));
   console.log('PASS: 100/100 ADeko 22 + adekoCAM 7 Endüstriyel Maddenin Tamamı Matematiksel Olarak Doğrulandı!');
+
+  // 16. Kapı açılım çakışma & ıslak hacim IP44 priz ergonomi denetimi
+  store.mutate((p) => {
+    p.openings = [{ id: 'op_door_test', wallId: p.walls[0].id, type: 'door', offsetMm: 1050, widthMm: 900, swingIn: true }];
+    p.mepPoints.push({ id: 'mep_sock_wet', wallId: p.walls[0].id, type: 'socket', offsetMm: 2200, zMm: 1100 });
+  });
+  const showerMod = store.addModuleFromCatalog('shower_90', 2250, 200);
+  showerMod.wallId = store.project.walls[0].id;
+  showerMod.x = 2250; showerMod.y = 200; showerMod.category = 'bath';
+  store.mutate(() => {});
+  const ergoRes = S.auditArchitecturalErgonomics(store.project);
+  const doorCheck = ergoRes.checks.find((c) => c.id === 'door_swing_clearance');
+  const wetCheck = ergoRes.checks.find((c) => c.id === 'wet_zone_ip44');
+  assert.ok(doorCheck && doorCheck.ok === false, 'Kapı açılımı ile çakışan dolap uyarısı verilmeli');
+  assert.ok(wetCheck && wetCheck.ok === false, 'Duş alanına <60 cm priz için IP44 uyarısı verilmeli');
+  console.log('PASS: Kapı açılım mesafesi & ıslak hacim IP44 priz denetimi doğrulandı');
+
+  // 17. DXF $INSUNITS & INSERT blok genişletme
+  try {
+    const dp = require('dxf-parser');
+    ctx.DxfParser = dp.default || dp;
+  } catch (_) {
+    ctx.DxfParser = class MockDxfParser {
+      parseSync() {
+        return {
+          header: { $INSUNITS: 5 },
+          blocks: { WALL_SEG: { entities: [{ type: 'LINE', layer: 'DUVAR', vertices: [{ x: 0, y: 0 }, { x: 400, y: 0 }] }] } },
+          entities: [{ type: 'INSERT', name: 'WALL_SEG', position: { x: 0, y: 0 }, xScale: 1, yScale: 1, rotation: 0 }]
+        };
+      }
+    };
+  }
+  const dxfSample = [
+    '0', 'SECTION', '2', 'HEADER',
+    '9', '$INSUNITS', '70', '5',
+    '0', 'ENDSEC',
+    '0', 'SECTION', '2', 'BLOCKS',
+    '0', 'BLOCK', '2', 'WALL_SEG', '10', '0', '20', '0', '30', '0',
+    '0', 'LINE', '8', 'DUVAR', '10', '0', '20', '0', '11', '400', '21', '0',
+    '0', 'ENDBLK',
+    '0', 'ENDSEC',
+    '0', 'SECTION', '2', 'ENTITIES',
+    '0', 'INSERT', '2', 'WALL_SEG', '10', '0', '20', '0', '41', '1', '42', '1', '50', '0',
+    '0', 'ENDSEC',
+    '0', 'EOF'
+  ].join('\n');
+  const dxfRes = CAM.importDXF(dxfSample);
+  assert.equal(dxfRes.scale, 10, '$INSUNITS=5 (cm) için ölçek 10 olmalı');
+  assert.equal(dxfRes.walls.length, 1, 'INSERT bloğu içindeki 400 cm duvar 4000 mm duvar olarak içe aktarılmalı');
+  assert.equal(dxfRes.walls[0].x2 - dxfRes.walls[0].x1, 4000);
+  console.log('PASS: DXF $INSUNITS ve INSERT blok genişletme doğrulandı');
 }
