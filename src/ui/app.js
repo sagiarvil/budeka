@@ -856,10 +856,14 @@
     _renderToolbarState() {
       const ui = this.store.ui;
       document.querySelectorAll('.tb-icon-btn[data-tool], .rail-btn[data-tool], .studio-btn[data-tool]').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.tool === ui.activeTool);
+        const on = btn.dataset.tool === ui.activeTool;
+        btn.classList.toggle('active', on);
+        if (btn.classList.contains('studio-btn')) btn.setAttribute('aria-pressed', String(on));
       });
       document.querySelectorAll('[data-view]').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.view === ui.viewMode);
+        const on = btn.dataset.view === ui.viewMode;
+        btn.classList.toggle('active', on);
+        if (btn.classList.contains('studio-btn')) btn.setAttribute('aria-pressed', String(on));
       });
       document.querySelectorAll('[data-render]').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.render === ui.renderMode);
