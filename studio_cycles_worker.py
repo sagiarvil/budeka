@@ -1,5 +1,6 @@
 """Executed only by Blender; no user Python source."""
-import bpy,sys,math
+import bpy,sys
+import _cycles
 from mathutils import Vector
 source,target,width,height,samples=sys.argv[sys.argv.index('--')+1:]
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -11,7 +12,7 @@ s.camera=cameras[0]
 s.render.engine='CYCLES'
 s.cycles.device='CPU'
 s.cycles.samples=int(samples)
-s.cycles.use_denoising=True
+s.cycles.use_denoising=bool(getattr(_cycles,'with_openimagedenoise',False))
 s.cycles.max_bounces=12
 s.cycles.diffuse_bounces=6
 s.cycles.glossy_bounces=6

@@ -6,6 +6,7 @@ ROOT=Path(__file__).resolve().parent
 CACHE=ROOT/'asset_cache'
 MAX_MODEL=32*1024*1024
 MAX_DISK=4*1024**3
+MAX_PINNED_TRIANGLES=1_000_000
 ASSET_ID=re.compile(r'^[A-Za-z0-9_-]{1,100}$')
 HASH=re.compile(r'^[a-f0-9]{64}$')
 LOCK=threading.RLock()
@@ -85,7 +86,7 @@ def source_url(data,path):
     if not re.fullmatch(r'packs/polyhaven-[a-z-]+/models/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+\.(glb|png)',path):
         raise ValueError('Sabit kaynak yolu geçersiz')
     return 'https://raw.githubusercontent.com/'+data['source']+'/'+data['commit']+'/'+path
-def glb_info(raw):
+def glb_info(raw,max_triangles=500_000):
     if not 28<=len(raw)<=MAX_MODEL or struct.unpack_from('<III',raw)!=(0x46546c67,2,len(raw)):
         raise ValueError('GLB 2.0 başlığı geçersiz')
     size,kind=struct.unpack_from('<II',raw,12)
@@ -107,7 +108,7 @@ def glb_info(raw):
             idx=primitive.get('indices',primitive.get('attributes',{}).get('POSITION'))
             if not isinstance(idx,int) or not 0<=idx<len(access):raise ValueError('Geçersiz mesh erişimi')
             triangles+=access[idx]['count']//3
-    if not 0<triangles<=500000:raise ValueError('Model üçgen sınırı aşıldı')
+    if not 0<triangles<=max_triangles:raise ValueError('Model üçgen sınırı aşıldı')
     return {'triangles':triangles,'textures':len(doc.get('textures',[])),'materials':len(doc.get('materials',[]))}
 def source_hash(raw,item):
     if len(raw)!=item['size'] or hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()!=item['gitSha']:
@@ -116,7 +117,7 @@ def source_hash(raw,item):
         raise ValueError('GLB 2.0 başlığı geçersiz')
     return hashlib.sha256(raw).hexdigest()
 def source_verify(raw,item):
-    return source_hash(raw,item),glb_info(raw)
+    return source_hash(raw,item),glb_info(raw,MAX_PINNED_TRIANGLES)
 def original_path(item):
     return CACHE/'originals'/(item['id']+'.glb')
 @lru_cache(maxsize=1024)
@@ -153,10 +154,11 @@ def pinned_rows(data,items=None):
                     local=CACHE/(h+'.glb');v=check_path(local,item)
                     if v and v[0]==h:verified=v
             except (OSError,ValueError,TypeError,KeyError):pass
+        if not verified:verified=check_path(original_path(item),item)
         if verified:row.update(installed=True,downloaded=True,hash=verified[0],**verified[1])
         elif check_original(item):
             row.update(downloaded=True,installed=False)
-            try:glb_info(original_path(item).read_bytes())
+            try:glb_info(original_path(item).read_bytes(),MAX_PINNED_TRIANGLES)
             except (ValueError,KeyError,TypeError,IndexError,struct.error) as exc:row['compatibilityError']=str(exc)
         thumb=BUNDLED/(key+'.png')
         if thumb.is_file():row['thumbnail']='/assets/polyhaven/'+key+'.png'
@@ -188,7 +190,7 @@ def install_pinned(data,item):
     # Network I/O outside the lock; atomic verified writes under the lock.
     raw=fetch(source_url(data,item['path']),MAX_MODEL)
     h=source_hash(raw,item)
-    try:info=glb_info(raw);error=None
+    try:info=glb_info(raw,MAX_PINNED_TRIANGLES);error=None
     except (ValueError,KeyError,TypeError,IndexError,struct.error) as exc:info={};error=str(exc)
     with LOCK:
         p=original_path(item) if error else CACHE/(h+'.glb')
@@ -274,8 +276,9 @@ def model_path(hash_value):
     if not p.is_file():
         data=manifest()
         for item in (data or {}).get('models',[]):
-            local=BUNDLED/(item['id']+'.glb');v=check_path(local,item)
-            if v and v[0]==hash_value:return local
+            for local in (BUNDLED/(item['id']+'.glb'),original_path(item)):
+                v=check_path(local,item)
+                if v and v[0]==hash_value:return local
         raise FileNotFoundError('Model bu cihazda kurulu değil')
     return p
 
@@ -335,5 +338,5 @@ def main():
         checked_file.cache_clear();checked_original.cache_clear()
         report=full_report()
     print(json.dumps(report,ensure_ascii=False),flush=True)
-    if report.get('failures') or (args.require_full and report['downloaded']!=505):raise SystemExit(1)
+    if report.get('failures') or (args.require_full and (report['downloaded']!=505 or report['installed']!=505)):raise SystemExit(1)
 if __name__=='__main__':main()

@@ -22,7 +22,51 @@ right.replaceChildren(status,projectMenu,button('Özellikler',()=>app.toggleRigh
 const nav=el('nav','studio-nav');nav.setAttribute('aria-label','Çalışma alanları');header.after(nav);
 const bar=el('div','studio-actionbar');nav.after(bar);
 const group1=el('div','studio-inline'),group2=el('div','studio-inline');
-group1.append(tool('Seç / taşı','select'),button('Geri al',()=>store.undo()),button('Yinele',()=>store.redo()),button('Kopyala',()=>store.duplicateSelected()),button('Döndür',()=>store.rotateSelected(90)),button('Sil',()=>app.deleteSelectedOrMulti()));
+const focusButton = button('Tam ekran', toggleFocus);
+focusButton.id = 'studio-fullscreen';
+focusButton.setAttribute('aria-pressed', 'false');
+const focusProperties = button('Model özellikleri', () => {
+  const open = D.body.classList.toggle('studio-focus-inspector');
+  focusProperties.setAttribute('aria-expanded', String(open));
+  if (open) app.toggleRightPanel('properties', true);
+  resize();
+});
+focusProperties.hidden = true;
+focusProperties.setAttribute('aria-controls', 'right-panel');
+let panelWasCollapsed = false;
+function setFocus(active) {
+  if (active === D.body.classList.contains('studio-focus')) return;
+  const panel = q('#right-panel');
+  if (active) panelWasCollapsed = panel.classList.contains('collapsed');
+  else panel.classList.toggle('collapsed', panelWasCollapsed);
+  D.body.classList.toggle('studio-focus', active);
+  D.body.classList.remove('studio-focus-inspector');
+  focusProperties.hidden = !active;
+  focusProperties.setAttribute('aria-expanded', 'false');
+  focusButton.setAttribute('aria-pressed', String(active));
+  focusButton.textContent = active ? 'Tam ekrandan çık' : 'Tam ekran';
+  resize();
+}
+function toggleFocus() {
+  const active = !D.body.classList.contains('studio-focus');
+  setFocus(active);
+  if (active && !D.fullscreenElement && D.documentElement.requestFullscreen) {
+    D.documentElement.requestFullscreen().catch(() => {});
+  } else if (!active && D.fullscreenElement === D.documentElement) {
+    D.exitFullscreen().catch(() => {});
+  }
+}
+D.addEventListener('fullscreenchange', () => {
+  if (!D.fullscreenElement) setFocus(false);
+});
+g.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !D.body.classList.contains('studio-focus') ||
+      D.querySelector('dialog[open], .modal-backdrop:not(.hidden)')) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  toggleFocus();
+}, true);
+group1.append(focusButton,tool('Seç / taşı','select'),tool('Ölç','measure'),focusProperties,button('Geri al',()=>store.undo()),button('Yinele',()=>store.redo()),button('Kopyala',()=>store.duplicateSelected()),button('Döndür',()=>store.rotateSelected(90)),button('Sil',()=>app.deleteSelectedOrMulti()));
 group2.append(view('2D plan','2d'),view('2D + 3D','split'),view('3D','3d'),view('Cephe','elevation'),q('#elevation-wall-select'),button('Sığdır',()=>{app.canvas2d.fitView();app.canvas2d.requestDraw();app.scene3d?.setCameraPreset('iso');}));bar.append(group1,group2);
 const roomSelect=el('select','studio-search');roomSelect.setAttribute('aria-label','Aktif mahal');group2.append(roomSelect);roomSelect.onchange=()=>store.setUI({activeRoomKey:roomSelect.value||null},'active_room');
 function refreshRooms(){const rooms=store.rooms||[],key=store.ui.activeRoomKey,signature=JSON.stringify(rooms.map(r=>[r.boundaryKey,r.name]));if(roomSelect.dataset.signature!==signature){roomSelect.dataset.signature=signature;roomSelect.replaceChildren();const all=el('option','','Tüm mahaller');all.value='';roomSelect.append(all);for(const r of rooms){const o=el('option','',r.name);o.value=r.boundaryKey;roomSelect.append(o);}}roomSelect.value=rooms.some(r=>r.boundaryKey===key)?key:'';}
@@ -75,12 +119,16 @@ function presentation(){
   const cam=(id)=>{if(!app.scene3d){app.toast('WebGL 3D kullanılamıyor');return;}app.setViewMode('3d');app.scene3d.setCameraPreset(id);};
   sidebar.append(section('1. Kamera',grid(button('Perspektif',()=>cam('iso')),button('Göz hizası',()=>cam('eye')),button('Üstten',()=>cam('top')),button('Karşıdan',()=>cam('front')))),note('Fare ile kadrajı düzenleyin.'),section('2. Görünüm',grid(button('Katı',()=>app.setRenderMode('shaded')),button('İç görünüm',()=>app.setRenderMode('inside')),button('Işıklı görünüm',()=>app.setRenderMode('render')),tool('Spot ışık','light')),button('Işık ve malzeme ayarları',()=>app.toggleRightPanel('style',true))),section('3. Görsel çıktı',button('Profesyonel render · Cycles',showCycles,'studio-primary studio-full'),button('GPU path tracing',showPhysical,'studio-btn studio-full'),button('3D ekran görüntüsü',showRender,'studio-btn studio-full'),note(g.BudekaPro?.availability()?'GPU path tracing hazır. Görsel kalite modele ve malzemeye bağlıdır.':'Fiziksel render için Pro GPU paketi kurulmalıdır.')));
 }
-function showCycles(){const d=projectDialog('studio-cycles','Blender Cycles · Fiziksel render');d.append(note('Gerçek sahne geometrisi, kamera, PBR malzemeler ve fiziksel ışıklar Blender Cycles motorunda hesaplanır. CPU render ve gürültü azaltma. İç mekân seçildiğinde tam duvarlar ve render tavanı kullanılır. Blender ayrı kurulmalıdır.'));
+function showCycles(){const d=projectDialog('studio-cycles','Blender Cycles · Fiziksel render');d.append(note('Gerçek sahne geometrisi, kamera, PBR malzemeler ve fiziksel ışıklar Blender Cycles motorunda hesaplanır. CPU render ve desteklenen Blender sürümlerinde gürültü azaltma. İç mekân seçildiğinde tam duvarlar ve render tavanı kullanılır. Blender ayrı kurulmalıdır.'));
 const room=el('select','studio-search');room.setAttribute('aria-label','Render mahali');const editor=el('option','','Mevcut kamera');editor.value='';room.append(editor);for(const r of store.rooms||[]){if(!r.netPolygon)continue;const o=el('option','',r.name);o.value=r.boundaryKey;room.append(o);}if(room.options.length===2)room.selectedIndex=1;
+const keepCamera=el('input');keepCamera.type='checkbox';keepCamera.disabled=!room.value;
+const cameraLabel=el('label','studio-cycle-camera',' Mahal içinde 3D kadrajı koru');
+cameraLabel.prepend(keepCamera);
+room.addEventListener('change',()=>{keepCamera.disabled=!room.value;});
 const size=el('select','studio-search');size.setAttribute('aria-label','Cycles çözünürlük');for(const [v,t]of [['320','Test · 320 × 180'],['1280','HD'],['1920','Full HD'],['3840','4K']]){const o=el('option','',t);o.value=v;size.append(o);}size.value='1920';
 const quality=el('select','studio-search');quality.setAttribute('aria-label','Cycles örnek sayısı');for(const v of [8,32,64,128,256]){const o=el('option','',v+' örnek');o.value=v;quality.append(o);}quality.value='128';
 const status=note('Blender kurulumu kontrol ediliyor…');status.setAttribute('role','status');const img=el('img','studio-render-preview');img.alt='Blender Cycles render sonucu';img.hidden=true;let result=null,busy=false;const save=button('PNG indir',()=>{if(result){const a=el('a');a.href=result.uri;a.download='budeka-cycles-'+result.width+'x'+result.height+'.png';a.click();}});save.disabled=true;
-const close=button('Kapat',()=>{if(busy)return;if(result)URL.revokeObjectURL(result.uri);d.close();});d.oncancel=e=>{if(busy)e.preventDefault();else if(result)URL.revokeObjectURL(result.uri);};const start=button('Cycles render başlat',async()=>{if(busy)return;busy=true;for(const e of [room,size,quality,start,close])e.disabled=true;save.disabled=true;img.hidden=true;if(result)URL.revokeObjectURL(result.uri);result=null;try{app.setViewMode('3d');app.setRenderMode('render');await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const selected=store.rooms.find(r=>r.boundaryKey===room.value),width=Number(size.value);result=await g.BudekaCycles.render(app.scene3d,store.project,{room:selected||null,width,height:Math.round(width*9/16),samples:Number(quality.value),onStatus:t=>status.textContent=t});img.src=result.uri;await img.decode();img.hidden=false;save.disabled=false;status.textContent='Cycles PNG · '+width+' × '+result.height+' · '+result.samples+' örnek'+(result.skipped?' · '+result.skipped+' desteklenmeyen yardımcı mesh dışarıda':'');}catch(e){status.textContent=e.message;}finally{busy=false;for(const e of [room,size,quality,start,close])e.disabled=false;}},'studio-primary');start.disabled=true;d.append(room,size,quality,grid(start,save,close),status,img);if(!d.open)d.showModal();fetch('/api/render/status').then(r=>r.json()).then(j=>{if(j.cycles){status.textContent='Blender Cycles hazır';start.disabled=false;}else{status.textContent='Blender bulunamadı. blender.org/download adresinden kurun ve BUDEKA’yı yeniden başlatın.';}}).catch(()=>status.textContent='Yerel BUDEKA sunucusu gerekli');}
+const close=button('Kapat',()=>{if(busy)return;if(result)URL.revokeObjectURL(result.uri);d.close();});d.oncancel=e=>{if(busy)e.preventDefault();else if(result)URL.revokeObjectURL(result.uri);};const start=button('Cycles render başlat',async()=>{if(busy)return;busy=true;for(const e of [room,keepCamera,size,quality,start,close])e.disabled=true;save.disabled=true;img.hidden=true;if(result)URL.revokeObjectURL(result.uri);result=null;try{app.setViewMode('3d');app.setRenderMode('render');await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const selected=store.rooms.find(r=>r.boundaryKey===room.value),width=Number(size.value);result=await g.BudekaCycles.render(app.scene3d,store.project,{room:selected||null,keepCamera:keepCamera.checked,width,height:Math.round(width*9/16),samples:Number(quality.value),onStatus:t=>status.textContent=t});img.src=result.uri;await img.decode();img.hidden=false;save.disabled=false;status.textContent='Cycles PNG · '+width+' × '+result.height+' · '+result.samples+' örnek'+(result.skipped?' · '+result.skipped+' desteklenmeyen yardımcı mesh dışarıda':'');}catch(e){status.textContent=e.message;}finally{busy=false;for(const e of [room,size,quality,start,close])e.disabled=false;keepCamera.disabled=!room.value;}},'studio-primary');start.disabled=true;d.append(room,cameraLabel,size,quality,grid(start,save,close),status,img);if(!d.open)d.showModal();fetch('/api/render/status').then(r=>r.json()).then(j=>{if(j.cycles){status.textContent='Blender Cycles hazır';start.disabled=false;}else{status.textContent='Blender bulunamadı. blender.org/download adresinden kurun ve BUDEKA’yı yeniden başlatın.';}}).catch(()=>status.textContent='Yerel BUDEKA sunucusu gerekli');}
 function showPhysical(){
   const d=projectDialog('studio-physical','Fiziksel GPU render');
   d.append(note('Gerçek path tracing: çoklu ışık sıçraması ve örnek biriktirme. Önce kamera kadrajını ayarlayın. Görsel kalite kaynak model ve malzemelere bağlıdır.'));

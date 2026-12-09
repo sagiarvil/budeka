@@ -215,6 +215,7 @@
       this.selectionBox = null;
       this.raycaster = new THREE.Raycaster();
       this.pointerDownPos = null;
+      this.measurePoints = [];
       this.isDisposed = false;
       this._rebuildPending = false;
       this.keyState = {};
@@ -284,6 +285,7 @@
 
       this.rootGroup = new THREE.Group();
       this.scene.add(this.rootGroup);
+      this._initMeasurement();
 
       // 3D TransformControls Gizmo (Three.js Resmi Eksen Taşıma/Döndürme)
       this.transformControls = null;
@@ -330,15 +332,17 @@
       // Seçim & Tıklama
       const dom = this.renderer.domElement;
       dom.addEventListener('pointerdown', (e) => {
+        if (!e.isPrimary || e.button !== 0) return;
         this.pointerDownPos = { x: e.clientX, y: e.clientY };
       });
       dom.addEventListener('pointerup', (e) => {
-        if (!this.pointerDownPos) return;
+        if (!this.pointerDownPos || !e.isPrimary || e.button !== 0) return;
         const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
         this.pointerDownPos = null;
         if (dist > 5) return;
         this._handlePick(e);
       });
+      dom.addEventListener('pointercancel', () => { this.pointerDownPos = null; });
 
       // Katalog sürükle-bırak 3D sahneye doğrudan bırakma
       dom.addEventListener('dragover', (e) => e.preventDefault());
@@ -376,11 +380,17 @@
 
     _handlePick(e) {
       const rect = this.renderer.domElement.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
       const ndc = new THREE.Vector2(
         ((e.clientX - rect.left) / rect.width) * 2 - 1,
         -((e.clientY - rect.top) / rect.height) * 2 + 1
       );
+      this.camera.updateMatrixWorld();
       this.raycaster.setFromCamera(ndc, this.camera);
+      if (this.store.ui.activeTool === 'measure') {
+        this._measureAt(e, rect);
+        return;
+      }
       const targets = Array.from(this.moduleMeshes.values());
       const hits = this.raycaster.intersectObjects(targets, true);
       if (hits.length > 0) {
@@ -394,6 +404,103 @@
         }
       }
       this.store.select(null, null);
+    }
+
+    _initMeasurement() {
+      this.measureGeometry = new THREE.BufferGeometry();
+      this.measureGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+      const style = { color: 0x1d4ed8, depthTest: false, depthWrite: false, toneMapped: false };
+      const line = new THREE.Line(this.measureGeometry, new THREE.LineBasicMaterial(style));
+      const points = new THREE.Points(this.measureGeometry, new THREE.PointsMaterial({ ...style, size: 8, sizeAttenuation: false }));
+      for (const object of [line, points]) {
+        object.frustumCulled = false;
+        object.renderOrder = 1000;
+      }
+      this.measureGroup = new THREE.Group();
+      this.measureGroup.add(line, points);
+      this.measureGroup.visible = false;
+      this.scene.add(this.measureGroup);
+      this.measureReadout = document.createElement('output');
+      this.measureReadout.className = 'studio-measure-3d';
+      this.measureReadout.setAttribute('aria-live', 'polite');
+      this.measureReadout.hidden = true;
+      this.container.append(this.measureReadout);
+    }
+
+    resetMeasurement() {
+      this.measurePoints.length = 0;
+      this.measureGroup.visible = false;
+      this.measureReadout.textContent = '3D ölçüm · İlk noktayı seçin';
+    }
+
+    setMeasureMode(active) {
+      if (!active || this.measureReadout.hidden) this.resetMeasurement();
+      this.measureReadout.hidden = !active;
+      this.renderer.domElement.classList.toggle('studio-measure-cursor', active);
+      this.updateSelectionHighlight();
+    }
+
+    _measureAt(e, rect) {
+      this._updateWallCutaways();
+      this.scene.updateMatrixWorld(true);
+      const meshes = [];
+      this.rootGroup.traverseVisible((object) => {
+        if (object.isMesh) meshes.push(object);
+      });
+      const hit = this.raycaster.intersectObjects(meshes, false).find(({ object, face }) => {
+        const material = Array.isArray(object.material) ? object.material[face?.materialIndex] : object.material;
+        return material?.visible !== false;
+      });
+      if (!hit) {
+        this.measureReadout.textContent = 'Ölçüm için görünür bir yüzeye tıklayın';
+        return;
+      }
+      let point = hit.point;
+      if (this.store.ui.snapEnabled && hit.face) {
+        let nearest = 12;
+        const position = hit.object.geometry.getAttribute('position');
+        for (const index of [hit.face.a, hit.face.b, hit.face.c]) {
+          const vertex = new THREE.Vector3().fromBufferAttribute(position, index).applyMatrix4(hit.object.matrixWorld);
+          const projected = vertex.clone().project(this.camera);
+          const x = rect.left + (projected.x + 1) * rect.width / 2;
+          const y = rect.top + (1 - projected.y) * rect.height / 2;
+          const distance = Math.hypot(e.clientX - x, e.clientY - y);
+          if (projected.z >= -1 && projected.z <= 1 && distance < nearest) {
+            point = vertex;
+            nearest = distance;
+          }
+        }
+      }
+      if (this.measurePoints.length === 2) this.resetMeasurement();
+      this.measurePoints.push(point);
+      const positions = this.measureGeometry.getAttribute('position');
+      this.measurePoints.forEach((p, i) => positions.setXYZ(i, p.x, p.y, p.z));
+      positions.needsUpdate = true;
+      this.measureGeometry.setDrawRange(0, this.measurePoints.length);
+      this.measureGroup.visible = true;
+      if (this.measurePoints.length === 1) {
+        this.measureReadout.textContent = '3D ölçüm · İkinci noktayı seçin';
+        return;
+      }
+      const mm = this.measurePoints[0].distanceTo(this.measurePoints[1]) / S;
+      const format = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
+      this.measureReadout.textContent = `${format.format(mm)} mm (${format.format(mm / 10)} cm)`;
+    }
+
+    frameSelectedModule() {
+      const object = this.moduleMeshes.get(this.store.ui.selectedId);
+      if (!object) return false;
+      const box = new THREE.Box3().setFromObject(object);
+      if (box.isEmpty()) return false;
+      const sphere = box.getBoundingSphere(new THREE.Sphere());
+      const halfY = THREE.MathUtils.degToRad(this.camera.fov / 2);
+      const halfX = Math.atan(Math.tan(halfY) * this.camera.aspect);
+      const distance = 1.15 * sphere.radius / Math.sin(Math.min(halfX, halfY));
+      const direction = this.camera.position.clone().sub(this.controls.target).normalize();
+      this.controls.target.copy(sphere.center);
+      this.camera.position.copy(sphere.center).addScaledVector(direction, Math.max(this.controls.minDistance, distance));
+      this.controls.update();
+      return true;
     }
 
     setCameraPreset(preset) {
@@ -430,16 +537,19 @@
       this._updateWallCutaways();
       const renderer=this.renderer, camera=this.camera, composer=this.composer;
       const previousSize=renderer.getSize(new THREE.Vector2()),previousPR=renderer.getPixelRatio(),previousAspect=camera.aspect;
+      const measureVisible = this.measureGroup.visible;
       const mult=Math.max(1,Math.min(3,Number(scaleMult)||1.5));
       const width=targetWidth||Math.round(previousSize.x*mult),height=targetHeight||Math.round(previousSize.y*mult);
       if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width*height>10000000)throw new RangeError('Geçersiz görüntü boyutu');
       try{
+        this.measureGroup.visible = false;
         renderer.setPixelRatio(1);renderer.setSize(width,height,false);
         camera.aspect=width/height;camera.updateProjectionMatrix();
         if(composer){composer.setPixelRatio(1);composer.setSize(width,height);}
         if(composer&&this.store.ui.renderMode==='render')composer.render();else renderer.render(this.scene,camera);
         return renderer.domElement.toDataURL('image/png');
       }finally{
+        this.measureGroup.visible = measureVisible;
         renderer.setPixelRatio(previousPR);renderer.setSize(previousSize.x,previousSize.y,false);
         if(composer){composer.setPixelRatio(previousPR);composer.setSize(previousSize.x,previousSize.y);}
         camera.aspect=previousAspect;camera.updateProjectionMatrix();
@@ -587,11 +697,13 @@
     updateSelectionHighlight() {
       if (this.selectionBox) {
         this.rootGroup.remove(this.selectionBox);
+        this.selectionBox.dispose();
         this.selectionBox = null;
       }
       if (this.transformControls) {
         this.transformControls.detach();
       }
+      if (this.store.ui.activeTool === 'measure') return;
       if (this.store.ui.selectedType === 'module' && this.store.ui.selectedId) {
         const grp = this.moduleMeshes.get(this.store.ui.selectedId);
         if (grp) {
@@ -1535,6 +1647,8 @@
     dispose() {
       this.isDisposed = true;
       if (this._ro) this._ro.disconnect();
+      this._disposeGroup(this.measureGroup);
+      this.measureReadout.remove();
       this.renderer.dispose();
     }
   }

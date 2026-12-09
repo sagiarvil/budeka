@@ -92,6 +92,7 @@
       this._renderAll('init');
 
       this.store.subscribe((_s, reason) => {
+        if (reason === 'project_loaded' || reason === 'undo' || reason === 'redo') this.scene3d?.resetMeasurement();
         if (reason === 'drag_module' || reason === 'drag_column' || reason === 'drag_opening' || reason === 'drag_elev') {
           this.canvas2d && this.canvas2d.requestDraw();
           this.scene3d && this.scene3d.requestRebuild();
@@ -623,7 +624,9 @@
       }
       if(this.store.ui.activeTool!==tool && this.canvas2d){this.canvas2d.wallDraft=null;this.canvas2d.measureDraft=null;this.canvas2d.cadDraft=null;}
       this.store.setUI({ activeTool: tool }, 'tool');
-      if (tool !== 'select' && (this.store.ui.viewMode === '3d' || this.store.ui.viewMode === 'cutlist' || this.store.ui.viewMode === 'layout' || this.store.ui.viewMode === 'elevation')) {
+      this.scene3d?.setMeasureMode(tool === 'measure');
+      const view = this.store.ui.viewMode;
+      if (tool !== 'select' && ((view === '3d' && tool !== 'measure') || ['cutlist', 'layout', 'elevation'].includes(view))) {
         this.setViewMode('split');
       }
     }

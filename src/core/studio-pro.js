@@ -1,5 +1,6 @@
 (function(g){'use strict';
 const MAX_ENCODED=1800000;
+const MAX_FILE_TRIANGLES=500_000,MAX_REFERENCE_TRIANGLES=1_000_000;
 const cache=new Map(),pending=new Map(),failed=new Map();
 const api=()=>{if(!g.BudekaProVendor)throw Error('Pro GPU paketi kurulu değil. Terminal: python3 serve_budeka.py --prepare-pro');return g.BudekaProVendor;};
 const decode=s=>{const b=atob(s),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a.buffer;};
@@ -12,14 +13,41 @@ function validateGLB(buffer){
   if([...(doc.buffers||[]),...(doc.images||[])].some(x=>x.uri))throw Error('Yalnızca dış dosya bağımlılığı olmayan GLB kabul edilir');
   if((doc.nodes||[]).length>3000)throw Error('Model düğüm sınırı aşıldı');return doc;
 }
-async function load(buffer){
+function bakeReferenceSkin(mesh){
+  const geometry=mesh.geometry.clone(),positions=geometry.getAttribute('position');
+  const vertex=new g.THREE.Vector3();
+  for(let i=0;i<positions.count;i++){
+    mesh.getVertexPosition(i,vertex);
+    positions.setXYZ(i,vertex.x,vertex.y,vertex.z);
+  }
+  geometry.deleteAttribute('skinIndex');
+  geometry.deleteAttribute('skinWeight');
+  geometry.deleteAttribute('tangent');
+  geometry.morphAttributes={};
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  const baked=new g.THREE.Mesh(geometry,mesh.material);
+  baked.name=mesh.name;
+  baked.position.copy(mesh.position);
+  baked.quaternion.copy(mesh.quaternion);
+  baked.scale.copy(mesh.scale);
+  for(const child of [...mesh.children])baked.add(child);
+  mesh.parent.add(baked);
+  mesh.removeFromParent();
+}
+async function load(buffer,reference=false){
   const {GLTFLoader}=api();validateGLB(buffer);
   const manager=new g.THREE.LoadingManager();manager.setURLModifier(url=>{if(!/^(blob:|data:)/.test(url))throw Error('Harici model kaynağı engellendi');return url;});
   const model=(await new GLTFLoader(manager).parseAsync(buffer,'')).scene;model.updateMatrixWorld(true);
-  let triangles=0;model.traverse(o=>{if(o.isSkinnedMesh||o.isInstancedMesh)throw Error('Animasyonlu / instanced model desteklenmiyor');if(o.isMesh){const a=o.geometry.index?.count||o.geometry.attributes.position?.count||0;triangles+=a/3;}});
-  if(!triangles||triangles>500000)throw Error('Model üçgen sınırı: 1–500.000');
+  const maxTriangles=reference?MAX_REFERENCE_TRIANGLES:MAX_FILE_TRIANGLES,skinned=[];
+  let triangles=0;model.traverse(o=>{if(o.isInstancedMesh||(!reference&&o.isSkinnedMesh))throw Error('Animasyonlu / instanced model desteklenmiyor');if(o.isSkinnedMesh)skinned.push(o);if(o.isMesh){const a=o.geometry.index?.count||o.geometry.attributes.position?.count||0;triangles+=a/3;}});
+  if(!triangles||triangles>maxTriangles)throw Error('Model üçgen sınırı: '+maxTriangles.toLocaleString('tr-TR'));
+  for(const mesh of skinned)bakeReferenceSkin(mesh);
+  model.updateMatrixWorld(true);
   const box=new g.THREE.Box3().setFromObject(model),size=box.getSize(new g.THREE.Vector3());
-  if(![size.x,size.y,size.z].every(x=>Number.isFinite(x)&&x>0.001&&x<100))throw Error('Geçersiz GLB boyutu; model metre biriminde olmalı');
+  const minimum=reference?0.00005:0.001;
+  if(![size.x,size.y,size.z].every(x=>Number.isFinite(x)&&x>minimum&&x<100))throw Error('Geçersiz GLB boyutu; model metre biriminde olmalı');
   const normalized=new g.THREE.Group();normalized.add(model);model.position.x-=box.min.x+size.x/2;model.position.y-=box.min.y;model.position.z-=box.min.z;
   return {root:normalized,size};
 }
@@ -47,14 +75,15 @@ async function importFile(file,store,metadata=null){
   store.mutate(p=>p.modules.push(m),{reason:'asset_import'});store.select('module',m.id);return m;
 }
 async function referenceBuffer(hash){if(!/^[a-f0-9]{64}$/.test(hash))throw Error('Geçersiz model kimliği');const res=await fetch('/api/assets/model/'+hash);if(!res.ok)throw Error('Yerel gerçek model dosyası eksik: '+hash);const buffer=await res.arrayBuffer();if(buffer.byteLength>32*1024*1024)throw Error('Model boyutu sınırı');const actual=Array.from(new Uint8Array(await g.crypto.subtle.digest('SHA-256',buffer)),b=>b.toString(16).padStart(2,'0')).join('');if(actual!==hash)throw Error('Yerel model özeti uyuşmuyor');return buffer;}
-async function importReference(r,store){api();const key='ref:'+r.hash;let model=cache.get(key);if(!model){model=await load(await referenceBuffer(r.hash));remember(key,model);}const w=Math.round(model.size.x*10000)/10,d=Math.round(model.size.z*10000)/10,h=Math.round(model.size.y*10000)/10;
+async function loadReference(hash){return load(await referenceBuffer(hash),true);}
+async function importReference(r,store){api();const key='ref:'+r.hash;let model=cache.get(key);if(!model){model=await loadReference(r.hash);remember(key,model);}const w=Math.round(model.size.x*10000)/10,d=Math.round(model.size.z*10000)/10,h=Math.round(model.size.y*10000)/10;
 const m={id:g.ADekoWizards.uid('mod'),assetRef:r.hash,assetFingerprint:r.hash,assetMetadata:{source:r.source,license:r.license||'CC0',provider:r.provider||'Poly Haven',sku:r.id,name:r.name,author:r.author},catalogId:'external_glb',code:r.id,name:r.name,category:'decor',isDecor:false,isStandaloneAppliance:true,w,d,h,z:0,rotDeg:0,wallId:null,minW:1,minD:1,minH:1,maxW:20000,maxD:20000,maxH:20000,doorCount:0,drawerCount:0,shelfCount:0,dividerCount:0,notches:[]};
 const room=store.rooms.find(r=>r.boundaryKey===store.ui.activeRoomKey);const place=g.BudekaPlacement?.find(m,room?{...store.project,rooms:[room]}:store.project);if(!place)throw Error('Model için çakışmasız yer bulunamadı');Object.assign(m,place);store.mutate(p=>p.modules.push(m),{reason:'asset_import'});store.select('module',m.id);return m;}
 function mount(grp,mod,refresh){
   const key=mod.assetRef?'ref:'+mod.assetRef:mod.assetGLB,model=cache.get(key);
   if(model){const clone=model.root.clone(true);clone.scale.set(mod.w/1000/model.size.x,mod.h/1000/model.size.y,mod.d/1000/model.size.z);clone.traverse(o=>{if(o.isMesh){o.geometry=o.geometry.clone();o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();o.castShadow=true;o.receiveShadow=true;}});grp.add(clone);return;}
   if(!g.BudekaProVendor||pending.has(key)||failed.has(key))return;
-  const job=Promise.resolve().then(async()=>load(mod.assetRef?await referenceBuffer(mod.assetRef):decode(key))).then(m=>{remember(key,m);refresh();}).catch(e=>{failed.set(key,e.message);console.warn('GLB yüklenemedi:',e.message);}).finally(()=>pending.delete(key));pending.set(key,job);
+  const job=Promise.resolve().then(()=>mod.assetRef?loadReference(mod.assetRef):load(decode(key))).then(m=>{remember(key,m);refresh();}).catch(e=>{failed.set(key,e.message);console.warn('GLB yüklenemedi:',e.message);}).finally(()=>pending.delete(key));pending.set(key,job);
 }
 function availability(){return !!g.BudekaProVendor;}
 function missingModels(project){return (project.modules||[]).filter(m=>(m.assetGLB||m.assetRef)&&!cache.has(m.assetRef?'ref:'+m.assetRef:m.assetGLB)).map(m=>m.name||m.code);}
