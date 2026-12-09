@@ -62,128 +62,183 @@
     // ==========================================================================
     // 1. + YENİ BOŞ SAYFA & HIZLI ODA ÖLÇÜSÜ MODALI (1 TIKLA ERİŞİM)
     // ==========================================================================
-    function openQuickBlankPage() {
+    function openQuickBlankPage(initialMode) {
       const dlg = ensureDialog('studio-blank-page-dialog', false);
-      dialogHeader(
-        dlg,
-        'Yeni Boş Sayfa & Hızlı Ölçü Girişi',
-        'Tek tıkla tamamen boş çizim sayfası açabilir veya istediğiniz birimde (cm / mm / m) oda ölçülerini girerek hemen başlayabilirsiniz.'
-      );
+      dlg.classList.add('pro-visual-blank-dlg');
+      dialogHeader(dlg, 'Yeni Sayfa & Oda Ölçüsü', '');
 
       let unit = store.ui.displayUnit || 'cm';
-      let mode = 'measured_room'; // 'pure_blank' | 'measured_room'
+      let mode = (initialMode === 'l_room' || initialMode === 'lroom') ? 'l_room' : ((initialMode === 'pure_blank' || initialMode === 'blank') ? 'pure_blank' : 'measured_room');
 
-      const modeRow = el('div', 'pro-segmented-bar');
-      const btnMeasured = el('button', 'studio-btn active', '📐 Ölçülü Boş Oda (4 Duvar)');
-      const btnPure = el('button', 'studio-btn', '📄 Tam Boş Tuval (0 Duvar — Serbest Çizim)');
-      btnMeasured.type = 'button';
-      btnPure.type = 'button';
-      modeRow.append(btnMeasured, btnPure);
+      const modeRow = el('div', 'pro-mode-cards');
+      const mkModeCard = (id, svgPath, label) => {
+        const b = el('button', 'studio-btn pro-mode-card');
+        b.type = 'button';
+        b.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${svgPath}</svg><span>${label}</span>`;
+        b.addEventListener('click', () => { mode = id; renderBody(); });
+        return b;
+      };
+      const btnPure = mkModeCard('pure_blank', '<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 3"/><path d="M12 8v8M8 12h8"/>', 'Boş Tuval');
+      const btnMeasured = mkModeCard('measured_room', '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3 21h18M22 5v14"/>', '4 Duvar Oda');
+      const btnLRoom = mkModeCard('l_room', '<path d="M3 4h11v6h7v10H3z"/>', 'L-Tipi / Nişli');
+      modeRow.append(btnPure, btnMeasured, btnLRoom);
       dlg.append(modeRow);
 
       const bodyWrap = el('div', 'pro-dlg-section');
       dlg.append(bodyWrap);
 
       const presets = [
-        { label: 'Standart Mutfak (380×300)', wMm: 3800, dMm: 3000, hMm: 2700 },
-        { label: 'Geniş L/U Mutfak (440×340)', wMm: 4400, dMm: 3400, hMm: 2750 },
-        { label: 'Kompakt Mutfak (300×240)', wMm: 3000, dMm: 2400, hMm: 2650 },
-        { label: 'Banyo (240×200)', wMm: 2400, dMm: 2000, hMm: 2650 },
-        { label: 'Giyinme Odası (320×240)', wMm: 3200, dMm: 2400, hMm: 2700 }
+        { label: 'Mutfak 380×300', wMm: 3800, dMm: 3000, hMm: 2700 },
+        { label: 'Geniş 440×340', wMm: 4400, dMm: 3400, hMm: 2750 },
+        { label: 'Kompakt 300×240', wMm: 3000, dMm: 2400, hMm: 2650 },
+        { label: 'Banyo 240×200', wMm: 2400, dMm: 2000, hMm: 2650 },
+        { label: 'Giyinme 320×240', wMm: 3200, dMm: 2400, hMm: 2700 }
       ];
 
-      let stateMm = { name: 'Yeni Tasarım', w: 3800, d: 3000, h: 2700, t: 150, addOpeningsMep: false, appendRoom: false };
+      const stateMm = {
+        name: 'Yeni Tasarım',
+        w: 3800,
+        d: 3000,
+        cutW: 1400,
+        cutD: 1100,
+        h: 2700,
+        t: 150,
+        addOpeningsMep: false,
+        appendRoom: false
+      };
+
+      function buildBlueprintSVG() {
+        if (mode === 'pure_blank') {
+          return `<svg viewBox="0 0 240 165" class="pro-blueprint-svg">
+            <rect x="12" y="12" width="216" height="141" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="5 4" stroke-width="1.5"/>
+            <circle cx="120" cy="76" r="18" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+            <path d="M120 68v16M112 76h16" stroke="#0284c7" stroke-width="2" stroke-linecap="round"/>
+            <text x="120" y="118" text-anchor="middle" fill="#334155" font-size="11" font-weight="700">0 Duvar · Serbest Çizim</text>
+          </svg>`;
+        }
+        const W = Math.max(600, stateMm.w);
+        const Dp = Math.max(600, stateMm.d);
+        const scale = Math.min(156 / W, 102 / Dp);
+        const rw = Math.round(W * scale);
+        const rd = Math.round(Dp * scale);
+        const ox = Math.round((240 - rw) / 2);
+        const oy = Math.round((152 - rd) / 2) + 4;
+        const netM2 = mode === 'l_room'
+          ? Math.max(0.5, (W * Dp - Math.min(W - 400, stateMm.cutW) * Math.min(Dp - 400, stateMm.cutD)) / 1e6)
+          : (W * Dp) / 1e6;
+        let shapeEl = `<rect x="${ox}" y="${oy}" width="${rw}" height="${rd}" fill="#ecfdf5" stroke="#0f766e" stroke-width="4"/>`;
+        if (mode === 'l_room') {
+          const cw = Math.round(Math.min(W - 400, stateMm.cutW) * scale);
+          const cd = Math.round(Math.min(Dp - 400, stateMm.cutD) * scale);
+          shapeEl = `<polygon points="${ox},${oy} ${ox + rw - cw},${oy} ${ox + rw - cw},${oy + cd} ${ox + rw},${oy + cd} ${ox + rw},${oy + rd} ${ox},${oy + rd}" fill="#ecfdf5" stroke="#0f766e" stroke-width="4" stroke-linejoin="miter"/>`;
+        }
+        return `<svg viewBox="0 0 240 165" class="pro-blueprint-svg">
+          <rect x="4" y="4" width="232" height="157" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+          ${shapeEl}
+          <text x="120" y="${oy + rd / 2 + 4}" text-anchor="middle" fill="#0f5132" font-size="12" font-weight="800">${netM2.toFixed(2)} m²</text>
+          <text x="120" y="${Math.max(15, oy - 7)}" text-anchor="middle" fill="#0369a1" font-size="10.5" font-weight="700">${S.formatLength(W, unit)}</text>
+          <text x="${Math.min(232, ox + rw + 8)}" y="${oy + rd / 2 + 4}" text-anchor="start" fill="#0369a1" font-size="10.5" font-weight="700">${S.formatLength(Dp, unit)}</text>
+        </svg>`;
+      }
 
       function renderBody() {
         bodyWrap.replaceChildren();
-        btnMeasured.classList.toggle('active', mode === 'measured_room');
         btnPure.classList.toggle('active', mode === 'pure_blank');
+        btnMeasured.classList.toggle('active', mode === 'measured_room');
+        btnLRoom.classList.toggle('active', mode === 'l_room');
 
-        const nameField = el('label', 'prop-field', 'Sayfa / Proje Adı');
+        const split = el('div', 'pro-blank-split');
+        const previewHolder = el('div', 'pro-blueprint-box');
+        previewHolder.innerHTML = buildBlueprintSVG();
+
+        const controlsCol = el('div', 'pro-dlg-section');
+        const topRow = el('div', 'pro-unit-row');
         const nameInp = el('input', 'studio-search');
         nameInp.value = stateMm.name;
+        nameInp.placeholder = 'Sayfa adı';
+        nameInp.style.flex = '1 1 130px';
         nameInp.addEventListener('input', () => { stateMm.name = nameInp.value; });
-        nameField.append(nameInp);
-        bodyWrap.append(nameField);
+        topRow.append(nameInp);
 
-        if (mode === 'pure_blank') {
-          const info = el('div', 'pro-callout-card');
-          info.innerHTML = '<strong>Tam Boş Çizim Tuvali:</strong> Sahnede hiçbir duvar veya mobilya olmadan sıfırdan başlar. <b>Duvar (W)</b>, <b>Dikdörtgen</b>, <b>Çizgi</b> veya alt sağdaki <b>Ölçüler (VCB)</b> kutusuyla serbestçe çizim yapabilirsiniz.';
-          bodyWrap.append(info);
-          return;
+        if (mode !== 'pure_blank') {
+          const uPills = el('div', 'studio-unit-pills');
+          for (const u of ['cm', 'mm', 'm']) {
+            const ub = el('button', 'studio-unit-pill' + (unit === u ? ' active' : ''), u.toUpperCase());
+            ub.type = 'button';
+            ub.addEventListener('click', () => {
+              unit = u;
+              store.setUI({ displayUnit: u }, 'unit_changed');
+              renderBody();
+            });
+            uPills.append(ub);
+          }
+          topRow.append(uPills);
+        }
+        controlsCol.append(topRow);
+
+        if (mode !== 'pure_blank') {
+          const presetRow = el('div', 'pro-chip-row');
+          for (const pr of presets) {
+            const pb = el('button', 'studio-btn pro-chip-btn', pr.label);
+            pb.type = 'button';
+            pb.addEventListener('click', () => {
+              stateMm.w = pr.wMm;
+              stateMm.d = pr.dMm;
+              stateMm.h = pr.hMm;
+              stateMm.name = pr.label.split(' ')[0];
+              renderBody();
+            });
+            presetRow.append(pb);
+          }
+          controlsCol.append(presetRow);
+
+          const grid = el('div', 'studio-edit-grid');
+          const makeDimInput = (key, label) => {
+            const wrap = el('label', 'prop-field', `${label} (${unit})`);
+            const inp = el('input', 'studio-search');
+            inp.type = 'number';
+            inp.step = unit === 'm' ? '0.01' : (unit === 'cm' ? '0.5' : '1');
+            inp.value = S.toDisplayUnit(stateMm[key], unit);
+            inp.addEventListener('input', () => {
+              const mm = S.fromDisplayUnit(inp.value, unit);
+              if (Number.isFinite(mm) && mm > 0) {
+                stateMm[key] = mm;
+                previewHolder.innerHTML = buildBlueprintSVG();
+              }
+            });
+            wrap.append(inp);
+            grid.append(wrap);
+          };
+          makeDimInput('w', 'En');
+          makeDimInput('d', 'Boy');
+          if (mode === 'l_room') {
+            makeDimInput('cutW', 'Köşe Kesinti En');
+            makeDimInput('cutD', 'Köşe Kesinti Boy');
+          }
+          makeDimInput('h', 'Tavan');
+          makeDimInput('t', 'Duvar');
+          controlsCol.append(grid);
+
+          const chkRow = el('div', 'pro-chip-row');
+          const mkToggleChip = (key, text) => {
+            const cb = el('button', 'studio-btn pro-chip-btn' + (stateMm[key] ? ' active' : ''), text);
+            cb.type = 'button';
+            cb.addEventListener('click', () => {
+              stateMm[key] = !stateMm[key];
+              cb.classList.toggle('active', stateMm[key]);
+            });
+            return cb;
+          };
+          if (mode === 'measured_room') {
+            chkRow.append(mkToggleChip('addOpeningsMep', '+ Kapı/Pencere/Tesisat'));
+          }
+          chkRow.append(mkToggleChip('appendRoom', '+ Yan Mahal Olarak Ekle'));
+          controlsCol.append(chkRow);
         }
 
-        // Birim seçici + hazır oda butonları
-        const unitBar = el('div', 'pro-unit-row');
-        unitBar.append(el('strong', '', 'Ölçü Birimi:'));
-        for (const u of ['cm', 'mm', 'm']) {
-          const ub = el('button', 'studio-btn' + (unit === u ? ' active' : ''), u.toUpperCase());
-          ub.type = 'button';
-          ub.addEventListener('click', () => {
-            unit = u;
-            store.setUI({ displayUnit: u }, 'unit_changed');
-            renderBody();
-          });
-          unitBar.append(ub);
-        }
-        bodyWrap.append(unitBar);
-
-        const presetRow = el('div', 'pro-chip-row');
-        for (const pr of presets) {
-          const pb = el('button', 'studio-btn pro-chip-btn', pr.label);
-          pb.type = 'button';
-          pb.addEventListener('click', () => {
-            stateMm.w = pr.wMm;
-            stateMm.d = pr.dMm;
-            stateMm.h = pr.hMm;
-            stateMm.name = pr.label.split(' (')[0];
-            renderBody();
-          });
-          presetRow.append(pb);
-        }
-        bodyWrap.append(presetRow);
-
-        const grid = el('div', 'studio-edit-grid');
-        const makeDimInput = (key, label) => {
-          const wrap = el('label', 'prop-field', `${label} (${unit})`);
-          const inp = el('input', 'studio-search');
-          inp.type = 'number';
-          inp.step = unit === 'm' ? '0.01' : (unit === 'cm' ? '0.5' : '1');
-          inp.value = S.toDisplayUnit(stateMm[key], unit);
-          inp.addEventListener('input', () => {
-            const mm = S.fromDisplayUnit(inp.value, unit);
-            if (Number.isFinite(mm) && mm > 0) stateMm[key] = mm;
-          });
-          wrap.append(inp);
-          grid.append(wrap);
-        };
-        makeDimInput('w', 'İç Genişlik — En');
-        makeDimInput('d', 'İç Derinlik — Boy');
-        makeDimInput('h', 'Net Tavan Yüksekliği');
-        makeDimInput('t', 'Duvar Kalınlığı');
-        bodyWrap.append(grid);
-
-        const chkWrap = el('div', 'pro-check-stack');
-        const lblMep = el('label', 'pro-check-item');
-        const chkMep = el('input');
-        chkMep.type = 'checkbox';
-        chkMep.checked = stateMm.addOpeningsMep;
-        chkMep.addEventListener('change', () => { stateMm.addOpeningsMep = chkMep.checked; });
-        lblMep.append(chkMep, el('span', '', 'Kapı, Pencere ve ADeko Tesisat Referanslarını (Atık Su + Baca) otomatik yerleştir'));
-
-        const lblApp = el('label', 'pro-check-item');
-        const chkApp = el('input');
-        chkApp.type = 'checkbox';
-        chkApp.checked = stateMm.appendRoom;
-        chkApp.addEventListener('change', () => { stateMm.appendRoom = chkApp.checked; });
-        lblApp.append(chkApp, el('span', '', 'Mevcut sayfayı silmeden yanına yeni mahal olarak ekle'));
-
-        chkWrap.append(lblMep, lblApp);
-        bodyWrap.append(chkWrap);
+        split.append(previewHolder, controlsCol);
+        bodyWrap.append(split);
       }
-
-      btnMeasured.addEventListener('click', () => { mode = 'measured_room'; renderBody(); });
-      btnPure.addEventListener('click', () => { mode = 'pure_blank'; renderBody(); });
 
       const errNote = el('p', 'studio-note pro-err-text');
       const foot = el('div', 'pro-dlg-foot');
@@ -191,7 +246,7 @@
       cancelB.type = 'button';
       cancelB.addEventListener('click', () => dlg.close());
 
-      const createB = el('button', 'studio-primary', '✨ Yeni Sayfayı Aç');
+      const createB = el('button', 'studio-primary', 'Sayfayı Aç');
       createB.type = 'button';
       createB.addEventListener('click', () => {
         try {
@@ -210,21 +265,32 @@
             app.setViewMode('2d');
             app.canvas2d?.fitView();
             dlg.close();
-            app.toast('Tam boş çizim sayfası açıldı — Duvar (W) veya Dikdörtgen ile başlayabilirsiniz.');
+            app.toast('Boş tuval hazır');
             return;
           }
 
           if (stateMm.w < 300 || stateMm.d < 300 || stateMm.h < 500 || stateMm.t < 30) {
-            throw new Error('Lütfen geçerli oda ölçüleri girin (en az 30×30 cm).');
+            throw new Error('Geçerli oda ölçüleri girin (en az 30×30 cm).');
           }
-          const proj = global.ADekoWizards.buildEmptyRoomProject({
-            name: (stateMm.name || 'Yeni Oda').trim(),
-            width: stateMm.w,
-            depth: stateMm.d,
-            height: stateMm.h,
-            thickness: stateMm.t
-          });
-          if (stateMm.addOpeningsMep && proj.walls.length === 4) {
+          const proj = mode === 'l_room'
+            ? S.buildLShapedRoomProject({
+                name: (stateMm.name || 'L-Tipi Oda').trim(),
+                w1Mm: stateMm.w,
+                d1Mm: stateMm.d,
+                cutWMm: stateMm.cutW,
+                cutDMm: stateMm.cutD,
+                heightMm: stateMm.h,
+                thicknessMm: stateMm.t
+              })
+            : global.ADekoWizards.buildEmptyRoomProject({
+                name: (stateMm.name || 'Yeni Oda').trim(),
+                width: stateMm.w,
+                depth: stateMm.d,
+                height: stateMm.h,
+                thickness: stateMm.t
+              });
+
+          if (mode === 'measured_room' && stateMm.addOpeningsMep && proj.walls.length === 4) {
             const [d1, d2, d3] = proj.walls;
             const winW = Math.min(1200, Math.max(500, Math.round(stateMm.w * 0.34)));
             const winOff = Math.round(stateMm.w * 0.5 - winW / 2 + stateMm.t / 2);
@@ -233,8 +299,8 @@
               { id: global.ADekoWizards.uid('op'), wallId: d3.id, type: 'door', offsetMm: Math.max(150, Math.round(stateMm.w * 0.2)), widthMm: Math.min(900, Math.round(stateMm.w * 0.45)), heightMm: 2100, sillMm: 0, label: 'Oda Kapısı' }
             );
             proj.mepPoints.push(
-              { id: global.ADekoWizards.uid('mep'), wallId: d1.id, type: 'water', offsetMm: Math.round(winOff + winW / 2), zMm: 520, label: 'Gelen/Giden Atık Su (Pencere Aksı)' },
-              { id: global.ADekoWizards.uid('mep'), wallId: d2.id, type: 'flue', offsetMm: Math.round(stateMm.d * 0.55), zMm: 2150, label: 'Baca (Davlumbaz Aksı)' }
+              { id: global.ADekoWizards.uid('mep'), wallId: d1.id, type: 'water', offsetMm: Math.round(winOff + winW / 2), zMm: 520, label: 'Atık Su' },
+              { id: global.ADekoWizards.uid('mep'), wallId: d2.id, type: 'flue', offsetMm: Math.round(stateMm.d * 0.55), zMm: 2150, label: 'Baca' }
             );
           }
 
@@ -256,7 +322,7 @@
           app.canvas2d?.fitView();
           app.scene3d?.setCameraPreset('iso');
           dlg.close();
-          app.toast(`Yeni sayfa hazır (${S.formatLength(stateMm.w, unit)} × ${S.formatLength(stateMm.d, unit)})`);
+          app.toast(`${S.formatLength(stateMm.w, unit)} × ${S.formatLength(stateMm.d, unit)} sayfa açıldı`);
         } catch (err) {
           errNote.textContent = err.message;
         }
@@ -1459,7 +1525,152 @@
     }
 
     // ==========================================================================
-    // 7. SKETCHUP SAĞ AKORDEON TEPSİ (DEFAULT TRAY) RENDERER
+    // 7. A3 ANTETLİ MİMARİ UYGULAMA PAFTASI (PLAN + METRAJ + POZ LİSTESİ + ERGONOMİ)
+    // ==========================================================================
+    function openArchitecturalSheetModal() {
+      const dlg = ensureDialog('studio-arch-sheet-dialog', true);
+      dialogHeader(dlg, 'A3 Antetli Mimari Uygulama Paftası', '');
+      const unit = store.ui.displayUnit || 'cm';
+      const p = store.project;
+      const rooms = store.rooms || [];
+      const audit = S.auditArchitecturalErgonomics ? S.auditArchitecturalErgonomics(p) : { checks: [], score: 100 };
+
+      const metaBar = el('div', 'pro-chip-row');
+      const archIn = el('input', 'studio-search');
+      archIn.placeholder = 'Mimar / Ofis Adı';
+      archIn.value = p.meta?.designer || 'BUDEKA Mimarlık';
+      archIn.style.maxWidth = '210px';
+      const custIn = el('input', 'studio-search');
+      custIn.placeholder = 'Müşteri / Proje';
+      custIn.value = p.meta?.customer || p.meta?.name || 'Uygulama Projesi';
+      custIn.style.maxWidth = '210px';
+      const scaleSel = el('select', 'studio-search');
+      scaleSel.style.maxWidth = '130px';
+      for (const sc of ['1:20', '1:25', '1:50', '1:100']) {
+        const o = el('option', '', 'Ölçek ' + sc);
+        o.value = sc;
+        scaleSel.append(o);
+      }
+      metaBar.append(archIn, custIn, scaleSel);
+      dlg.append(metaBar);
+
+      const sheetBox = el('div', 'pro-sheet-preview');
+      dlg.append(sheetBox);
+
+      function buildPlanSVG() {
+        const walls = p.walls || [];
+        if (!walls.length) {
+          return '<svg viewBox="0 0 600 320"><rect width="600" height="320" fill="#fff"/><text x="300" y="160" text-anchor="middle" fill="#64748b" font-size="14">Çizimde henüz duvar yok</text></svg>';
+        }
+        const xs = walls.flatMap((w) => [w.x1, w.x2]);
+        const ys = walls.flatMap((w) => [w.y1, w.y2]);
+        const minX = Math.min(...xs) - 350, maxX = Math.max(...xs) + 350;
+        const minY = Math.min(...ys) - 350, maxY = Math.max(...ys) + 350;
+        const spanW = Math.max(1000, maxX - minX), spanH = Math.max(1000, maxY - minY);
+        const sc = Math.min(540 / spanW, 280 / spanH);
+        const tx = (x) => Math.round(30 + (x - minX) * sc);
+        const ty = (y) => Math.round(20 + (y - minY) * sc);
+
+        let svg = '<svg viewBox="0 0 600 320" style="width:100%;height:auto;background:#fff;border:1px solid #cbd5e1;border-radius:6px">';
+        // Kuzey oku
+        svg += '<g transform="translate(565,34)"><circle r="14" fill="#f8fafc" stroke="#334155"/><path d="M0 -10 L4 6 L0 2 L-4 6 Z" fill="#0f766e"/><text y="-16" text-anchor="middle" font-size="9" font-weight="700" fill="#0f172a">K</text></g>';
+        for (const r of rooms) {
+          if (r.netPolygon && r.netPolygon.length >= 3) {
+            const pts = r.netPolygon.map((pt) => `${tx(pt.x)},${ty(pt.y)}`).join(' ');
+            const cx = r.netPolygon.reduce((a, b) => a + b.x, 0) / r.netPolygon.length;
+            const cy = r.netPolygon.reduce((a, b) => a + b.y, 0) / r.netPolygon.length;
+            svg += `<polygon points="${pts}" fill="#f8faf9" stroke="#cbd5e1" stroke-width="1"/>`;
+            svg += `<text x="${tx(cx)}" y="${ty(cy)}" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">${esc(r.name)} (${(r.netAreaM2 || 0).toFixed(2)} m²)</text>`;
+          }
+        }
+        const planCx = (minX + maxX) / 2, planCy = (minY + maxY) / 2;
+        for (const m of p.modules || []) {
+          const fp = global.ADekoGeometry?.getModuleFootprintPoly ? global.ADekoGeometry.getModuleFootprintPoly(m) : null;
+          if (fp && fp.length >= 3) {
+            const pts = fp.map((pt) => `${tx(pt.x)},${ty(pt.y)}`).join(' ');
+            const mcx = fp.reduce((a, b) => a + b.x, 0) / fp.length;
+            const mcy = fp.reduce((a, b) => a + b.y, 0) / fp.length;
+            const isUpper = (m.z || 0) >= 1200;
+            svg += `<polygon points="${pts}" fill="${isUpper ? 'rgba(219,234,254,0.55)' : '#ecfdf5'}" stroke="${isUpper ? '#2563eb' : '#0f766e'}" ${isUpper ? 'stroke-dasharray="3 2"' : ''} stroke-width="1.2"/>`;
+            svg += `<text x="${tx(mcx)}" y="${ty(mcy) + 3}" text-anchor="middle" font-size="7.5" font-weight="700" fill="${isUpper ? '#1e40af' : '#064e3b'}">${esc(m.code || 'MOD')}</text>`;
+          }
+        }
+        for (const w of walls) {
+          const len = Math.round(Math.hypot(w.x2 - w.x1, w.y2 - w.y1));
+          const wMidX = (w.x1 + w.x2) / 2, wMidY = (w.y1 + w.y2) / 2;
+          let nx = wMidX - planCx, ny = wMidY - planCy;
+          const nLen = Math.hypot(nx, ny) || 1;
+          nx /= nLen; ny /= nLen;
+          const isVert = Math.abs(w.y2 - w.y1) > Math.abs(w.x2 - w.x1);
+          const lx = Math.round(tx(wMidX) + nx * (isVert ? 15 : 14)), ly = Math.round(ty(wMidY) + ny * (isVert ? 0 : 14));
+          const rotAttr = isVert ? ` transform="rotate(${nx < 0 ? -90 : 90} ${lx} ${ly})"` : '';
+          svg += `<line x1="${tx(w.x1)}" y1="${ty(w.y1)}" x2="${tx(w.x2)}" y2="${ty(w.y2)}" stroke="#1e293b" stroke-width="${Math.max(3, (w.thickness || 150) * sc)}" stroke-linecap="square"/>`;
+          svg += `<text x="${lx}" y="${ly + 3}"${rotAttr} text-anchor="middle" font-size="8.5" font-weight="700" fill="#0369a1">${esc(w.name)} · ${S.formatLength(len, unit)}</text>`;
+        }
+        svg += '</svg>';
+        return svg;
+      }
+
+      function renderSheet() {
+        p.meta = p.meta || {};
+        p.meta.designer = archIn.value;
+        p.meta.customer = custIn.value;
+        const today = new Date().toISOString().slice(0, 10);
+        const totalM2 = rooms.reduce((a, r) => a + (r.netAreaM2 || 0), 0);
+        sheetBox.innerHTML = `
+          <div style="border:2px solid #1e293b;padding:12px;background:#fff;border-radius:8px;display:grid;gap:10px">
+            <div style="display:grid;grid-template-columns:minmax(0,1.7fr) minmax(220px,1fr);gap:12px;align-items:start">
+              <div>${buildPlanSVG()}</div>
+              <div style="display:grid;gap:8px;font-size:11.5px">
+                <div style="border:1px solid #cbd5e1;padding:8px;border-radius:6px">
+                  <strong>MAHAL METRAJ TABLOSU (${totalM2.toFixed(2)} m²)</strong>
+                  ${rooms.map((r) => `<div style="display:flex;justify-content:space-between;margin-top:4px"><span>${esc(r.name)}</span><b>${(r.netAreaM2 || 0).toFixed(2)} m²</b></div>`).join('') || '<div>Kapalı mahal yok</div>'}
+                </div>
+                <div style="border:1px solid #cbd5e1;padding:8px;border-radius:6px;max-height:145px;overflow:auto">
+                  <strong>MODÜL POZ LİSTESİ (${(p.modules || []).length} Adet)</strong>
+                  ${(p.modules || []).slice(0, 14).map((m, idx) => `<div style="display:flex;justify-content:space-between;margin-top:3px"><span>P${idx + 1} · ${esc(m.code)}</span><span>${S.toDisplayUnit(m.w, unit)}×${S.toDisplayUnit(m.d, unit)}×${S.toDisplayUnit(m.h, unit)} ${unit}</span></div>`).join('') || '<div>Modül yok</div>'}
+                </div>
+                <div style="border:1px solid #cbd5e1;padding:8px;border-radius:6px">
+                  <strong>ERGONOMİ DENETİMİ (%${audit.score})</strong>
+                  ${audit.checks.map((c) => `<div style="margin-top:3px;color:${c.ok ? '#166534' : '#b45309'}">${c.ok ? '✓' : '⚠'} ${esc(c.title)}: ${esc(c.detail)}</div>`).join('')}
+                </div>
+              </div>
+            </div>
+            <div style="border-top:2px solid #1e293b;padding-top:8px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;font-size:11.5px">
+              <div><small style="color:#64748b;display:block">PROJE / MÜŞTERİ</small><strong>${esc(custIn.value)}</strong></div>
+              <div><small style="color:#64748b;display:block">MİMAR / OFİS</small><strong>${esc(archIn.value)}</strong></div>
+              <div><small style="color:#64748b;display:block">ÖLÇEK & BİRİM</small><strong>${esc(scaleSel.value)} · ${unit.toUpperCase()}</strong></div>
+              <div><small style="color:#64748b;display:block">TARİH & PAFTA NO</small><strong>${today} · A-101</strong></div>
+            </div>
+          </div>
+        `;
+      }
+
+      for (const ctrl of [archIn, custIn, scaleSel]) ctrl.addEventListener('input', renderSheet);
+      renderSheet();
+
+      const foot = el('div', 'pro-dlg-foot');
+      const dlHtml = el('button', 'studio-btn studio-btn-featured', 'Antetli HTML Pafta İndir');
+      dlHtml.type = 'button';
+      dlHtml.addEventListener('click', () => {
+        const docHtml = `<!doctype html><html lang="tr"><meta charset="utf-8"><title>Mimari Pafta - ${esc(custIn.value)}</title><body style="font-family:system-ui,sans-serif;margin:18px">${sheetBox.innerHTML}</body></html>`;
+        const url = URL.createObjectURL(new Blob([docHtml], { type: 'text/html;charset=utf-8' }));
+        const a = el('a'); a.href = url; a.download = 'budeka-mimari-pafta-A101.html'; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+      const pdfBtn = el('button', 'studio-primary', 'A3 PDF İndir');
+      pdfBtn.type = 'button';
+      pdfBtn.addEventListener('click', () => { dlg.close(); app.exportLayoutPDF(); });
+      const closeB = el('button', 'studio-btn', 'Kapat');
+      closeB.type = 'button';
+      closeB.addEventListener('click', () => dlg.close());
+      foot.append(dlHtml, pdfBtn, closeB);
+      dlg.append(foot);
+      if (!dlg.open) dlg.showModal();
+    }
+
+    // ==========================================================================
+    // 8. SKETCHUP SAĞ AKORDEON TEPSİ (DEFAULT TRAY — DÜŞÜK METİNLİ & GÖRSEL)
     // ==========================================================================
     function renderSketchUpTray(container) {
       if (!container) return;
@@ -1482,39 +1693,129 @@
         container.append(det);
       };
 
-      // 1. Instructor (Canlı Araç Rehberi)
-      makeTray('💡 Instructor (Canlı Araç Rehberi)', true, (b) => {
-        b.append(el('strong', 'pro-inst-title', inst.title), el('p', 'studio-note', inst.steps));
-        const ul = el('ul', 'pro-inst-list');
-        for (const m of inst.modifiers) ul.append(el('li', '', m));
-        b.append(ul);
-      });
-
-      // 2. Entity Info (Seçili Öğe Bilgisi)
-      makeTray('📦 Entity Info (Öğe Bilgisi)', true, (b) => {
+      // 1. Entity Info (Seçili Öğe & Anlık Ölçü)
+      makeTray('📐 Öğe Bilgisi', true, (b) => {
         if (!sel) {
-          b.append(el('p', 'studio-note', `Seçili öğe yok. Toplam ${(store.project.walls || []).length} duvar, ${(store.project.modules || []).length} modül.`));
+          const rCount = (store.rooms || []).length;
+          const netSum = (store.rooms || []).reduce((a, r) => a + (r.netAreaM2 || 0), 0);
+          b.append(el('div', 'pro-stat-strip', `${rCount} Mahal (${netSum.toFixed(2)} m²) · ${(store.project.walls || []).length} Duvar · ${(store.project.modules || []).length} Modül`));
           return;
         }
-        b.append(el('strong', '', `${(selType || '').toUpperCase()} · ${sel.code || sel.name || sel.id}`));
+        b.append(el('strong', '', `${sel.code || sel.name || selType}`));
         if (selType === 'module') {
-          b.append(el('p', 'studio-note', `Ebat: ${S.formatLength(sel.w, unit)} × ${S.formatLength(sel.d, unit)} × ${S.formatLength(sel.h, unit)} · Arkalık: ${(sel.carcassConfig && sel.carcassConfig.backType) ? sel.carcassConfig.backType.toUpperCase() : 'Standart'}`));
-          const bCarcass = el('button', 'studio-btn studio-btn-featured studio-full', '⚙ ADeko 22 Gövde & Arkalık Ayarları');
+          const row = el('div', 'pro-inline-3');
+          const mkIn = (k, lbl) => {
+            const w = el('label', 'prop-field', `${lbl} (${unit})`);
+            const inp = el('input', 'studio-search');
+            inp.type = 'number'; inp.step = 'any';
+            inp.value = S.toDisplayUnit(sel[k], unit);
+            inp.addEventListener('change', () => {
+              const mm = S.fromDisplayUnit(inp.value, unit);
+              if (Number.isFinite(mm) && mm >= 80) {
+                store.mutate((p) => { const m = p.modules.find((x) => x.id === sel.id); if (m) m[k] = mm; }, { reason: 'tray_mod_dim' });
+              }
+            });
+            w.append(inp);
+            return w;
+          };
+          row.append(mkIn('w', 'En'), mkIn('d', 'Der.'), mkIn('h', 'Boy'));
+          b.append(row);
+          const bCarcass = el('button', 'studio-btn studio-btn-featured studio-full', 'Gövde & Arkalık (ADeko 22)');
           bCarcass.type = 'button';
           bCarcass.addEventListener('click', openCarcassConfigurator);
           b.append(bCarcass);
         } else if (selType === 'wall') {
           const wm = global.ADekoGeometry.wallMetrics(sel);
-          b.append(el('p', 'studio-note', `Uzunluk: ${S.formatLength(wm.len, unit)} · Kalınlık: ${S.formatLength(sel.thickness || 150, unit)}`));
+          const row = el('div', 'studio-tool-grid');
+          const lWrap = el('label', 'prop-field', `Boy (${unit})`);
+          const lInp = el('input', 'studio-search');
+          lInp.type = 'number'; lInp.step = 'any'; lInp.value = S.toDisplayUnit(wm.len, unit);
+          const tWrap = el('label', 'prop-field', `Kalınlık (${unit})`);
+          const tInp = el('input', 'studio-search');
+          tInp.type = 'number'; tInp.step = 'any'; tInp.value = S.toDisplayUnit(sel.thickness || 150, unit);
+          const applyW = () => S.resizeWallSmart(store, sel.id, S.fromDisplayUnit(lInp.value, unit), S.fromDisplayUnit(tInp.value, unit), sel.height || 2700);
+          lInp.addEventListener('change', applyW);
+          tInp.addEventListener('change', applyW);
+          lWrap.append(lInp); tWrap.append(tInp);
+          row.append(lWrap, tWrap);
+          b.append(row);
+        } else if (selType === 'opening') {
+          const flipB = el('button', 'studio-btn studio-btn-featured studio-full', '⇄ Kapı Açılış Yönünü Çevir');
+          flipB.type = 'button';
+          flipB.addEventListener('click', () => {
+            const res = S.flipOpeningSwing(store, sel.id);
+            if (res) app.toast(`Açılım: ${res.hingeSide === 'R' ? 'Sağ' : 'Sol'} · ${res.swingOut ? 'Dışa' : 'İçe'}`);
+          });
+          b.append(flipB);
         }
       });
 
-      // 3. Camera & Scenes (Standart Görünümler, İzdüşüm & Sahneler)
-      makeTray('🎥 Kamera, Sahneler & Ölçek', true, (b) => {
+      // 2. Canlı 3D Kesit Düzlemi & Güneş Gölgesi (SketchUp Section Plane + Shadows)
+      makeTray('✂ 3D Kesit & ☀ Gölge', true, (b) => {
+        const secState = Object.assign({ enabled: false, axis: 'y', ratio: 0.55, flip: false }, app.scene3d?.sectionPlaneState || {});
+        const axisBar = el('div', 'pro-std-views-grid');
+        for (const [ax, lbl] of [['off', 'Kapalı'], ['y', 'Plan Z'], ['x', 'Kesit X'], ['z', 'Kesit Y']]) {
+          const active = ax === 'off' ? !secState.enabled : (secState.enabled && secState.axis === ax);
+          const ab = el('button', 'studio-btn' + (active ? ' active' : ''), lbl);
+          ab.type = 'button';
+          ab.addEventListener('click', () => {
+            if (ax === 'off') secState.enabled = false;
+            else { secState.enabled = true; secState.axis = ax; if (store.ui.viewMode === '2d') app.setViewMode('3d'); }
+            app.scene3d?.setSectionPlane(secState);
+            renderSketchUpTray(container);
+          });
+          axisBar.append(ab);
+        }
+        b.append(axisBar);
+
+        if (secState.enabled) {
+          const slRow = el('div', 'pro-slider-row');
+          const sl = el('input'); sl.type = 'range'; sl.min = '0.1'; sl.max = '0.95'; sl.step = '0.02'; sl.value = String(secState.ratio);
+          sl.addEventListener('input', () => {
+            secState.ratio = Number(sl.value);
+            app.scene3d?.setSectionPlane(secState);
+          });
+          const flipBtn = el('button', 'studio-btn', '⇄');
+          flipBtn.type = 'button'; flipBtn.title = 'Kesit yönünü ters çevir';
+          flipBtn.addEventListener('click', () => {
+            secState.flip = !secState.flip;
+            app.scene3d?.setSectionPlane(secState);
+          });
+          slRow.append(el('small', '', 'Kesit:'), sl, flipBtn);
+          b.append(slRow);
+        }
+
+        const solState = Object.assign({ hour: 13.5, month: 6, northDeg: 0 }, app.scene3d?.solarState || {});
+        const sunRow = el('div', 'pro-slider-row');
+        const sunLbl = el('small', '', `☀ ${Math.floor(solState.hour)}:00`);
+        const sunSl = el('input'); sunSl.type = 'range'; sunSl.min = '7'; sunSl.max = '19'; sunSl.step = '0.5'; sunSl.value = String(solState.hour);
+        sunSl.addEventListener('input', () => {
+          solState.hour = Number(sunSl.value);
+          const res = app.scene3d?.setSolarTime(solState);
+          sunLbl.textContent = `☀ ${res ? res.label : Math.floor(solState.hour) + ':00'}`;
+        });
+        sunRow.append(sunLbl, sunSl);
+        b.append(sunRow);
+      });
+
+      // 3. Mimari Ergonomi Denetimi
+      if (S.auditArchitecturalErgonomics) {
+        const audit = S.auditArchitecturalErgonomics(store.project);
+        makeTray(`✓ Mimari Denetim (%${audit.score})`, true, (b) => {
+          for (const c of audit.checks) {
+            const pill = el('div', 'pro-audit-row ' + (c.ok ? 'is-ok' : 'is-warn'));
+            pill.innerHTML = `<strong>${c.ok ? '✓' : '⚠'} ${esc(c.title)}</strong><span>${esc(c.detail)}</span>`;
+            b.append(pill);
+          }
+        });
+      }
+
+      // 4. Kamera & Sahneler
+      makeTray('🎥 Kamera & Sahneler', false, (b) => {
         const projRow = el('div', 'studio-tool-grid');
         const isOrtho = store.ui.cameraProjection === 'orthographic';
         const bPersp = el('button', 'studio-btn' + (!isOrtho ? ' active' : ''), 'Perspektif');
-        const bOrtho = el('button', 'studio-btn' + (isOrtho ? ' active' : ''), 'Paralel İzdüşüm');
+        const bOrtho = el('button', 'studio-btn' + (isOrtho ? ' active' : ''), 'Paralel');
         bPersp.type = 'button'; bOrtho.type = 'button';
         bPersp.addEventListener('click', () => { app.setViewMode('3d'); app.scene3d?.setProjectionMode('perspective'); renderSketchUpTray(container); });
         bOrtho.addEventListener('click', () => { app.setViewMode('3d'); app.scene3d?.setProjectionMode('orthographic'); renderSketchUpTray(container); });
@@ -1540,24 +1841,24 @@
           store.setUI({ showHumanScale: hInp.checked }, 'human_scale');
           app.scene3d?.requestRebuild();
         });
-        humanChk.append(hInp, el('span', '', '180 cm İnsan Ölçeği Rehberini Göster'));
+        humanChk.append(hInp, el('span', '', '180 cm İnsan Ölçeği'));
         b.append(humanChk);
 
         const sceneList = el('div', 'pro-scene-list');
         for (const sc of scenes) {
-          const sb = el('button', 'studio-btn studio-full', `🎬 ${sc.name}`);
+          const sb = el('button', 'studio-btn studio-full', sc.name);
           sb.type = 'button';
           sb.addEventListener('click', () => activateScene(sc));
           sceneList.append(sb);
         }
-        const addSc = el('button', 'studio-primary studio-full', '+ Mevcut Kadrajı Sahne Olarak Kaydet');
+        const addSc = el('button', 'studio-primary studio-full', '+ Sahne Kaydet');
         addSc.type = 'button';
         addSc.addEventListener('click', () => {
           store.mutate((p) => {
             const list = S.ensureDefaultScenes(p);
             list.push({
               id: global.ADekoWizards.uid('sc'),
-              name: `Sahne ${list.length + 1} (${store.ui.viewMode.toUpperCase()})`,
+              name: `Sahne ${list.length + 1}`,
               viewMode: store.ui.viewMode,
               preset: 'iso',
               projection: store.ui.cameraProjection || 'perspective',
@@ -1569,15 +1870,22 @@
         b.append(sceneList, addSc);
       });
 
-      // 4. Tags / Layers (Katmanlar)
-      makeTray('🏷 Tags / Katman Görünürlüğü', false, (b) => {
+      // 5. Katmanlar (Tags)
+      makeTray('🏷 Katmanlar (Tags)', false, (b) => {
         for (const lyr of store.project.layers || []) {
           const row = el('label', 'pro-check-item');
           const chk = el('input'); chk.type = 'checkbox'; chk.checked = lyr.visible !== false;
           chk.addEventListener('change', () => store.toggleLayerProp(lyr.id, 'visible'));
-          row.append(chk, el('span', '', lyr.name));
+          const dot = el('span', 'pro-layer-dot');
+          dot.style.background = lyr.color || '#1f6b5c';
+          row.append(chk, dot, el('span', '', lyr.name));
           b.append(row);
         }
+      });
+
+      // 6. Araç İpucu (Varsayılan kapalı -> sıfır metin kalabalığı)
+      makeTray('💡 Araç İpucu', false, (b) => {
+        b.append(el('strong', 'pro-inst-title', inst.title), el('p', 'studio-note', inst.steps));
       });
     }
 
@@ -1593,7 +1901,7 @@
         app.canvas2d?.fitView();
         app.canvas2d?.requestDraw();
       }
-      app.toast(`${sc.name} aktif edildi.`);
+      app.toast(`${sc.name} aktif`);
     }
 
     return {
@@ -1603,6 +1911,7 @@
       openMaterialManager,
       openAdekoCamStudio,
       openModelInfoModal,
+      openArchitecturalSheetModal,
       renderSketchUpTray,
       activateScene
     };

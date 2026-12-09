@@ -697,9 +697,20 @@
             const lines = cycle.map(e => { const dx=e.to.x-e.from.x, dy=e.to.y-e.from.y, len=Math.hypot(dx,dy), t=(e.wall.thickness || 150)/2; return {a:{x:e.from.x-dy/len*t,y:e.from.y+dx/len*t},b:{x:e.to.x-dy/len*t,y:e.to.y+dx/len*t}}; });
             const inner = lines.map((l,i)=>{const prev=lines[(i+lines.length-1)%lines.length];return lineIntersection(prev.a,prev.b,l.a,l.b,true,true) || l.a;});
             const net = polygonMetrics(inner);
-            const convex = pts.every((p,i)=>{const q=pts[(i+1)%pts.length],r=pts[(i+2)%pts.length];return (q.x-p.x)*(r.y-q.y)-(q.y-p.y)*(r.x-q.x)>=-0.01;});
-            const insideOffsets = inner.every(p=>lines.every(l=>(l.b.x-l.a.x)*(p.y-l.a.y)-(l.b.y-l.a.y)*(p.x-l.a.x)>=-0.05*Math.hypot(l.b.x-l.a.x,l.b.y-l.a.y)));
-            const netValid = convex && insideOffsets && !cycle.some(e=>e.wall.curveMm) && net.signedArea>0 && net.areaMm2<=metrics.areaMm2 && inner.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
+            const nPts = inner.length;
+            const finiteInner = nPts >= 3 && inner.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
+            const edgesForward = finiteInner && inner.every((p,i)=>{const q=inner[(i+1)%nPts],l=lines[i];return (q.x-p.x)*(l.b.x-l.a.x)+(q.y-p.y)*(l.b.y-l.a.y)>1;});
+            const insideCenterline = edgesForward && inner.every(p=>pointInPolygon(p,pts));
+            let noSelfCross = insideCenterline;
+            for (let i = 0; noSelfCross && i < nPts; i++) {
+              const a1 = inner[i], a2 = inner[(i + 1) % nPts];
+              for (let j = i + 2; j < nPts; j++) {
+                if (i === 0 && j === nPts - 1) continue;
+                const hit = lineIntersection(a1, a2, inner[j], inner[(j + 1) % nPts], false, false);
+                if (hit && hit.t > 1e-3 && hit.t < 1 - 1e-3 && hit.u > 1e-3 && hit.u < 1 - 1e-3) { noSelfCross = false; break; }
+              }
+            }
+            const netValid = noSelfCross && !cycle.some(e=>e.wall.curveMm) && net.signedArea>0 && net.areaMm2<=metrics.areaMm2;
             rooms.push({
               id: `room_${rooms.length + 1}`,
               boundaryKey: JSON.stringify(cycle.map(e=>[String(e.wall.id), (e.to.x-e.from.x)*(e.wall.x2-e.wall.x1)+(e.to.y-e.from.y)*(e.wall.y2-e.wall.y1)>0?1:-1]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))),

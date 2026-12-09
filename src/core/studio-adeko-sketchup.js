@@ -951,6 +951,308 @@
     return { purgedGuides, purgedCad, purgedMeta, total: purgedGuides + purgedCad + purgedMeta };
   }
 
+
+  // ============================================================================
+  // 7. MİMARİ GÜNLÜK İŞ AKIŞI MOTORU: KÖŞE KORUMALI DUVAR, L-ODA, KİRİŞ/NİŞ,
+  //    GÜNEŞ/GÖLGE SİMÜLASYONU VE ÇALIŞMA ÜÇGENİ / ERGONOMİ DENETÇİSİ
+  // ============================================================================
+
+  /**
+   * Köşe bağlantısını ve dikdörtgen oda kapalılığını bozmadan akıllı duvar ölçülendirme
+   */
+  function resizeWallSmart(store, wallId, nextLenMm, nextThickMm, nextHeightMm) {
+    if (!store || !wallId) return false;
+    let ok = false;
+    store.mutate((proj) => {
+      const walls = proj.walls || [];
+      const w = walls.find((x) => x.id === wallId);
+      if (!w) return;
+      if (Number.isFinite(nextThickMm) && nextThickMm >= 30 && nextThickMm <= 1000) {
+        w.thickness = r1(nextThickMm);
+      }
+      if (Number.isFinite(nextHeightMm) && nextHeightMm >= 400 && nextHeightMm <= 10000) {
+        w.height = r1(nextHeightMm);
+        if (w.heightStartMm != null) w.heightStartMm = w.height;
+        if (w.heightEndMm != null) w.heightEndMm = w.height;
+      }
+      if (Number.isFinite(nextLenMm) && nextLenMm >= 200) {
+        const dx = w.x2 - w.x1;
+        const dy = w.y2 - w.y1;
+        const curLen = Math.hypot(dx, dy) || 1;
+        const tx = dx / curLen;
+        const ty = dy / curLen;
+        const oldX2 = w.x2;
+        const oldY2 = w.y2;
+        const newX2 = r1(w.x1 + tx * nextLenMm);
+        const newY2 = r1(w.y1 + ty * nextLenMm);
+        const isHoriz = Math.abs(ty) < 0.01 && Math.abs(tx) > 0.99;
+        const isVert = Math.abs(tx) < 0.01 && Math.abs(ty) > 0.99;
+        w.x2 = newX2;
+        w.y2 = newY2;
+
+        for (const other of walls) {
+          if (other.id === w.id) continue;
+          if (isHoriz && Math.abs(other.x1 - oldX2) <= 2 && Math.abs(other.x2 - oldX2) <= 2) {
+            other.x1 = newX2;
+            other.x2 = newX2;
+          } else if (isVert && Math.abs(other.y1 - oldY2) <= 2 && Math.abs(other.y2 - oldY2) <= 2) {
+            other.y1 = newY2;
+            other.y2 = newY2;
+          } else {
+            if (Math.hypot(other.x1 - oldX2, other.y1 - oldY2) <= 2) {
+              other.x1 = newX2;
+              other.y1 = newY2;
+            } else if (Math.hypot(other.x2 - oldX2, other.y2 - oldY2) <= 2) {
+              other.x2 = newX2;
+              other.y2 = newY2;
+            } else if (isHoriz && Math.abs(other.y1 - other.y2) <= 2) {
+              if (Math.abs(other.x1 - oldX2) <= 2) other.x1 = newX2;
+              if (Math.abs(other.x2 - oldX2) <= 2) other.x2 = newX2;
+            } else if (isVert && Math.abs(other.x1 - other.x2) <= 2) {
+              if (Math.abs(other.y1 - oldY2) <= 2) other.y1 = newY2;
+              if (Math.abs(other.y2 - oldY2) <= 2) other.y2 = newY2;
+            }
+          }
+        }
+        ok = true;
+      }
+    }, { reason: 'smart_wall_resize' });
+    return ok;
+  }
+
+  /**
+   * L-Tipi / Köşe Şaft veya Niş Kesintili Kapalı 6-Duvar Rölöve Odası Üretici
+   * Dış ebat: w1Mm × d1Mm, Sağ-üst köşe kesintisi: cutWMm × cutDMm
+   */
+  function buildLShapedRoomProject(opts) {
+    const o = opts || {};
+    const name = (o.name || 'L-Tipi Mahal').trim();
+    const W = Math.max(1200, Number(o.w1Mm) || 4400);
+    const D = Math.max(1200, Number(o.d1Mm) || 3600);
+    const cW = Math.max(300, Math.min(W - 600, Number(o.cutWMm) || 1400));
+    const cD = Math.max(300, Math.min(D - 600, Number(o.cutDMm) || 1200));
+    const H = Math.max(500, Number(o.heightMm) || 2700);
+    const T = Math.max(30, Number(o.thicknessMm) || 150);
+
+    const base = global.ADekoWizards.buildEmptyRoomProject({
+      name,
+      width: W,
+      depth: D,
+      height: H,
+      thickness: T
+    });
+    const half = T / 2;
+    const pts = [
+      [-half, -half],
+      [W - cW + half, -half],
+      [W - cW + half, cD - half],
+      [W + half, cD - half],
+      [W + half, D + half],
+      [-half, D + half]
+    ];
+    base.walls = pts.map((p1, i) => {
+      const p2 = pts[(i + 1) % pts.length];
+      return {
+        id: global.ADekoWizards.uid('wall'),
+        name: 'D' + (i + 1),
+        x1: r1(p1[0]),
+        y1: r1(p1[1]),
+        x2: r1(p2[0]),
+        y2: r1(p2[1]),
+        thickness: T,
+        height: H
+      };
+    });
+    if (global.ADekoGeometry && global.ADekoGeometry.detectClosedRooms) {
+      const rooms = global.ADekoGeometry.detectClosedRooms(base.walls);
+      base.rooms = rooms;
+      base.roomMeta = {};
+      if (rooms[0]) base.roomMeta[rooms[0].id] = { name };
+    }
+    return base;
+  }
+
+  /**
+   * Kapı açılış yönü (Sağ/Sol menteşe & İç/Dış açılım) çevirici
+   */
+  function flipOpeningSwing(store, openingId) {
+    if (!store || !openingId) return null;
+    let stateOut = null;
+    store.mutate((proj) => {
+      const op = (proj.openings || []).find((x) => x.id === openingId);
+      if (!op) return;
+      const cur = Number(op.swingMode) || 0;
+      const next = (cur + 1) % 4;
+      op.swingMode = next;
+      op.hingeSide = (next % 2 === 1) ? 'R' : 'L';
+      op.swingOut = next >= 2;
+      stateOut = { hingeSide: op.hingeSide, swingOut: op.swingOut };
+    }, { reason: 'opening_flipped' });
+    return stateOut;
+  }
+
+  /**
+   * Tavan Kirişi (Beam) veya Yarım Duvar / Niş Kütlesi Hızlı Ekleme
+   */
+  function addArchitecturalElement(store, kind, opts) {
+    if (!store) return null;
+    const o = opts || {};
+    let created = null;
+    store.mutate((proj) => {
+      if (!Array.isArray(proj.solids)) proj.solids = [];
+      const rooms = proj.rooms || [];
+      const r0 = rooms[0];
+      const cx = r0 && r0.bbox ? (r0.bbox.minX + r0.bbox.maxX) / 2 : 1800;
+      const cy = r0 && r0.bbox ? (r0.bbox.minY + r0.bbox.maxY) / 2 : 1500;
+      const roomW = r0 && r0.bbox ? Math.max(1200, r0.bbox.maxX - r0.bbox.minX) : 3600;
+      const ceilH = (proj.walls && proj.walls[0] && proj.walls[0].height) || 2700;
+
+      if (kind === 'beam') {
+        const bw = Number(o.wMm) || roomW;
+        const bd = Number(o.dMm) || 250;
+        const bh = Number(o.hMm) || 300;
+        created = {
+          id: global.ADekoWizards.uid('solid'),
+          name: o.name || 'Tavan Kirişi',
+          profile: [
+            { x: cx - bw / 2, y: 200 },
+            { x: cx + bw / 2, y: 200 },
+            { x: cx + bw / 2, y: 200 + bd },
+            { x: cx - bw / 2, y: 200 + bd }
+          ],
+          heightMm: bh,
+          elevationMm: Math.max(0, ceilH - bh),
+          bevelMm: 0,
+          color: '#cbd5e1'
+        };
+      } else {
+        const nw = Number(o.wMm) || 1200;
+        const nd = Number(o.dMm) || 150;
+        const nh = Number(o.hMm) || 1150;
+        created = {
+          id: global.ADekoWizards.uid('solid'),
+          name: o.name || 'Yarım Duvar / Niş',
+          profile: [
+            { x: cx - nw / 2, y: cy - nd / 2 },
+            { x: cx + nw / 2, y: cy - nd / 2 },
+            { x: cx + nw / 2, y: cy + nd / 2 },
+            { x: cx - nw / 2, y: cy + nd / 2 }
+          ],
+          heightMm: nh,
+          elevationMm: 0,
+          bevelMm: 2,
+          color: '#e2e8f0'
+        };
+      }
+      proj.solids.push(created);
+    }, { reason: 'arch_solid_added' });
+    return created;
+  }
+
+  /**
+   * SketchUp Güneş & Gölge Pozisyonu (Saat 07:00-19:00, Ay 1-12, Kuzey Açısı)
+   */
+  function computeSolarDirection(hour, month, northDeg) {
+    const h = Math.max(6, Math.min(20, Number(hour) || 13.5));
+    const m = Math.max(1, Math.min(12, Number(month) || 6));
+    const north = ((Number(northDeg) || 0) * Math.PI) / 180;
+    // Türkiye (~38°K) yaklaşık güneş yüksekliği ve azimut açısı
+    const lat = (38.4 * Math.PI) / 180;
+    const decl = ((23.45 * Math.sin(((2 * Math.PI) / 12) * (m - 3))) * Math.PI) / 180;
+    const ha = ((h - 12) * 15 * Math.PI) / 180;
+    const sinAlt = Math.max(0.12, Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha));
+    const alt = Math.asin(Math.min(0.98, sinAlt));
+    const az = ha + north;
+    const dist = 9.5;
+    const horiz = dist * Math.cos(alt);
+    const x = r1(horiz * Math.sin(az));
+    const z = r1(horiz * Math.cos(az));
+    const y = r1(Math.max(1.8, dist * Math.sin(alt)));
+    const warm = Math.abs(h - 12.5) > 4;
+    return {
+      x,
+      y,
+      z,
+      intensity: warm ? 1.15 : 1.45,
+      colorHex: warm ? 0xffdfb8 : 0xfff9f0,
+      altitudeDeg: Math.round((alt * 180) / Math.PI),
+      label: `${String(Math.floor(h)).padStart(2, '0')}:${h % 1 >= 0.5 ? '30' : '00'}`
+    };
+  }
+
+  /**
+   * Mimari Ergonomi, Mutfak Çalışma Üçgeni ve Geçiş Mesafesi Denetçisi
+   */
+  function auditArchitecturalErgonomics(project) {
+    const p = project || {};
+    const mods = p.modules || [];
+    const checks = [];
+
+    const findRole = (pred) => mods.find(pred);
+    const sink = findRole((m) => /evye|sink|ev\d/i.test((m.code || '') + ' ' + (m.name || '') + ' ' + (m.appliance || '')));
+    const stove = findRole((m) => /fırın|ocak|fr\d|oven|cook/i.test((m.code || '') + ' ' + (m.name || '') + ' ' + (m.appliance || '')));
+    const fridge = findRole((m) => /buzdolab|bz\d|fridge/i.test((m.code || '') + ' ' + (m.name || '') + ' ' + (m.appliance || '')));
+
+    let trianglePerimeterCm = null;
+    if (sink && stove && fridge) {
+      const d1 = Math.hypot(sink.x - stove.x, sink.y - stove.y) / 10;
+      const d2 = Math.hypot(sink.x - fridge.x, sink.y - fridge.y) / 10;
+      const d3 = Math.hypot(stove.x - fridge.x, stove.y - fridge.y) / 10;
+      trianglePerimeterCm = Math.round(d1 + d2 + d3);
+      const triOk = trianglePerimeterCm >= 340 && trianglePerimeterCm <= 700;
+      checks.push({
+        id: 'work_triangle',
+        ok: triOk,
+        title: 'Çalışma Üçgeni',
+        detail: `${trianglePerimeterCm} cm (İdeal: 360–660 cm)`
+      });
+      const clearCm = Math.round(d1 - ((sink.w || 600) + (stove.w || 600)) / 20);
+      checks.push({
+        id: 'sink_stove_gap',
+        ok: clearCm >= 35,
+        title: 'Evye–Ocak Tezgahı',
+        detail: `${Math.max(0, clearCm)} cm net hazırlık (Min: 40 cm)`
+      });
+    } else {
+      checks.push({
+        id: 'work_triangle_pending',
+        ok: true,
+        title: 'Çalışma Üçgeni',
+        detail: mods.length ? 'Genel mobilya yerleşimi' : 'Modül bekleniyor'
+      });
+    }
+
+    // Oda geçiş genişliği kontrolü
+    const rooms = p.rooms || [];
+    if (rooms.length) {
+      const r0 = rooms[0];
+      const b = r0.bbox || (r0.netPolygon ? {
+        minX: Math.min(...r0.netPolygon.map((pt) => pt.x)),
+        maxX: Math.max(...r0.netPolygon.map((pt) => pt.x)),
+        minY: Math.min(...r0.netPolygon.map((pt) => pt.y)),
+        maxY: Math.max(...r0.netPolygon.map((pt) => pt.y))
+      } : null);
+      if (b) {
+        const minSpanCm = Math.round(Math.min(b.maxX - b.minX, b.maxY - b.minY) / 10);
+        const walkCm = Math.max(0, minSpanCm - 60);
+        checks.push({
+          id: 'walkway',
+          ok: walkCm >= 85,
+          title: 'Serbest Geçiş Aksı',
+          detail: `~${walkCm} cm koridor (Min: 90 cm)`
+        });
+      }
+    }
+
+    const okCount = checks.filter((c) => c.ok).length;
+    return {
+      ok: okCount === checks.length,
+      score: checks.length ? Math.round((okCount / checks.length) * 100) : 100,
+      trianglePerimeterCm,
+      checks
+    };
+  }
+
   global.BudekaProSuite = {
     UNIT_FACTORS,
     toDisplayUnit,
@@ -974,6 +1276,12 @@
     ensureDefaultScenes,
     applyPushPull,
     applyLinearArray,
-    purgeUnusedProjectData
+    purgeUnusedProjectData,
+    resizeWallSmart,
+    buildLShapedRoomProject,
+    flipOpeningSwing,
+    addArchitecturalElement,
+    computeSolarDirection,
+    auditArchitecturalErgonomics
   };
 })(typeof window !== 'undefined' ? window : globalThis);

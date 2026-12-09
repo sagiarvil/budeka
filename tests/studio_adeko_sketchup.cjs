@@ -142,3 +142,56 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
   assert.equal(store.clearGuides(), 1);
   console.log('PASS: SketchUp VCB, Push/Pull (3D Katı + Duvar Boşluk Kesimi), *3 Dizi Kopyalama, Rehber ve Purge doğrulandı');
 }
+// 5. Mimarın Günlük İş Akışı: Köşe Korumalı Duvar Ölçülendirme, L-Tipi 6-Duvar Rölöve, Kapı Açılım Yönü, Kiriş/Niş, Güneş/Gölge & Ergonomi Denetimi
+{
+  const store = new ctx.ADekoStore();
+  const rectRoom = ctx.ADekoWizards.buildEmptyRoomProject({ name: 'Rölöve Oda', width: 4000, depth: 3000, height: 2700, thickness: 150 });
+  store.loadProjectObject(rectRoom);
+  assert.equal(store.project.rooms.length, 1);
+  const initialArea = store.project.rooms[0].netAreaM2;
+  assert.ok(Math.abs(initialArea - 12.0) < 0.05, `İlk net alan 12.0 m² olmalı: ${initialArea}`);
+
+  // Üst yatay duvarın aks boyunu 4150 -> 5150 mm (net genişlik 5000 mm) yap; oda kapalı kalmalı ve net alan ~15.0 m² olmalı!
+  const topWall = store.project.walls[0];
+  const resized = S.resizeWallSmart(store, topWall.id, 5150, 150, 2850);
+  assert.equal(resized, true);
+  assert.equal(store.project.rooms.length, 1, 'Köşe korumalı duvar değişimi sonrası oda kapalı kalmalı');
+  assert.ok(Math.abs(store.project.rooms[0].netAreaM2 - 15.0) < 0.1, `Yeni net alan ~15.0 m² olmalı: ${store.project.rooms[0].netAreaM2}`);
+
+  // L-Tipi / Şaft Kesintili 6-Duvar Rölöve Odası
+  const lProj = S.buildLShapedRoomProject({ name: 'L Mutfak', w1Mm: 4600, d1Mm: 3600, cutWMm: 1400, cutDMm: 1200, heightMm: 2700, thicknessMm: 150 });
+  assert.equal(lProj.walls.length, 6);
+  assert.equal(lProj.rooms.length, 1, 'L-tipi 6 duvar kapalı tek mahal olarak algılanmalı');
+  assert.ok(lProj.rooms[0].netAreaM2 > 13.0 && lProj.rooms[0].netAreaM2 < 16.0);
+
+  // Kapı Açılım Yönü Çevirme (L/R + İç/Dış)
+  store.loadProjectObject(lProj);
+  store.mutate((p) => {
+    p.openings.push({ id: 'op_door_1', wallId: p.walls[0].id, type: 'door', offsetMm: 600, widthMm: 900, heightMm: 2100, sillMm: 0 });
+  });
+  const s1 = plain(S.flipOpeningSwing(store, 'op_door_1'));
+  const s2 = plain(S.flipOpeningSwing(store, 'op_door_1'));
+  assert.deepEqual(s1, { hingeSide: 'R', swingOut: false });
+  assert.deepEqual(s2, { hingeSide: 'L', swingOut: true });
+
+  // Tavan Kirişi ve Yarım Duvar / Niş Ekleme
+  const beam = S.addArchitecturalElement(store, 'beam', { wMm: 3200, dMm: 250, hMm: 300 });
+  const niche = S.addArchitecturalElement(store, 'niche', { wMm: 1200, dMm: 150, hMm: 1150 });
+  assert.ok(beam && beam.elevationMm === 2400);
+  assert.ok(niche && niche.heightMm === 1150);
+  assert.equal(store.project.solids.length, 2);
+
+  // Güneş / Gölge Hesabı & Ergonomi (Mutfak Çalışma Üçgeni) Denetimi
+  const sunNoon = S.computeSolarDirection(12.5, 6, 0);
+  const sunLate = S.computeSolarDirection(18, 12, 45);
+  assert.ok(sunNoon.altitudeDeg > sunLate.altitudeDeg, 'Haziran öğle güneşi Aralık akşam güneşinden yüksek olmalı');
+
+  const sink = store.addModuleFromCatalog('base_sink_80', 1200, 300);
+  const stove = store.addModuleFromCatalog('base_oven_60', 2600, 300);
+  const fridge = store.addModuleFromCatalog('tall_fridge_80', 400, 1800);
+  assert.ok(sink && stove && fridge);
+  const ergo = S.auditArchitecturalErgonomics(store.project);
+  assert.ok(Number.isFinite(ergo.trianglePerimeterCm) && ergo.trianglePerimeterCm > 300);
+  assert.ok(ergo.checks.some((c) => c.id === 'work_triangle') && ergo.checks.some((c) => c.id === 'walkway'));
+  console.log('PASS: Mimarın günlük iş akışı (Köşe korumalı duvar, L-tipi 6-duvar rölöve, Kapı yönü, Kiriş/Niş, Güneş/Gölge ve Ergonomi) doğrulandı');
+}

@@ -447,6 +447,83 @@
       this._needsRender = true;
     }
 
+
+    setSectionPlane(opts) {
+      const o = Object.assign({ enabled: false, axis: 'y', ratio: 0.55, flip: false }, opts || {});
+      this.sectionPlaneState = o;
+      if (!this.renderer) return;
+      if (!this._sectionHelperGroup) {
+        this._sectionHelperGroup = new THREE.Group();
+        this.scene.add(this._sectionHelperGroup);
+      }
+      while (this._sectionHelperGroup.children.length) {
+        const ch = this._sectionHelperGroup.children.pop();
+        if (ch.geometry) ch.geometry.dispose();
+        if (ch.material) ch.material.dispose();
+      }
+      if (!o.enabled) {
+        this.renderer.localClippingEnabled = false;
+        this.renderer.clippingPlanes = [];
+        this._needsRender = true;
+        return;
+      }
+      const box = new THREE.Box3().setFromObject(this.rootGroup);
+      if (box.isEmpty()) {
+        box.min.set(-2, 0, -2);
+        box.max.set(4, 2.8, 4);
+      }
+      const span = new THREE.Vector3();
+      box.getSize(span);
+      const center = new THREE.Vector3();
+      box.getCenter(center);
+      const sgn = o.flip ? 1 : -1;
+      let normal, posVal, helperMesh;
+      const mat = new THREE.MeshBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.11, side: THREE.DoubleSide, depthWrite: false });
+      const edgeMat = new THREE.LineBasicMaterial({ color: 0x0284c7 });
+
+      if (o.axis === 'x') {
+        posVal = box.min.x + span.x * o.ratio;
+        normal = new THREE.Vector3(sgn, 0, 0);
+        const g = new THREE.PlaneGeometry(Math.max(2, span.z + 0.8), Math.max(2, span.y + 0.5));
+        helperMesh = new THREE.Mesh(g, mat);
+        helperMesh.rotation.y = Math.PI / 2;
+        helperMesh.position.set(posVal, center.y, center.z);
+        helperMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(g), edgeMat));
+      } else if (o.axis === 'z') {
+        posVal = box.min.z + span.z * o.ratio;
+        normal = new THREE.Vector3(0, 0, sgn);
+        const g = new THREE.PlaneGeometry(Math.max(2, span.x + 0.8), Math.max(2, span.y + 0.5));
+        helperMesh = new THREE.Mesh(g, mat);
+        helperMesh.position.set(center.x, center.y, posVal);
+        helperMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(g), edgeMat));
+      } else {
+        posVal = box.min.y + Math.max(1.2, span.y) * o.ratio;
+        normal = new THREE.Vector3(0, sgn, 0);
+        const g = new THREE.PlaneGeometry(Math.max(2, span.x + 0.8), Math.max(2, span.z + 0.8));
+        helperMesh = new THREE.Mesh(g, mat);
+        helperMesh.rotation.x = -Math.PI / 2;
+        helperMesh.position.set(center.x, posVal, center.z);
+        helperMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(g), edgeMat));
+      }
+      this._sectionHelperGroup.add(helperMesh);
+      const plane = new THREE.Plane(normal, -sgn * posVal);
+      this.renderer.localClippingEnabled = true;
+      this.renderer.clippingPlanes = [plane];
+      this._needsRender = true;
+    }
+
+    setSolarTime(opts) {
+      if (!this.sunLight || !global.BudekaProSuite?.computeSolarDirection) return null;
+      const o = Object.assign({ hour: 13.5, month: 6, northDeg: 0 }, this.solarState || {}, opts || {});
+      this.solarState = o;
+      const sol = global.BudekaProSuite.computeSolarDirection(o.hour, o.month, o.northDeg);
+      this.sunLight.position.set(sol.x, sol.y, sol.z);
+      this.sunLight.intensity = sol.intensity;
+      this.sunLight.color.setHex(sol.colorHex);
+      this._needsRender = true;
+      return sol;
+    }
+
     setProjectionMode(mode) {
       const wantOrtho = mode === 'orthographic';
       const nextCam = wantOrtho ? this.orthoCamera : this.perspCamera;
