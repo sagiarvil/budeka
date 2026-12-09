@@ -8,7 +8,7 @@ RUN python3 prepare_studio_pro.py
 
 FROM ubuntu:24.04 AS libredwg
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential ca-certificates curl \
+    build-essential ca-certificates curl pkg-config \
     && rm -rf /var/lib/apt/lists/* \
     && curl -fsSL https://github.com/LibreDWG/libredwg/releases/download/0.15/libredwg-0.15.tar.gz -o /tmp/libredwg.tar.gz \
     && tar -xzf /tmp/libredwg.tar.gz -C /tmp \
