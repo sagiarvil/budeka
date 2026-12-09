@@ -14,6 +14,7 @@ const legacy=['.menu-bar','.top-icon-toolbar','.rail-left','.rail-right','.sheet
 const header=q('.win-titlebar'),right=q('.win-title-right');
 const title=q('.win-title-left');title.querySelector('.budeka-icon-17').textContent='B';title.classList.add('studio-brand');
 const preset=q('#preset-select'),status=q('#studio-save-state');
+preset?.classList.remove('studio-legacy');
 const projectMenu=el('details','studio-project-menu');projectMenu.append(el('summary','','Projeler'));const pop=el('div','studio-popover');projectMenu.append(pop);
 function newProject(){if(!g.confirm('Yeni boş proje açılacak. Önce mevcut projeyi JSON olarak kaydedin. Devam?'))return;const p=g.ADekoWizards.buildHomeDemo();for(const k of ['walls','openings','columns','mepPoints','modules','dimensions','cadEntities','solids','lights','workItems'])p[k]=[];p.roomMeta={};delete p.commercial;delete p.operations;delete p.detachedRoomMeta;p.meta.name='Yeni proje';store.loadProjectObject(p);activate('space');app.canvas2d.fitView();}
 const proUI=g.BudekaProUI?g.BudekaProUI(app,store):null;

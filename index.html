@@ -7,8 +7,9 @@
   <title>BUDEKA Studio | İç mimari ve anahtar teslim</title>
   <link rel="stylesheet" href="src/ui/styles.css?v=studio-v3" />
   <link rel="stylesheet" href="src/ui/studio-shell.css?v=studio-v24" />
+  <link rel="preload" href="vendor/three-bundle.js?v=studio-v9" as="script" />
 </head>
-<body>
+<body class="studio-modern">
   <div class="adeko-shell">
     <!-- 1. PENCERE BAŞLIK ÇUBUĞU -->
     <div class="win-titlebar">
@@ -18,18 +19,18 @@
         <input id="project-title-input" class="project-title-input" type="text" value="Çizim1 — Modern L-Tipi Mutfak" aria-label="Proje Adı" />
       </div>
       <div class="win-title-right">
-        <span id="studio-save-state" role="status"></span>
-        <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.openHomeDemo()">Örnek daire</button>
-        <button class="btn-sec" type="button" onclick="window.BUDEKAAppInstance.showRoomReport()">Mahaller</button>
-        <button class="btn-sec" type="button" aria-pressed="false" onclick="const on=document.body.classList.toggle('studio-advanced');this.setAttribute('aria-pressed',String(on));this.textContent=on?'Temel araçlar':'Gelişmiş araçlar'">Gelişmiş araçlar</button>
-        <select id="preset-select" class="tool-select" aria-label="Hazır Şablon Seç"></select>
-        <button class="btn-primary-cad" type="button" onclick="window.BUDEKAAppInstance.runMagicAutoKitchen()" title="Seçili odaya otomatik mutfak kur">Sihirli Yerleşim</button>
-        <button class="btn-sec mobile-drawer-btn" id="btn-toggle-right" type="button" onclick="window.BUDEKAAppInstance.toggleRightPanel()">Özellikler</button>
+        <span id="studio-save-state" role="status">Stüdyo hazırlanıyor…</span>
+        <button class="btn-sec studio-legacy" type="button" onclick="window.BUDEKAAppInstance.openHomeDemo()">Örnek daire</button>
+        <button class="btn-sec studio-legacy" type="button" onclick="window.BUDEKAAppInstance.showRoomReport()">Mahaller</button>
+        <button class="btn-sec studio-legacy" type="button" aria-pressed="false" onclick="const on=document.body.classList.toggle('studio-advanced');this.setAttribute('aria-pressed',String(on));this.textContent=on?'Temel araçlar':'Gelişmiş araçlar'">Gelişmiş araçlar</button>
+        <select id="preset-select" class="tool-select studio-legacy" aria-label="Hazır Şablon Seç"></select>
+        <button class="btn-primary-cad studio-legacy" type="button" onclick="window.BUDEKAAppInstance.runMagicAutoKitchen()" title="Seçili odaya otomatik mutfak kur">Sihirli Yerleşim</button>
+        <button class="btn-sec mobile-drawer-btn studio-legacy" id="btn-toggle-right" type="button" onclick="window.BUDEKAAppInstance.toggleRightPanel()">Özellikler</button>
       </div>
     </div>
 
     <!-- 2. KLASİK ADeko 17 PRO MENÜ ÇUBUĞU -->
-    <nav class="menu-bar" id="main-menu-bar" aria-label="Ana Menü">
+    <nav class="menu-bar studio-legacy" id="main-menu-bar" aria-label="Ana Menü">
       <button class="menu-trigger" data-menu="dosya" type="button">Dosya</button>
       <button class="menu-trigger" data-menu="duzen" type="button">Düzen</button>
       <button class="menu-trigger" data-menu="gorunum" type="button">Görünüm</button>
@@ -47,7 +48,7 @@
     </nav>
 
     <!-- 3. ÜST İKON ARAÇ ÇUBUĞU (ADeko 4 İkon Grubu) -->
-    <div class="top-icon-toolbar">
+    <div class="top-icon-toolbar studio-legacy">
       <!-- Grup 1: Dosya & Geçmiş -->
       <div class="tb-group">
         <button class="tb-icon-btn" type="button" onclick="window.BUDEKAAppInstance.openRoomWizard()" title="Yeni Oda / Çizim">
@@ -114,7 +115,7 @@
     <!-- 4. ANA ÇALIŞMA ALANI -->
     <main class="workspace-body">
       <!-- SOL DİKEY İKON & ADEKO ARŞİV PANELİ (Daraltılabilir: 178px / 40px) -->
-      <aside class="rail-toolbar rail-left" id="left-rail" aria-label="Sol Araç Çubuğu ve ADeko Modül Arşivi">
+      <aside class="rail-toolbar rail-left studio-legacy" id="left-rail" aria-label="Sol Araç Çubuğu ve ADeko Modül Arşivi">
         <div class="rail-head">
           <span class="rail-head-title">Ürün kütüphanesi</span>
           <button class="rail-collapse-btn" type="button" onclick="window.BUDEKAAppInstance.toggleLeftRail()" title="Sol Paneli Daralt / Genişlet">◀</button>
@@ -276,7 +277,7 @@
         <div id="cam-workspace" class="cam-workspace hidden"></div>
 
         <!-- ADeko Model | Layout - Pafta Sekme Şeridi -->
-        <div class="sheet-tab-strip">
+        <div class="sheet-tab-strip studio-legacy">
           <button class="sheet-tab active" data-view="2d" type="button" onclick="window.BUDEKAAppInstance.setViewMode('2d')">Model</button>
           <button class="sheet-tab" data-view="layout" type="button" onclick="window.BUDEKAAppInstance.openLayoutPafta()">Layout - Pafta</button>
           <button class="sheet-tab" data-view="split" type="button" onclick="window.BUDEKAAppInstance.setViewMode('split')">2D + 3D</button>
@@ -297,7 +298,7 @@
       </aside>
 
       <!-- SAĞ DİKEY İKON ARAÇ ÇUBUĞU (ADeko Sağ Araç Çubuğu) -->
-      <aside class="rail-toolbar rail-right" aria-label="Sağ Araç Çubuğu">
+      <aside class="rail-toolbar rail-right studio-legacy" aria-label="Sağ Araç Çubuğu">
         <button class="rail-btn" type="button" onclick="window.BUDEKAAppInstance.toggleGlobalFlag('autoCountertop')" title="Otomatik Tezgah Aç/Kapat">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0E7490" stroke-width="2"><path d="M3 10h18v4H3z"/></svg>
         </button>
@@ -327,7 +328,7 @@
     </main>
 
     <!-- 5. ADeko KOMUT SATIRI (':') -->
-    <div class="cmd-console">
+    <div class="cmd-console studio-legacy">
       <div class="cmd-log-line" id="cmd-log-line">Yükleme tamamlandı.</div>
       <div class="cmd-prompt-row">
         <span class="cmd-colon">:</span>
