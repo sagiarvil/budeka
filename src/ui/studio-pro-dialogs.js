@@ -1329,16 +1329,73 @@
           return;
         }
 
-        // Kesim Planı, NC Kodu & Çizgi Desenli Operatör Barkod Etiketi
+        // Kesim Planı, Kerf/Trim Ayarı, Doğrulanmış MPR/CIX/XXL/NC Post-Processor & Barkod Etiketi
+        store.project.meta = store.project.meta || {};
+        const curKerf = store.project.meta.kerfMm != null ? Number(store.project.meta.kerfMm) : 3.2;
+        const curTrim = store.project.meta.trimMm != null ? Number(store.project.meta.trimMm) : 10;
+        const curPlateSize = store.project.meta.platePreset || '2100x2800';
+        const [pW, pH] = curPlateSize.split('x').map(Number);
+        const curMachine = store.project.meta.cncProfile || 'homag_mpr';
+
         let parts = [];
         let plates = [];
         try {
           parts = global.ADekoCAM.generateCutlist(store.project);
-          plates = global.ADekoCAM.optimizePlates(parts, store.project.meta?.plateW || 2100, store.project.meta?.plateH || 2800, store.project.meta?.kerfMm ?? 4);
+          plates = global.ADekoCAM.optimizePlates(parts, pW || 2100, pH || 2800, curKerf, { trimMm: curTrim });
         } catch (err) {
           contentBox.append(el('p', 'studio-note pro-err-text', 'Kesim listesi uyarısı: ' + err.message));
           return;
         }
+
+        const camCfgRow = el('div', 'pro-chip-row');
+        const selPlate = el('select', 'studio-search'); selPlate.style.maxWidth = '215px';
+        for (const [pv, pl] of [['2100x2800', 'Kastamonu/Yıldız 2100×2800'], ['1220x2800', 'AGT/Gizir Panel 1220×2800'], ['1830x3660', 'Çamsan Jumbo 1830×3660']]) {
+          const o = el('option', '', pl); o.value = pv; selPlate.append(o);
+        }
+        selPlate.value = curPlateSize;
+        selPlate.addEventListener('change', () => { store.project.meta.platePreset = selPlate.value; renderCam(); });
+
+        const selKerf = el('select', 'studio-search'); selKerf.style.maxWidth = '155px';
+        for (const [kv, kl] of [['3.2', 'Testere Kerf: 3.2 mm'], ['4', 'Testere Kerf: 4.0 mm'], ['4.4', 'Panel Ebatlama: 4.4 mm']]) {
+          const o = el('option', '', kl); o.value = kv; selKerf.append(o);
+        }
+        selKerf.value = String(curKerf);
+        selKerf.addEventListener('change', () => { store.project.meta.kerfMm = Number(selKerf.value); renderCam(); });
+
+        const selTrim = el('select', 'studio-search'); selTrim.style.maxWidth = '155px';
+        for (const [tv, tl] of [['10', 'Kenar Trim: 10 mm'], ['15', 'Kenar Trim: 15 mm'], ['0', 'Kenar Trim: 0 mm']]) {
+          const o = el('option', '', tl); o.value = tv; selTrim.append(o);
+        }
+        selTrim.value = String(curTrim);
+        selTrim.addEventListener('change', () => { store.project.meta.trimMm = Number(selTrim.value); renderCam(); });
+
+        const selMach = el('select', 'studio-search'); selMach.style.maxWidth = '235px';
+        for (const mp of Object.values(global.BUDEKA_CNC.MACHINE_PROFILES || {})) {
+          const o = el('option', '', mp.name); o.value = mp.id; selMach.append(o);
+        }
+        selMach.value = curMachine;
+        selMach.addEventListener('change', () => { store.project.meta.cncProfile = selMach.value; renderCam(); });
+
+        const btnPostDl = el('button', 'studio-btn studio-btn-featured', '⚙ Seçili Makine Kodunu İndir');
+        btnPostDl.type = 'button';
+        btnPostDl.addEventListener('click', () => {
+          const CNC = global.BUDEKA_CNC;
+          const prof = CNC.MACHINE_PROFILES?.[curMachine] || { ext: 'nc', name: 'CNC' };
+          const verified = parts.filter((pt) => pt.thickness >= 12).slice(0, 40).filter((pt) => CNC.verifyMachineProfile(pt, curMachine).machineReady);
+          if (!verified.length) { app.toast('Doğrulanmış CNC parçası bulunamadı'); return; }
+          const bundle = verified.map((pt, i) => {
+            if (curMachine === 'homag_mpr') return `; === ${i + 1}: ${pt.moduleCode} ${pt.partName} ===\r\n` + CNC.exportHomagMPR(pt);
+            if (curMachine === 'biesse_cix') return `; === ${i + 1}: ${pt.moduleCode} ${pt.partName} ===\r\n` + CNC.exportBiesseCIX(pt);
+            if (curMachine === 'scm_xxl') return `; === ${i + 1}: ${pt.moduleCode} ${pt.partName} ===\r\n` + CNC.exportSCMXXL(pt);
+            return CNC.exportISOGCode(pt);
+          }).join('\r\n\r\n');
+          const url = URL.createObjectURL(new Blob([bundle], { type: 'text/plain;charset=utf-8' }));
+          const a = el('a'); a.href = url; a.download = `budeka-adekocam-${curMachine}.${prof.ext}`; a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          app.toast(`${verified.length} parça için ${prof.name} indirildi`);
+        });
+        camCfgRow.append(selPlate, selKerf, selTrim, selMach, btnPostDl);
+        contentBox.append(camCfgRow);
 
         const kpis = el('div', 'studio-metrics');
         const totalPanels = parts.reduce((s, p) => s + p.qty, 0);
@@ -1527,15 +1584,38 @@
     // ==========================================================================
     // 7. A3 ANTETLİ MİMARİ UYGULAMA PAFTASI (PLAN + METRAJ + POZ LİSTESİ + ERGONOMİ)
     // ==========================================================================
-    function openArchitecturalSheetModal() {
+    function openArchitecturalSheetModal(initialMode) {
       const dlg = ensureDialog('studio-arch-sheet-dialog', true);
-      dialogHeader(dlg, 'A3 Antetli Mimari Uygulama Paftası', '');
+      dialogHeader(dlg, 'A3 Antetli Mimari & Usta Cephe Uygulama Paftası', '');
       const unit = store.ui.displayUnit || 'cm';
       const p = store.project;
       const rooms = store.rooms || [];
       const audit = S.auditArchitecturalErgonomics ? S.auditArchitecturalErgonomics(p) : { checks: [], score: 100 };
+      let sheetMode = ['plan', 'elevation', 'both'].includes(initialMode) ? initialMode : 'both';
+      let activeElevWallId = store.ui.elevationWallId || (p.walls && p.walls[0] && p.walls[0].id) || '';
 
       const metaBar = el('div', 'pro-chip-row');
+      const modePills = el('div', 'studio-unit-pills');
+      for (const [mId, mLbl] of [['both', 'Plan + Usta Cephe'], ['plan', 'Yalnız Plan'], ['elevation', 'Usta Cephe (3 Zincir)']]) {
+        const mb = el('button', 'studio-unit-pill' + (sheetMode === mId ? ' active' : ''), mLbl);
+        mb.type = 'button';
+        mb.addEventListener('click', () => {
+          sheetMode = mId;
+          modePills.querySelectorAll('button').forEach((x, idx) => x.classList.toggle('active', ['both', 'plan', 'elevation'][idx] === sheetMode));
+          renderSheet();
+        });
+        modePills.append(mb);
+      }
+      const wallSel = el('select', 'studio-search');
+      wallSel.style.maxWidth = '155px';
+      for (const w of (p.walls || []).filter((x) => x.renoStatus !== 'demolish')) {
+        const o = el('option', '', `Cephe: ${w.name || w.id}`);
+        o.value = w.id;
+        wallSel.append(o);
+      }
+      wallSel.value = activeElevWallId;
+      wallSel.addEventListener('change', () => { activeElevWallId = wallSel.value; renderSheet(); });
+      metaBar.append(modePills, wallSel);
       const archIn = el('input', 'studio-search');
       archIn.placeholder = 'Mimar / Ofis Adı';
       archIn.value = p.meta?.designer || 'BUDEKA Mimarlık';
@@ -1620,7 +1700,10 @@
         sheetBox.innerHTML = `
           <div style="border:2px solid #1e293b;padding:12px;background:#fff;border-radius:8px;display:grid;gap:10px">
             <div style="display:grid;grid-template-columns:minmax(0,1.7fr) minmax(220px,1fr);gap:12px;align-items:start">
-              <div>${buildPlanSVG()}</div>
+              <div style="display:grid;gap:8px">
+                ${sheetMode !== 'elevation' ? buildPlanSVG() : ''}
+                ${sheetMode !== 'plan' && S.buildMasterElevationSVG ? S.buildMasterElevationSVG(p, activeElevWallId, unit) : ''}
+              </div>
               <div style="display:grid;gap:8px;font-size:11.5px">
                 <div style="border:1px solid #cbd5e1;padding:8px;border-radius:6px">
                   <strong>MAHAL METRAJ TABLOSU (${totalM2.toFixed(2)} m²)</strong>
@@ -1723,7 +1806,10 @@
           const bCarcass = el('button', 'studio-btn studio-btn-featured studio-full', 'Gövde & Arkalık (ADeko 22)');
           bCarcass.type = 'button';
           bCarcass.addEventListener('click', openCarcassConfigurator);
-          b.append(bCarcass);
+          const bCells = el('button', 'studio-btn studio-full', '⊞ Hücre Bazlı İç Bölme');
+          bCells.type = 'button';
+          bCells.addEventListener('click', openCellSplitterModal);
+          b.append(bCarcass, bCells);
         } else if (selType === 'wall') {
           const wm = global.ADekoGeometry.wallMetrics(sel);
           const row = el('div', 'studio-tool-grid');
@@ -1739,6 +1825,19 @@
           lWrap.append(lInp); tWrap.append(tInp);
           row.append(lWrap, tWrap);
           b.append(row);
+          const rsRow = el('div', 'pro-inline-3');
+          for (const [stId, stLbl, stCls] of [['existing', 'Mevcut', ''], ['demolish', 'Yıkılacak', 'pro-reno-dem'], ['new_wall', 'Yeni Duvar', 'pro-reno-new']]) {
+            const curSt = sel.renoStatus || 'existing';
+            const sb = el('button', `studio-btn ${stCls}` + (curSt === stId ? ' active' : ''), stLbl);
+            sb.type = 'button';
+            sb.addEventListener('click', () => {
+              S.setWallRenovationStatus(store, sel.id, stId);
+              app.canvas2d?.requestDraw();
+              renderSketchUpTray(container);
+            });
+            rsRow.append(sb);
+          }
+          b.append(rsRow);
         } else if (selType === 'opening') {
           const flipB = el('button', 'studio-btn studio-btn-featured studio-full', '⇄ Kapı Açılış Yönünü Çevir');
           flipB.type = 'button';
@@ -1889,6 +1988,518 @@
       });
     }
 
+
+    // ==========================================================================
+    // 9. AKILLI ODA KURULUM MERKEZİ (MUTFAK · BANYO · GARDIROP / VESTİYER / TV)
+    // ==========================================================================
+    function openSmartSetupHub(initialTab) {
+      const dlg = ensureDialog('studio-smart-setup-dialog', false);
+      dlg.classList.add('pro-visual-blank-dlg');
+      dialogHeader(dlg, 'Otomatik Oda & Mobilya Kurulumu', '');
+
+      let tab = ['kitchen', 'bath', 'furniture'].includes(initialTab) ? initialTab : 'kitchen';
+      const tabRow = el('div', 'pro-mode-cards');
+      const mkTab = (id, svgP, label) => {
+        const b = el('button', 'studio-btn pro-mode-card');
+        b.type = 'button';
+        b.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${svgP}</svg><span>${label}</span>`;
+        b.addEventListener('click', () => { tab = id; renderHub(); });
+        return b;
+      };
+      const bKit = mkTab('kitchen', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 11h18M9 11v9M15 4v7"/>', 'Mutfak Kur');
+      const bBath = mkTab('bath', '<path d="M4 12h16v5a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-5z"/><path d="M6 12V6a2 2 0 0 1 4 0v1"/>', 'Banyo Kur');
+      const bFurn = mkTab('furniture', '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M12 3v18M9.5 11v2M14.5 11v2"/>', 'Gardırop / TV / Antre');
+      tabRow.append(bKit, bBath, bFurn);
+      dlg.append(tabRow);
+
+      const body = el('div', 'pro-dlg-section');
+      dlg.append(body);
+
+      const ensureRoomIfEmpty = (wMm, dMm, name) => {
+        if (!(store.project.walls || []).length) {
+          const proj = global.ADekoWizards.buildEmptyRoomProject({ name, width: wMm, depth: dMm, height: 2700, thickness: 150 });
+          store.loadProjectObject(proj);
+        }
+      };
+
+      function makeCardGrid(cards) {
+        const gWrap = el('div', 'studio-edit-grid');
+        for (const c of cards) {
+          const card = el('button', 'studio-btn pro-setup-card');
+          card.type = 'button';
+          card.innerHTML = `<strong>${esc(c.title)}</strong><span>${esc(c.sub)}</span>`;
+          card.addEventListener('click', c.onClick);
+          gWrap.append(card);
+        }
+        return gWrap;
+      }
+
+      function renderHub() {
+        body.replaceChildren();
+        bKit.classList.toggle('active', tab === 'kitchen');
+        bBath.classList.toggle('active', tab === 'bath');
+        bFurn.classList.toggle('active', tab === 'furniture');
+
+        if (tab === 'kitchen') {
+          ensureRoomIfEmpty(3800, 3000, 'Mutfak');
+          const alts = S.generateAutoKitchenAlternatives(store.project, { includeFridge: true, fridgeWidthMm: 800 });
+          const cards = alts.map((alt) => ({
+            title: alt.title,
+            sub: `${alt.modules.length} modül · Tezgâh, Baza, Taç ve Tesisat Hizalı`,
+            onClick: () => {
+              store.mutate((p) => {
+                p.modules = alt.modules;
+                p.globalStyle = Object.assign({}, p.globalStyle || {}, { autoCountertop: true, autoPlinth: true, autoCrown: true, autoBacksplash: true });
+              }, { reason: 'smart_kitchen' });
+              dlg.close();
+              app.setViewMode('split');
+              app.canvas2d?.fitView();
+              app.toast(alt.title + ' uygulandı');
+            }
+          }));
+          body.append(makeCardGrid(cards));
+          const advBtn = el('button', 'studio-btn studio-full', 'Detaylı Mutfak Parametreleri (Buzdolabı Yönü / Boşluklar)…');
+          advBtn.type = 'button';
+          advBtn.addEventListener('click', () => { dlg.close(); openAutoKitchenDialog(); });
+          body.append(advBtn);
+        } else if (tab === 'bath') {
+          const cards = [
+            {
+              title: 'Aile Banyosu + Çamaşır Kulesi',
+              sub: '90×90 Duşakabin · Hilton Lavabo & LED Ayna · Asma Klozet · Çamaşır/Kurutma Kabini · Havlupan',
+              onClick: () => {
+                ensureRoomIfEmpty(2600, 2200, 'Banyo');
+                const r = S.applyAutoBathroomLayout(store, 'family_laundry');
+                dlg.close(); app.setViewMode('split'); app.canvas2d?.fitView();
+                app.toast(`Banyo kuruldu (${r.count} modül + su/priz tesisatı)`);
+              }
+            },
+            {
+              title: 'Modern Walk-in Duşlu Banyo',
+              sub: '120×90 Walk-in Cam Duş · Hilton Lavabo & LED Ayna · Asma Klozet · Boy Kirli Sepetli Dolap',
+              onClick: () => {
+                ensureRoomIfEmpty(2500, 2000, 'Banyo');
+                const r = S.applyAutoBathroomLayout(store, 'walkin_modern');
+                dlg.close(); app.setViewMode('split'); app.canvas2d?.fitView();
+                app.toast(`Walk-in duşlu banyo kuruldu (${r.count} modül)`);
+              }
+            },
+            {
+              title: 'Kompakt Banyo / Misafir WC',
+              sub: 'Hilton Lavabo Dolabı · LED Ayna · Gömme Rezervuarlı Asma Klozet · Su Tesisatı',
+              onClick: () => {
+                ensureRoomIfEmpty(1600, 1400, 'Misafir WC');
+                const r = S.applyAutoBathroomLayout(store, 'compact_wc');
+                dlg.close(); app.setViewMode('split'); app.canvas2d?.fitView();
+                app.toast(`Misafir WC kuruldu (${r.count} modül)`);
+              }
+            }
+          ];
+          body.append(makeCardGrid(cards));
+        } else {
+          const cards = [
+            {
+              title: 'Duvardan Duvara Tam Sığan Gardırop',
+              sub: 'Duvar net ölçüsünü otomatik okur; sıfır boşlukla sürgülü veya eşit kapaklı gardırop böler',
+              onClick: () => {
+                ensureRoomIfEmpty(3600, 3200, 'Yatak Odası');
+                const r = S.applyAutoFurnitureLayout(store, 'wardrobe_wall');
+                dlg.close(); app.setViewMode('split'); app.canvas2d?.fitView();
+                app.toast(`Gardırop duvara tam sığdırıldı (${r.count} modül)`);
+              }
+            },
+            {
+              title: 'L-Tipi Giyinme Odası',
+              sub: '95×95 L-Köşe Dolap + Açık Askı/Çekmece + Menteşeli Yan Modüller',
+              onClick: () => {
+                ensureRoomIfEmpty(3200, 2600, 'Giyinme Odası');
+                const r = S.applyAutoFurnitureLayout(store, 'dressing_l');
+                dlg.close(); app.setViewMode('split'); app.canvas2d?.fitView();
+                app.toast(`L-Tipi giyinme odası kuruldu (${r.count} modül)`);
+              }
+            },
+            {
+              title: 'Antre Vestiyer & Ayakkabılık',
+              sub: 'Giriş duvarına ortalı boy portmanto, ayakkabılık ve askılık ünitesi',
+              onClick: () => {
+                ensureRoomIfEmpty(2600, 1800, 'Antre');
+                const r = S.applyAutoFurnitureLayout(store, 'vestiyer');
+                dlg.close(); app.setViewMode('split'); app.canvas2d?.fitView();
+                app.toast('Antre vestiyer yerleşimi tamamlandı');
+              }
+            },
+            {
+              title: 'Salon TV Ünitesi & Kitaplık',
+              sub: 'Asma TV Alt Konsol + Kalkar Kapaklı Üst Raf + Yan Dekoratif Kitaplık',
+              onClick: () => {
+                ensureRoomIfEmpty(4400, 3600, 'Salon');
+                const r = S.applyAutoFurnitureLayout(store, 'tv_wall');
+                dlg.close(); app.setViewMode('split'); app.canvas2d?.fitView();
+                app.toast(`Salon TV ünitesi kuruldu (${r.count} modül)`);
+              }
+            }
+          ];
+          body.append(makeCardGrid(cards));
+        }
+      }
+
+      const foot = el('div', 'pro-dlg-foot');
+      const closeB = el('button', 'studio-btn', 'Kapat');
+      closeB.type = 'button';
+      closeB.addEventListener('click', () => dlg.close());
+      foot.append(closeB);
+      dlg.append(foot);
+      renderHub();
+      if (!dlg.open) dlg.showModal();
+    }
+
+    // ==========================================================================
+    // 10. EV TADİLATI: YIKIM / YENİ DUVAR PLANI & TEK TIK METRAJ / TEKLİF
+    // ==========================================================================
+    function openRenovationDialog() {
+      const dlg = ensureDialog('studio-renovation-dialog', false);
+      dlg.classList.add('pro-visual-blank-dlg');
+      dialogHeader(dlg, 'Ev Tadilatı · Yıkım / Yeni Duvar & Metraj', '');
+      const unit = store.ui.displayUnit || 'cm';
+
+      const body = el('div', 'pro-dlg-section');
+      dlg.append(body);
+
+      function renderReno() {
+        body.replaceChildren();
+        const walls = store.project.walls || [];
+        if (walls.length) {
+          const wallBox = el('div', 'pro-reno-walls');
+          for (const w of walls) {
+            const row = el('div', 'pro-reno-wall-row');
+            const len = Math.round(Math.hypot(w.x2 - w.x1, w.y2 - w.y1));
+            row.append(el('strong', '', `${w.name || 'Duvar'} (${S.formatLength(len, unit)})`));
+            const pills = el('div', 'studio-unit-pills');
+            const cur = w.renoStatus || 'existing';
+            for (const [id, lbl] of [['existing', 'Mevcut'], ['demolish', 'Yıkılacak'], ['new_wall', 'Yeni Duvar']]) {
+              const b = el('button', 'studio-unit-pill' + (cur === id ? ' active reno-' + id : ''), lbl);
+              b.type = 'button';
+              b.addEventListener('click', () => {
+                S.setWallRenovationStatus(store, w.id, id);
+                app.canvas2d?.requestDraw();
+                renderReno();
+              });
+              pills.append(b);
+            }
+            row.append(pills);
+            wallBox.append(row);
+          }
+          body.append(wallBox);
+        }
+
+        const sum = S.computeRenovationSummary(store.project);
+        const cards = el('div', 'pro-reno-metrics');
+        const items = [
+          ['Duvar Kırım / Yıkım', `${sum.demolishWallM2.toFixed(2)} m²`, `${sum.demolishCount} duvar`],
+          ['Yeni Duvar / Alçıpan', `${sum.newWallM2.toFixed(2)} m²`, `${sum.newWallCount} duvar`],
+          ['Zemin Seramik / Parke', `${sum.floorWithWasteM2.toFixed(2)} m²`, `Net ${sum.netFloorM2.toFixed(2)} m² + %10 fire`],
+          ['Net Duvar Boya / Fayans', `${sum.netWallPaintTileM2.toFixed(2)} m²`, 'Kapı & pencere düşülmüş'],
+          ['Doğrama & Tesisat', `${sum.doorCount} Kapı · ${sum.windowCount} Pencere`, `${sum.plumbingCount} Su · ${sum.electricCount} Elektrik · ${sum.gasFlueCount} Gaz/Baca`],
+          ['Sabit Mobilya İmalatı', `${sum.totalModules} Modül (~${sum.estPlates18mm} Plaka)`, `Mutfak: ${sum.kitchenCount} · Banyo: ${sum.bathCount} · Dolap/TV: ${sum.furnitureCount}`]
+        ];
+        for (const [k, v, sub] of items) {
+          const m = el('div', 'pro-reno-card');
+          m.innerHTML = `<small>${esc(k)}</small><strong>${esc(v)}</strong><span>${esc(sub)}</span>`;
+          cards.append(m);
+        }
+        body.append(cards);
+      }
+
+      const foot = el('div', 'pro-dlg-foot');
+      const toWorkBtn = el('button', 'studio-primary', 'Metrajı İş Takibi & Teklife Aktar');
+      toWorkBtn.type = 'button';
+      toWorkBtn.addEventListener('click', () => {
+        const count = S.transferRenovationToWorkItems(store);
+        dlg.close();
+        const workTab = D.querySelector('.studio-nav [data-stage="work"]');
+        if (workTab) workTab.click();
+        app.toast(`${count} tadilat iş kalemi teklife aktarıldı`);
+      });
+      const closeB = el('button', 'studio-btn', 'Kapat');
+      closeB.type = 'button';
+      closeB.addEventListener('click', () => dlg.close());
+      foot.append(closeB, toWorkBtn);
+      dlg.append(foot);
+      renderReno();
+      if (!dlg.open) dlg.showModal();
+    }
+
+
+    // ==========================================================================
+    // 11. ADEKO HÜCRE BAZLI SERBEST DOLAP İÇİ BÖLÜCÜ (CELL TREE — MADDE 2)
+    // ==========================================================================
+    function openCellSplitterModal() {
+      let mod = store.ui.selectedType === 'module' ? store.getSelectedEntity() : null;
+      if (!mod) {
+        mod = (store.project.modules || []).find((m) => !m.isDecor && !m.isStandaloneAppliance) || null;
+        if (mod) store.select('module', mod.id);
+      }
+      if (!mod || mod.isDecor || mod.isStandaloneAppliance) {
+        app.toast('Hücre içi bölme için sahnede bir dolap/gardırop seçin.');
+        return;
+      }
+
+      const dlg = ensureDialog('studio-cell-splitter-dialog', true);
+      dialogHeader(dlg, `Hücre Bazlı Dolap İçi Bölücü — ${mod.code} (${mod.w / 10}×${mod.h / 10} cm)`, '');
+
+      let draftTree = mod.cellTree ? JSON.parse(JSON.stringify(mod.cellTree)) : S.createCellPreset(mod.category === 'wardrobe' ? 'wardrobe_hybrid' : (mod.category === 'bath' && mod.h > 1200 ? 'bath_laundry_tall' : 'single_default'));
+      let selectedCellId = null;
+
+      const presetRow = el('div', 'pro-chip-row');
+      for (const [pid, plbl] of [
+        ['wardrobe_hybrid', 'Gardırop (Askı+Çekmece / Raf + Yüklük)'],
+        ['double_hang', 'Çift Askı + Yan Raf'],
+        ['bath_laundry_tall', 'Banyo Boy (Kirli Sepeti + Raf)'],
+        ['vestiyer_niche', 'Vestiyer (Boy Askı + Niş + Ayakkabılık)'],
+        ['single_default', 'Sıfırla (Tek Hücre)']
+      ]) {
+        const pb = el('button', 'studio-btn pro-chip-btn', plbl);
+        pb.type = 'button';
+        pb.addEventListener('click', () => {
+          draftTree = S.createCellPreset(pid);
+          selectedCellId = null;
+          renderSplitter();
+        });
+        presetRow.append(pb);
+      }
+      dlg.append(presetRow);
+
+      const splitWrap = el('div', 'pro-blank-split');
+      const svgBox = el('div', 'pro-blueprint-box');
+      const ctrlBox = el('div', 'pro-dlg-section');
+      splitWrap.append(svgBox, ctrlBox);
+      dlg.append(splitWrap);
+
+      const contentLabels = {
+        shelves: 'Hareketli Raf',
+        hang_drawers: 'Askı + Alt İç Çekmece',
+        hang_single: 'Tek Askı Borusu',
+        hang_double: 'Alt/Üst Çift Askı',
+        drawers_inner: 'Çekmece Grubu',
+        laundry_basket: 'Frenli Kirli Sepeti',
+        open_niche: 'Açık Dekoratif Niş'
+      };
+      const doorLabels = {
+        none: 'Kapaksız (Açık / Dış Sürgü)',
+        left: 'Sol Menteşe Kapak',
+        right: 'Sağ Menteşe Kapak',
+        double: 'Çift Açılır Kapak',
+        lift: 'Kalkar / Devrilir Makaslı',
+        drawer_ext: 'Dış Çekmece Klapası'
+      };
+
+      function renderSplitter() {
+        const previewMod = Object.assign({}, mod, { cellTree: draftTree });
+        const compiled = S.compileCellTree(previewMod, store.project);
+        const leaves = (compiled?.elevCells || []).filter((c) => c.kind === 'leaf');
+        if (!selectedCellId || !leaves.some((l) => l.id === selectedCellId)) {
+          selectedCellId = leaves[0]?.id || null;
+        }
+
+        // SVG Önden Hücre Şeması
+        const W = mod.w, H = mod.h;
+        const sc = Math.min(260 / W, 240 / H);
+        const rw = W * sc, rh = H * sc;
+        const ox = (290 - rw) / 2, oy = (265 - rh) / 2;
+        const sx = (u) => ox + (W / 2 + u) * sc;
+        const sy = (v) => oy + (H - v) * sc;
+
+        svgBox.replaceChildren();
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = D.createElementNS(svgNS, 'svg');
+        svg.setAttribute('viewBox', '0 0 290 265');
+        svg.setAttribute('class', 'pro-blueprint-svg');
+        const outer = D.createElementNS(svgNS, 'rect');
+        for (const [k, v] of [['x', ox], ['y', oy], ['width', rw], ['height', rh], ['fill', '#e2e8f0'], ['stroke', '#0f172a'], ['stroke-width', '2']]) outer.setAttribute(k, String(v));
+        svg.append(outer);
+
+        for (const ec of (compiled?.elevCells || [])) {
+          const cx = sx(ec.x0), cy = sy(ec.y1), cw = (ec.x1 - ec.x0) * sc, ch = (ec.y1 - ec.y0) * sc;
+          if (ec.kind !== 'leaf') {
+            const dRect = D.createElementNS(svgNS, 'rect');
+            for (const [k, v] of [['x', cx], ['y', cy], ['width', Math.max(1.8, cw)], ['height', Math.max(1.8, ch)], ['fill', '#475569']]) dRect.setAttribute(k, String(v));
+            svg.append(dRect);
+          } else {
+            const isSel = ec.id === selectedCellId;
+            const gCell = D.createElementNS(svgNS, 'g');
+            gCell.style.cursor = 'pointer';
+            const r = D.createElementNS(svgNS, 'rect');
+            for (const [k, v] of [['x', cx], ['y', cy], ['width', cw], ['height', ch], ['fill', isSel ? '#ccfbf1' : '#ffffff'], ['stroke', isSel ? '#0f766e' : '#94a3b8'], ['stroke-width', isSel ? '2.2' : '1']]) r.setAttribute(k, String(v));
+            gCell.append(r);
+            const t = D.createElementNS(svgNS, 'text');
+            t.setAttribute('x', String(cx + cw / 2));
+            t.setAttribute('y', String(cy + ch / 2 + 3));
+            t.setAttribute('text-anchor', 'middle');
+            t.setAttribute('font-size', '8.5');
+            t.setAttribute('font-weight', '700');
+            t.setAttribute('fill', isSel ? '#065f46' : '#334155');
+            t.textContent = `${Math.round((ec.x1 - ec.x0) / 10)}×${Math.round((ec.y1 - ec.y0) / 10)}`;
+            gCell.append(t);
+            gCell.addEventListener('click', () => { selectedCellId = ec.id; renderSplitter(); });
+            svg.append(gCell);
+          }
+        }
+        svgBox.append(svg);
+
+        // Sağ Kontrol Kolonu
+        ctrlBox.replaceChildren();
+        const activeLeaf = leaves.find((l) => l.id === selectedCellId);
+        if (activeLeaf) {
+          const head = el('strong', '', `Seçili Hücre: ${Math.round((activeLeaf.x1 - activeLeaf.x0) / 10)} × ${Math.round((activeLeaf.y1 - activeLeaf.y0) / 10)} cm`);
+          const splitBtns = el('div', 'studio-tool-grid');
+          const bSplitV = el('button', 'studio-btn studio-btn-featured', '┃ Dikey Böl (Dikme)');
+          bSplitV.type = 'button';
+          bSplitV.addEventListener('click', () => { S.splitCabinetCell(draftTree, activeLeaf.id, 'V', 0.5); renderSplitter(); });
+          const bSplitH = el('button', 'studio-btn studio-btn-featured', '━ Yatay Böl (Tabla)');
+          bSplitH.type = 'button';
+          bSplitH.addEventListener('click', () => { S.splitCabinetCell(draftTree, activeLeaf.id, 'H', 0.5); renderSplitter(); });
+          splitBtns.append(bSplitV, bSplitH);
+
+          const fCont = el('label', 'prop-field', 'Hücre İç Donanımı');
+          const sCont = el('select', 'studio-search');
+          for (const [cid, clbl] of Object.entries(contentLabels)) { const o = el('option', '', clbl); o.value = cid; sCont.append(o); }
+          sCont.value = activeLeaf.content || 'shelves';
+          sCont.addEventListener('change', () => { S.updateCabinetCell(draftTree, activeLeaf.id, { content: sCont.value }); renderSplitter(); });
+          fCont.append(sCont);
+
+          const row2 = el('div', 'studio-edit-grid');
+          const fCnt = el('label', 'prop-field', 'Raf / Çekmece Adedi');
+          const iCnt = el('input', 'studio-search'); iCnt.type = 'number'; iCnt.min = '0'; iCnt.max = '8'; iCnt.value = String(activeLeaf.count ?? 2);
+          iCnt.addEventListener('change', () => { S.updateCabinetCell(draftTree, activeLeaf.id, { count: Number(iCnt.value) }); renderSplitter(); });
+          fCnt.append(iCnt);
+
+          const fDoor = el('label', 'prop-field', 'Hücre Ön Kapağı');
+          const sDoor = el('select', 'studio-search');
+          for (const [did, dlbl] of Object.entries(doorLabels)) { const o = el('option', '', dlbl); o.value = did; sDoor.append(o); }
+          sDoor.value = activeLeaf.doorMode || 'none';
+          sDoor.addEventListener('change', () => { S.updateCabinetCell(draftTree, activeLeaf.id, { doorMode: sDoor.value }); renderSplitter(); });
+          fDoor.append(sDoor);
+          row2.append(fCnt, fDoor);
+
+          const stat = el('div', 'pro-stat-strip', `Üretim: ${compiled.cutParts.reduce((a, p) => a + p.qty, 0)} iç/kapak parça · ${compiled.hw.hinges} menteşe · ${compiled.hw.tandemRunners} ray · ${compiled.hw.hangingRods} askı`);
+          ctrlBox.append(head, splitBtns, fCont, row2, stat);
+        }
+      }
+
+      const foot = el('div', 'pro-dlg-foot');
+      const clearB = el('button', 'studio-btn', 'Standart Modüle Dön');
+      clearB.type = 'button';
+      clearB.addEventListener('click', () => {
+        store.mutate((p) => { const t = p.modules.find((x) => x.id === mod.id); if (t) delete t.cellTree; }, { reason: 'cell_tree_cleared' });
+        dlg.close(); app.toast('Standart modül yapısına dönüldü');
+      });
+      const applyB = el('button', 'studio-primary', 'Hücre Kurgusunu Uygula');
+      applyB.type = 'button';
+      applyB.addEventListener('click', () => {
+        store.mutate((p) => {
+          const t = p.modules.find((x) => x.id === mod.id);
+          if (t) { delete t.panelConfig; t.cellTree = JSON.parse(JSON.stringify(draftTree)); }
+        }, { reason: 'cell_tree_applied' });
+        dlg.close();
+        app.setViewMode('split');
+        app.toast(`${mod.code} hücre bazlı iç kurgu 3D ve kesim listesine uygulandı`);
+      });
+      foot.append(clearB, applyB);
+      dlg.append(foot);
+      renderSplitter();
+      if (!dlg.open) dlg.showModal();
+    }
+
+    // ==========================================================================
+    // 12. ADEKO SATIN ALMA HIRDAVAT BOM & TEZGAH İMALAT REÇETESİ (MADDE 3 & 5)
+    // ==========================================================================
+    function openHardwareBomModal() {
+      const dlg = ensureDialog('studio-hardware-bom-dialog', true);
+      dialogHeader(dlg, 'Hırdavat Satın Alma Reçetesi (BOM) & Tezgâh İmalat Detayı', '');
+
+      const body = el('div', 'pro-dlg-section');
+      dlg.append(body);
+
+      function renderBom() {
+        body.replaceChildren();
+        const style = store.project.globalStyle = store.project.globalStyle || {};
+        const M = global.ADekoMaterials;
+        const topControls = el('div', 'pro-chip-row');
+
+        const brandSel = el('select', 'studio-search'); brandSel.style.maxWidth = '280px';
+        for (const b of M.HARDWARE_BRANDS) { const o = el('option', '', b.name); o.value = b.id; brandSel.append(o); }
+        brandSel.value = style.hardwareBrandId || M.HARDWARE_BRANDS[0].id;
+        brandSel.addEventListener('change', () => {
+          store.mutate((p) => { p.globalStyle.hardwareBrandId = brandSel.value; }, { reason: 'hw_brand' });
+          renderBom();
+        });
+
+        const jointSel = el('select', 'studio-search'); jointSel.style.maxWidth = '230px';
+        for (const [jv, jlbl] of [['butt_mason', 'Tezgâh Köşe: 90° Kurt Ağzı'], ['miter_45', 'Tezgâh Köşe: 45° Gönye Kesim']]) {
+          const o = el('option', '', jlbl); o.value = jv; jointSel.append(o);
+        }
+        jointSel.value = style.countertopJointType || 'butt_mason';
+        jointSel.addEventListener('change', () => {
+          store.mutate((p) => { p.globalStyle.countertopJointType = jointSel.value; }, { reason: 'ct_joint' });
+          renderBom();
+        });
+        topControls.append(brandSel, jointSel);
+        body.append(topControls);
+
+        const H = global.ADekoCAM.generateHardwareList(store.project);
+        const asm = store.assemblies || global.ADekoGeometry.buildAutoAssemblies(store.project);
+
+        // Tezgâh Plaka Parçaları & Görünen Yan Bitiş Panelleri Özeti
+        const slabStrip = el('div', 'pro-stat-strip');
+        const slabTxt = (asm.slabPieces || []).map((sp) => `Parça ${sp.pieceNo}: ${sp.lengthMm}×${sp.depthMm} mm (${sp.jointNote}${sp.cutouts ? ' · ' + sp.cutouts + ' CNC Evye/Ocak Deliği' : ''})`).join(' | ') || 'Tezgâh yok';
+        const epCount = (asm.endPanels || []).length;
+        slabStrip.textContent = `Tezgâh İmalat (Max Plaka ${asm.maxSlabMm || 3100} mm): ${slabTxt} · Görünen Yan Bitiş Dikmesi: ${epCount} adet`;
+        body.append(slabStrip);
+
+        // Hırdavat Tablosu
+        const wrap = el('div', 'studio-table-wrap');
+        const tbl = el('table', 'studio-table');
+        const thead = el('tr');
+        for (const h of ['SKU Kodu', 'Hırdavat / Aksesuar Kalemi', 'Marka', 'Miktar', 'Birim Fiyat', 'Toplam']) thead.append(el('th', '', h));
+        tbl.append(thead);
+        for (const it of H.bomItems || []) {
+          const tr = el('tr');
+          tr.append(
+            el('td', '', it.sku),
+            el('td', '', it.name),
+            el('td', '', it.brand),
+            el('td', '', `${it.qty} ${it.unit}`),
+            el('td', '', `${it.unitPrice.toLocaleString('tr-TR')} TL`),
+            el('td', '', `${it.totalPrice.toLocaleString('tr-TR')} TL`)
+          );
+          tbl.append(tr);
+        }
+        wrap.append(tbl);
+        body.append(wrap);
+        body.append(el('strong', '', `Toplam Hırdavat & Mekanizma Bütçesi: ${(H.bomTotalCost || 0).toLocaleString('tr-TR')} TL`));
+      }
+
+      const foot = el('div', 'pro-dlg-foot');
+      const csvBtn = el('button', 'studio-btn studio-btn-featured', '📥 Satın Alma Hırdavat CSV İndir');
+      csvBtn.type = 'button';
+      csvBtn.addEventListener('click', () => {
+        const H = global.ADekoCAM.generateHardwareList(store.project);
+        const rows = [['SKU', 'Kalem', 'Marka', 'Miktar', 'Birim', 'Birim Fiyat (TL)', 'Toplam (TL)']];
+        for (const x of H.bomItems || []) rows.push([x.sku, x.name, x.brand, x.qty, x.unit, x.unitPrice, x.totalPrice]);
+        const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+        const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
+        const a = el('a'); a.href = url; a.download = 'budeka-hirdavat-satin-alma-bom.csv'; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+      const closeB = el('button', 'studio-primary', 'Kapat');
+      closeB.type = 'button';
+      closeB.addEventListener('click', () => dlg.close());
+      foot.append(csvBtn, closeB);
+      dlg.append(foot);
+      renderBom();
+      if (!dlg.open) dlg.showModal();
+    }
+
     function activateScene(sc) {
       if (!sc) return;
       if (sc.renderMode) store.ui.renderMode = sc.renderMode;
@@ -1912,6 +2523,10 @@
       openAdekoCamStudio,
       openModelInfoModal,
       openArchitecturalSheetModal,
+      openSmartSetupHub,
+      openRenovationDialog,
+      openCellSplitterModal,
+      openHardwareBomModal,
       renderSketchUpTray,
       activateScene
     };

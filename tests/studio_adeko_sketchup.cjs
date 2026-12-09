@@ -195,3 +195,145 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
   assert.ok(ergo.checks.some((c) => c.id === 'work_triangle') && ergo.checks.some((c) => c.id === 'walkway'));
   console.log('PASS: Mimarın günlük iş akışı (Köşe korumalı duvar, L-tipi 6-duvar rölöve, Kapı yönü, Kiriş/Niş, Güneş/Gölge ve Ergonomi) doğrulandı');
 }
+
+// 6. Günlük 4 Ana Uzmanlık: Mutfak, Banyo (Oto. Banyo + Çamaşır Kulesi + Walk-in Duş), Sabit Mobilya (Duvardan Duvara Gardırop / Vestiyer / TV) ve Ev Tadilatı (Yıkım / Yeni Duvar + Teklif Metrajı)
+{
+  const store = new ctx.ADekoStore();
+  const bathRoom = ctx.ADekoWizards.buildEmptyRoomProject({ name: 'Banyo', width: 2600, depth: 2200, height: 2700, thickness: 150 });
+  store.loadProjectObject(bathRoom);
+
+  const bRes = S.applyAutoBathroomLayout(store, 'family_laundry');
+  assert.equal(bRes.ok, true);
+  assert.ok(bRes.count >= 5, `Aile banyosunda en az 5 modül yerleşmeli: ${bRes.count}`);
+  assert.ok(store.project.modules.some((m) => m.id && m.code === 'ÇM-K68'), 'Çamaşır + kurutma kulesi eklenmiş olmalı');
+  assert.ok(store.project.mepPoints.some((mp) => mp.type === 'water'), 'Banyo otomatik su/gider tesisatı eklenmiş olmalı');
+
+  // Duvardan duvara tam sığan gardırop + Salon TV Ünitesi
+  const bedRoom = ctx.ADekoWizards.buildEmptyRoomProject({ name: 'Yatak Odası', width: 3400, depth: 3000, height: 2700, thickness: 150 });
+  store.loadProjectObject(bedRoom);
+  const wRes = S.applyAutoFurnitureLayout(store, 'wardrobe_wall');
+  assert.equal(wRes.ok, true);
+  const totalWardrobeW = store.project.modules.reduce((acc, m) => acc + m.w, 0);
+  assert.ok(totalWardrobeW >= 3200 && totalWardrobeW <= 3450, `Gardırop duvar net genişliğine tam sığmalı: ${totalWardrobeW} mm`);
+
+  const tvRes = S.applyAutoFurnitureLayout(store, 'tv_wall');
+  assert.equal(tvRes.ok, true);
+  assert.ok(store.project.modules.some((m) => m.code === 'TV200') && store.project.modules.some((m) => m.code === 'TV-Ü200'));
+
+  // Ev Tadilatı: Yıkılacak Duvar / Yeni Duvar ve İş Takibi Teklif Aktarımı
+  const w0 = store.project.walls[0].id;
+  const w1 = store.project.walls[1].id;
+  assert.equal(S.setWallRenovationStatus(store, w0, 'demolish'), 'demolish');
+  assert.equal(S.setWallRenovationStatus(store, w1, 'new_wall'), 'new_wall');
+  const renoSum = S.computeRenovationSummary(store.project);
+  assert.equal(renoSum.demolishCount, 1);
+  assert.ok(renoSum.demolishWallM2 > 8.5);
+  assert.equal(renoSum.newWallCount, 1);
+  assert.ok(renoSum.floorWithWasteM2 > renoSum.netFloorM2);
+  assert.ok(renoSum.estPlates18mm >= 2);
+
+  const transferred = S.transferRenovationToWorkItems(store);
+  assert.ok(transferred >= 4 && store.project.workItems.length >= 4);
+  console.log('PASS: Oto. Banyo, Duvardan Duvara Gardırop/TV ve Ev Tadilatı (Yıkım/Yeni Duvar + Metraj Aktarımı) doğrulandı');
+}
+
+// 7. 100/100 ADeko 22 + adekoCAM 7 Endüstriyel Madde Doğrulaması (Kolon/Kiriş Karkas Kertme, Hücre Ağacı, Yekpare Tezgâh & Yan Panel, 3-Zincir Usta Cephe, Hırdavat BOM, CNC .xxl/Trim/Ray Deliği, Türkiye Kartelası)
+{
+  const store = new ctx.ADekoStore();
+  const room = ctx.ADekoWizards.buildEmptyRoomProject({ name: 'ADeko 100 Test', width: 4200, depth: 3200, height: 2700, thickness: 150 });
+  store.loadProjectObject(room);
+
+  // Madde 1: Gerçek Kolon + Tavan Kirişi Karkas Kertme -> Fiziksel Daraltılmış Dikme/Tabla + Kör Dikme
+  store.mutate((p) => {
+    p.columns.push({ id: 'col_k1', label: 'K1', x: 0, y: 0, w: 220, d: 200, h: 2700 });
+    p.solids.push({
+      id: 'beam_b1', name: 'Tavan Kirişi B1',
+      profile: [{ x: 0, y: 0 }, { x: 1200, y: 0 }, { x: 1200, y: 180 }, { x: 0, y: 180 }],
+      elevationMm: 1950, heightMm: 250
+    });
+  });
+  const baseNotched = store.addModuleFromCatalog('base_2d_80', 400, 75);
+  baseNotched.wallId = store.project.walls[0].id;
+  baseNotched.x = 400; baseNotched.y = 0; baseNotched.rotDeg = 0;
+  const upperBeamNotched = store.addModuleFromCatalog('wall_2d_80', 500, 75);
+  upperBeamNotched.wallId = store.project.walls[0].id;
+  upperBeamNotched.x = 500; upperBeamNotched.y = 0; upperBeamNotched.rotDeg = 0; upperBeamNotched.z = 1450;
+  store.mutate(() => {});
+
+  assert.ok(baseNotched.notches.length >= 1 && baseNotched.notches[0].kind === 'column', 'Alt dolap kolon kertmesini algılamalı');
+  assert.ok(upperBeamNotched.notches.some((n) => n.kind === 'beam'), 'Üst dolap tavan kirişi kertmesini algılamalı');
+
+  const cutNotched = CAM.generateCutlist(store.project);
+  const leftNotchedSide = cutNotched.find((pt) => pt.moduleId === baseNotched.id && pt.partName.includes('Sol Yan Dikme (Kertmeli)'));
+  const blindFiller = cutNotched.find((pt) => pt.moduleId === baseNotched.id && pt.partName.includes('Kertme İç Kör Dikme'));
+  assert.ok(leftNotchedSide && leftNotchedSide.widthMm < 562, `Kertmeli sol dikme daraltılmış olmalı: ${leftNotchedSide?.widthMm}`);
+  assert.ok(blindFiller, 'Kertme iç kör kapama dikmesi kesim listesine otomatik eklenmeli');
+
+  // Madde 2: Hücre Bazlı Serbest Dolap İçi Bölme (CellTree -> 3D + Kesim + Hırdavat)
+  const wardrobe = store.addModuleFromCatalog('wardrobe_hinged_100', 2200, 0);
+  wardrobe.w = 1600; wardrobe.h = 2300; wardrobe.d = 600;
+  wardrobe.wallId = store.project.walls[0].id;
+  const tree = S.createCellPreset('wardrobe_hybrid');
+  const firstLeafId = tree.children[0].children[1].id;
+  assert.equal(S.splitCabinetCell(tree, firstLeafId, 'H', 0.45), true);
+  wardrobe.cellTree = tree;
+  store.mutate(() => {});
+  const compiledCells = S.compileCellTree(wardrobe, store.project);
+  assert.ok(compiledCells.boxes3d.some((b) => b.kind === 'rod') && compiledCells.boxes3d.some((b) => b.kind === 'inner_drawer'));
+  const cutWithCells = CAM.generateCutlist(store.project);
+  assert.ok(cutWithCells.some((pt) => pt.moduleId === wardrobe.id && pt.partName.includes('Hücre Dikey Bölme Dikmesi')));
+  assert.ok(cutWithCells.some((pt) => pt.moduleId === wardrobe.id && pt.partName.includes('Hücre İç Çekmece Klapa')));
+
+  // Madde 3: Yekpare Tezgâh (Çimstone 3050mm Plaka Ek Yeri + 90° Kurt Ağzı + Görünen Yan Bitiş Paneli)
+  store.mutate((p) => {
+    p.globalStyle.countertopMaterialId = 'quartz_white'; // Çimstone 3050 mm
+    p.globalStyle.countertopJointType = 'butt_mason';
+  });
+  const s1 = store.addModuleFromCatalog('base_sink_80', 1300, 0); s1.wallId = store.project.walls[0].id; s1.x = 1300; s1.y = 0; s1.w = 1200;
+  const s2 = store.addModuleFromCatalog('base_3dr_90', 2500, 0); s2.wallId = store.project.walls[0].id; s2.x = 2500; s2.y = 0; s2.w = 1200;
+  const s3 = store.addModuleFromCatalog('base_oven_60', 3600, 0); s3.wallId = store.project.walls[0].id; s3.x = 3600; s3.y = 0; s3.w = 1000;
+  store.mutate(() => {});
+  assert.ok(store.assemblies.slabPieces.length >= 2, '3050 mm Çimstone boyunu aşan tezgâh güvenli ek yerinden 2 parçaya bölünmeli');
+  assert.ok(store.assemblies.endPanels.length >= 1, 'Açıkta kalan dolap bitişine 18mm kapak rengi görünen yan panel eklenmeli');
+  const cutWithEndPanels = CAM.generateCutlist(store.project);
+  assert.ok(cutWithEndPanels.some((pt) => pt.partName.includes('Görünen Yan Bitiş Paneli') && pt.edges[0] === '2'));
+
+  // Madde 4: 3-Kademeli Zincir Ölçülü, Menteşe Üçgenli & Tesisat Kot Balonlu Usta Cephe SVG
+  store.mutate((p) => {
+    p.mepPoints.push({ id: 'mep_s1', wallId: p.walls[0].id, type: 'water', offsetMm: 1300, zMm: 520 });
+  });
+  const masterSvg = S.buildMasterElevationSVG(store.project, store.project.walls[0].id, 'cm');
+  assert.ok(masterSvg.includes('stroke-dasharray="3.5 2.5"') && masterSvg.includes('Tam Duvar:') && masterSvg.includes('X:130 Z:52'));
+
+  // Madde 5: Tam Detaylı Satın Alma Hırdavat & Aksesuar Reçetesi (BOM)
+  const hw = CAM.generateHardwareList(store.project);
+  assert.ok(Array.isArray(hw.bomItems) && hw.bomItems.length >= 6);
+  assert.ok(hw.bomItems.some((x) => x.sku === 'HWR-MNT-110') && hw.bomItems.some((x) => x.sku === 'HWR-ASK-OVL') && hw.bomTotalCost > 1000);
+
+  // Madde 6: adekoCAM CNC Tandem Ray Deliği, Kapak Göbek Frezesi, Trim=10mm Giyotin Kesim & SCM .xxl + Doğrulanmış Makine Profili
+  store.mutate((p) => { p.globalStyle.doorStyleId = 'shaker'; });
+  const shakerParts = CAM.generateCutlist(store.project);
+  const drawerSidePart = shakerParts.find((pt) => pt.moduleId === s2.id && pt.partName.includes('Yan Dikme'));
+  const shakerDoorPart = shakerParts.find((pt) => pt.partName === 'Dolap Kapağı');
+  const cncDrawerSide = CNC.generateBoardCNC(drawerSidePart);
+  const cncShakerDoor = CNC.generateBoardCNC(shakerDoorPart);
+  assert.ok(cncDrawerSide.holes.some((h) => h.kind.includes('Tandem Ray Kılavuzu')), 'Çekmeceli modül yan dikmesinde Tandem ray kılavuz delikleri olmalı');
+  assert.ok(cncShakerDoor.holes.some((h) => h.kind === '35mm Tas Menteşe') && cncShakerDoor.grooves.length === 4, 'Shaker kapakta Ø35mm menteşe tası ve 4 kenar göbek freze kanalı olmalı');
+
+  const trimmedPlates = CAM.optimizePlates(shakerParts.slice(0, 6), 2100, 2800, 3.2, { trimMm: 10 });
+  assert.equal(trimmedPlates[0].trimMm, 10);
+  const gSteps = CNC.buildGuillotineSteps(trimmedPlates[0]);
+  assert.ok(gSteps[0].includes('Trim = 10 mm'));
+  const xxlCode = CNC.exportSCMXXL(shakerDoorPart);
+  assert.ok(xxlCode.includes('H DX=') && xxlCode.includes('XB X=') && xxlCode.includes('XG0 X='));
+  const verifiedHomag = CNC.verifyMachineProfile(shakerDoorPart, 'homag_mpr');
+  assert.equal(verifiedHomag.machineReady, true);
+
+  // Madde 7: Türkiye Gerçek Üretici Kartelası (Kastamonu, Yıldız, AGT 1220×2800, Çamsan 1830×3660, Çimstone 3050, Belenco 3200)
+  const M = ctx.ADekoMaterials;
+  assert.ok(M.BODY_MATERIALS.some((x) => x.sku === 'KE-D109' && x.plateW === 2100));
+  assert.ok(M.BODY_MATERIALS.some((x) => x.brand === 'Çamsan' && x.plateH === 3660));
+  assert.ok(M.DOOR_COLORS.some((x) => x.sku === 'AGT-3025' && x.plateW === 1220));
+  assert.ok(M.COUNTERTOP_MATERIALS.some((x) => x.brand === 'Belenco' && x.maxSlabLengthMm === 3200));
+  console.log('PASS: 100/100 ADeko 22 + adekoCAM 7 Endüstriyel Maddenin Tamamı Matematiksel Olarak Doğrulandı!');
+}

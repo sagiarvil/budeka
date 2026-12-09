@@ -68,7 +68,9 @@ const ICONS={
   cnc:'M4 5h16v14H4z M8 9h8 M8 13h5 M17 13v3',
   barcode:'M4 6v12 M7 6v12 M10 6v12 M14 6v12 M17 6v12 M20 6v12',
   pdf:'M6 3h9l4 4v14H6z M15 3v4h4 M9 13h6 M9 17h4',
-  check:'M5 12.5l4.5 4.5L19 7.5'
+  check:'M5 12.5l4.5 4.5L19 7.5',
+  reno:'M14 4l6 6-2 2-6-6z M11 7L4 14v6h6l7-7 M15 16h6 M18 13v6',
+  calc:'M5 3h14v18H5z M8 7h8v3H8z M8 14h2 M11 14h2 M14 14h2 M8 17h2 M11 17h2 M14 17h2'
 };
 
 function svgIcon(name,size=17){
@@ -166,18 +168,16 @@ pop.append(
   button('Arşive anlık yedek',async()=>{projectMenu.open=false;try{await g.BudekaArchive.save(store.project);app.toast('Arşiv yedeği kaydedildi');}catch(e){app.toast('Arşiv hatası: '+e.message);}}),
   button('Örnek daire',()=>{projectMenu.open=false;app.openHomeDemo();activate('space');}),
   button('Dosya aç',()=>{projectMenu.open=false;q('#open-project-input').click();}),
-  button('DXF içe aktar',()=>{projectMenu.open=false;q('#import-dxf-input').click();}),
+  button('DWG / DXF içe aktar',()=>{projectMenu.open=false;q('#import-dxf-input').click();}),
   preset
 );
 D.addEventListener('click',e=>{if(projectMenu.open&&!projectMenu.contains(e.target))projectMenu.open=false;});
 
 right.replaceChildren(
   status,
-  iconAction('newPage','+ Yeni Boş Sayfa',openEasyBlank,'studio-btn studio-btn-newblank','Yeni Sayfa'),
+  iconAction('newPage','+ Yeni Boş Sayfa',openEasyBlank,'studio-btn studio-btn-newblank','Yeni Oda'),
   projectMenu,
-  iconAction('sheet','Mimari Pafta',()=>proUI?.openArchitecturalSheetModal?.(),'studio-btn','Pafta'),
-  iconAction('tray','SketchUp Tepsi',()=>app.toggleRightPanel('tray'),'studio-btn','Tepsi'),
-  iconAction('sliders','Özellikler',()=>app.toggleRightPanel('properties'),'studio-btn studio-ico-only'),
+  iconAction('sliders','Özellikler',()=>app.toggleRightPanel('tray'),'studio-btn','Özellikler'),
   iconAction('kbd','Kısayollar',showHelp,'studio-btn studio-ico-only'),
   iconAction('save','Kaydet / indir',()=>app.saveProjectJSON(),'studio-primary','Kaydet')
 );
@@ -235,7 +235,6 @@ group1.append(
   barTool('wall','Duvar','wall','Duvar çiz (W)'),
   barTool('measure','Ölç','measure','Ölç'),
   barTool('pushpull','İt/Çek','pushpull','İt / Çek (P)'),
-  barTool('guide','Rehber','tape_guide','Rehber (T)'),
   focusProperties,
   sep1,
   iconAction('undo','Geri al',()=>store.undo()),
@@ -313,8 +312,6 @@ group2.append(
   barView('velev','Cephe','elevation','Cephe'),
   q('#elevation-wall-select'),
   iconAction('fit','Sığdır',()=>{app.canvas2d.fitView();app.canvas2d.requestDraw();app.scene3d?.setCameraPreset('iso');},'studio-btn studio-ico-only studio-btn-accent'),
-  btnSection3D,
-  btnSun3D,
   roomSelect
 );
 bar.append(group1,groupMid,group2);
@@ -434,43 +431,52 @@ function activate(id){
 /* 1. MEKÂN — Clean SketchUp Large Tool Set + ADeko Visual Icon Palette (ZERO prose walls!) */
 function space(){
   const S=g.BudekaProSuite;
-  const arch=section('Oda & Yapı',grid(
-    tileBtn('newPage','Boş Sayfa',openEasyBlank,{cls:'studio-btn studio-icon-tile studio-btn-newblank',aria:'Yeni boş sayfa'}),
+  const arch=section('Oda & Mimari',grid(
+    tileBtn('newPage','Yeni Oda',openEasyBlank,{cls:'studio-btn studio-icon-tile studio-btn-newblank',aria:'Yeni boş sayfa'}),
     tileBtn('room4','4 Duvar',()=>app.openRoomWizard(),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'4 duvar / yeni oda'}),
-    tileBtn('lroom','L-Oda / Niş',()=>proUI?.openQuickBlankPage('l_room'),{aria:'L-Tipi nişli oda'}),
-    tileTool('wall','Duvar','wall'),
+    tileTool('wall','Duvar Çiz','wall'),
     tileTool('door','Kapı','door'),
     tileTool('window','Pencere','window'),
-    tileTool('column','Kolon','column'),
-    tileBtn('beam','Kiriş Ekle',()=>{if(S?.addArchitecturalElement){S.addArchitecturalElement(store,'beam');app.setViewMode('split');app.toast('Tavan kirişi eklendi');}},{aria:'Tavan kirişi ekle'})
+    tileTool('column','Kolon','column')
   ));
   arch.classList.add('studio-group-arch');
 
-  const skp=section('SketchUp 3D',grid(
-    tileTool('pushpull','İt / Çek','pushpull','İt / Çek (Push/Pull)'),
-    tileTool('guide','Rehber','tape_guide','Şerit metre (Rehber)'),
+  const toggleWallReno=()=>{
+    if(store.ui.selectedType==='wall'&&store.ui.selectedId&&S?.setWallRenovationStatus){
+      const next=S.setWallRenovationStatus(store,store.ui.selectedId,'cycle');
+      app.canvas2d?.requestDraw();
+      const map={existing:'Mevcut duvar',demolish:'Yıkılacak duvar (Kırmızı)',new_wall:'Yeni örülecek duvar (Yeşil)'};
+      app.toast(map[next]||'Güncellendi');
+    }else{
+      proUI?.openRenovationDialog?.();
+    }
+  };
+
+  const reno=section('Ev Tadilatı & Tesisat',grid(
+    tileBtn('reno','Yıkım / Yeni',toggleWallReno,{cls:'studio-btn studio-icon-tile studio-btn-reno',aria:'Duvar yıkım / yeni durumu'}),
+    tileBtn('calc','Tadilat Özeti',()=>proUI?.openRenovationDialog?.(),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Ev tadilatı metraj özeti'}),
+    tileTool('water','Su / Gider','mep_water'),
+    tileTool('socket','Priz','mep_socket'),
+    tileTool('flue','Baca / Gaz','mep_flue'),
+    tileBtn('ceiling','Asma Tavan',()=>app.addDropCeilingToActiveRoom(),{aria:'Asma tavan'})
+  ));
+  reno.classList.add('studio-group-mep');
+
+  const advCad=section('Gelişmiş Çizim',grid(
+    tileBtn('lroom','L-Oda / Niş',()=>proUI?.openQuickBlankPage('l_room'),{aria:'L-Tipi nişli oda'}),
+    tileBtn('beam','Kiriş Ekle',()=>{if(S?.addArchitecturalElement){S.addArchitecturalElement(store,'beam');app.setViewMode('split');app.toast('Tavan kirişi eklendi');}},{aria:'Tavan kirişi ekle'}),
     tileTool('line','Çizgi','line'),
     tileTool('rect','Dikdörtgen','rect'),
     tileTool('circle','Daire','circle'),
     tileTool('arc','Yay','arc'),
+    tileTool('guide','Rehber','tape_guide','Şerit metre (Rehber)'),
+    tileTool('gas','Doğalgaz','mep_gas'),
     tileBtn('offset','Ofset',()=>{if(store.ui.selectedType==='wall')app.runWallOffset();else app.runCadOffset();},{aria:'Ofset (F)'}),
     tileBtn('extrude','3D Katı',()=>app.openExtrudeModal(),{aria:'3D yükselt'})
   ));
-  skp.classList.add('studio-group-detail');
+  advCad.classList.add('studio-group-detail','studio-adv-only');
 
-  const mep=section('Tesisat & Ölçü',grid(
-    tileTool('water','Su / Gider','mep_water'),
-    tileTool('flue','Baca','mep_flue'),
-    tileTool('socket','Priz','mep_socket'),
-    tileTool('gas','Doğalgaz','mep_gas'),
-    tileTool('measure','Ölçü Çiz','measure'),
-    tileBtn('linkDim','Bağlı Ölçü',()=>{if(!store.addLinkedDimensions())app.toast('Önce duvar veya mobilya seçin');},{aria:'Seçiliye bağlı ölçü'}),
-    tileBtn('ceiling','Asma Tavan',()=>app.addDropCeilingToActiveRoom(),{aria:'Asma tavan'}),
-    tileBtn('area','Mahaller m²',()=>app.showRoomReport(),{aria:'Mahaller / m²'})
-  ));
-  mep.classList.add('studio-group-mep');
-
-  sidebar.append(arch,skp,mep);
+  sidebar.append(arch,reno,advCad);
 }
 
 function thumb(m){
@@ -497,10 +503,15 @@ function thumb(m){
 
 const catalogPreview=g.BudekaCatalogPreview(app),assetUI=g.BudekaAssetUI(app,store),realLibraryUI=g.BudekaRealLibraryUI(app,store);
 
-/* 2. MOBİLYA — Visual ADeko Icon Tiles + Category Chips + Immediate 3D Thumbnails */
+/* 2. MOBİLYA — Mutfak · Banyo · Dolap/TV 1-Tık Filtre + 6 Temel İkon Karosu */
+let domainFilter='all';
 function furniture(){
+  const domainBar=el('div','studio-domain-pills');
+  const domains=[['all','Tümü'],['kitchen','Mutfak'],['bath','Banyo'],['furniture','Dolap']];
+  const domainCats={kitchen:['base','wall','tall','island','appliance'],bath:['bath'],furniture:['wardrobe','living','decor','custom']};
+
   const input=el('input','studio-search');
-  input.type='search';input.placeholder='Modül ara (A60, EV80…)';input.value=search;input.setAttribute('aria-label','Ürün ara');
+  input.type='search';input.placeholder='Modül ara (EV80, BN100, GD…)';input.value=search;input.setAttribute('aria-label','Ürün ara');
 
   const select=el('select','studio-search');
   select.setAttribute('aria-label','Ürün grubu');
@@ -508,9 +519,16 @@ function furniture(){
   select.value=category;
 
   const list=el('div','studio-catalog');
+  function syncDomainPills(){
+    domainBar.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.dom===domainFilter));
+  }
   function fill(){
     list.replaceChildren();
-    const items=g.ADekoCatalog.getAllModules().filter(m=>(category==='all'||m.category===category)&&(!search||(m.name+' '+m.code).toLocaleLowerCase('tr').includes(search.toLocaleLowerCase('tr'))));
+    const items=g.ADekoCatalog.getAllModules().filter(m=>{
+      const catOk=category!=='all'?m.category===category:(domainFilter==='all'||(domainCats[domainFilter]||[]).includes(m.category));
+      const srchOk=!search||(m.name+' '+m.code).toLocaleLowerCase('tr').includes(search.toLocaleLowerCase('tr'));
+      return catOk&&srchOk;
+    });
     if(!items.length)list.append(note('Sonuç yok'));
     for(const m of items){
       const card=button('',()=>{
@@ -526,21 +544,33 @@ function furniture(){
       catalogPreview.observe(card,m);
     }
   }
+  for(const [did,dlbl] of domains){
+    const db=button(dlbl,()=>{domainFilter=did;category='all';select.value='all';syncDomainPills();fill();},'studio-domain-pill');
+    db.dataset.dom=did;
+    domainBar.append(db);
+  }
+  syncDomainPills();
+
   input.addEventListener('input',()=>{search=input.value;fill();});
-  select.addEventListener('change',()=>{category=select.value;fill();});
+  select.addEventListener('change',()=>{category=select.value;if(category!=='all')domainFilter='all';syncDomainPills();fill();});
+
+  const openSmartForCurrentDomain=()=>{
+    const initTab=domainFilter==='bath'?'bath':(domainFilter==='furniture'?'furniture':'kitchen');
+    if(proUI?.openSmartSetupHub)proUI.openSmartSetupHub(initTab);
+    else if(proUI)proUI.openAutoKitchenDialog();
+    else app.runMagicAutoKitchen();
+  };
 
   const actions=grid(
-    tileBtn('magic','Oto. Mutfak',()=>proUI?proUI.openAutoKitchenDialog():app.runMagicAutoKitchen(),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'ADeko 17 Otomatik Mutfak'}),
-    tileBtn('carcass','Gövde/Arkalık',()=>proUI?.openCarcassConfigurator(),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'ADeko 22 Gövde & Arkalık'}),
-    tileBtn('library','3D Kütüphane',()=>realLibraryUI.open(),{cls:'studio-primary studio-icon-tile',aria:'Gerçek 3D kütüphane'}),
-    tileBtn('panels','Panel / Raf',showPanels,{aria:'Panel ve raf düzenle'}),
+    tileBtn('magic','Oto. Kurulum',openSmartForCurrentDomain,{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Otomatik Mutfak, Banyo ve Dolap Kurulumu'}),
+    tileBtn('panels','Hücre İçi Böl',()=>proUI?.openCellSplitterModal?.(),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'ADeko Hücre Bazlı Dolap İçi Bölücü'}),
+    tileBtn('carcass','Gövde/Arkalık',()=>proUI?.openCarcassConfigurator(),{aria:'ADeko 22 Gövde & Arkalık'}),
+    tileBtn('sliders','Panel / Raf',showPanels,{aria:'Panel ve raf düzenle'}),
     tileBtn('cubePlus','Özel Modül',()=>app.openModuleBuilder(),{aria:'Özel modül'}),
-    tileBtn('palette','Dolap Rengi',()=>colorUI.open('module'),{aria:'Seçili dolap rengi'}),
-    tileBtn('snap','Duvara Yasla',()=>app.contextAction('snap'),{aria:'Duvara yasla'}),
-    tileBtn('doors','Kapaklar',()=>store.toggleDoorsGlobal(),{aria:'Kapaklar (_LOPEN)'})
+    tileBtn('library','3D Kütüphane',()=>realLibraryUI.open(),{cls:'studio-primary studio-icon-tile',aria:'Gerçek 3D kütüphane'})
   );
 
-  sidebar.append(input,select,actions,list);
+  sidebar.append(domainBar,input,select,actions,list);
   fill();
 }
 
@@ -613,9 +643,11 @@ function presentation(){
       tileBtn('v2d','Üstten',()=>cam('top')),
       tileBtn('velev','Karşıdan',()=>cam('front'))
     )),
-    section('Gösterim & Işık',grid(
+    section('Gösterim, Kesit & Gölge',grid(
       rTile('rect','Katı','shaded'),
       rTile('doors','İç Görünüm','inside'),
+      tileBtn('cut','3D Kesit',()=>btnSection3D.click(),{aria:'Canlı 3D Kesit Düzlemi'}),
+      tileBtn('sun','Güneş Saati',()=>btnSun3D.click(),{aria:'Güneş & Saat Gölgesi'}),
       rTile('sun','Işıklı','render'),
       tileTool('light','Spot Işık','light')
     )),
@@ -744,7 +776,7 @@ function delivery(){
     section('Metraj & Üretim',grid(
       tileBtn('panels','Kesim Listesi',()=>app.openBTOOL('cutlist'),{aria:'Kesim listesi'}),
       tileBtn('tile','Plaka Opt.',()=>app.openBTOOL('plates'),{aria:'Plaka optimizasyonu'}),
-      tileBtn('sliders','Aksesuarlar',()=>app.openBTOOL('hardware'),{aria:'Aksesuarlar'}),
+      tileBtn('sliders','Hırdavat BOM',()=>proUI?proUI.openHardwareBomModal():app.openBTOOL('hardware'),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Hırdavat Satın Alma BOM & Tezgâh İmalat'}),
       tileBtn('pdf','Teklif',()=>app.openBTOOL('quote'),{aria:'Teklif'}),
       tileBtn('save','Kesim CSV',()=>app.exportCutlistCSV(),{aria:'Kesim CSV'}),
       tileBtn('linkDim','Metraj Bağla',showTakeoff,{aria:'Bağlı tasarım metrajı'}),

@@ -355,3 +355,26 @@ body.studio-modern{--cad-blue:#1f6b5c;--cad-blue-soft:#e8f2ed;--cad-blue-border:
 @media print{
   .studio-nav,.studio-actionbar,.studio-sidebar,.studio-modern .win-titlebar{display:none!important}
 }
+
+/* Calm Simplicity: Hide advanced CAD primitives unless Gelişmiş araçlar is toggled */
+body:not(.studio-advanced) .studio-adv-only{display:none!important}
+.studio-domain-pills{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;background:#e8efec;padding:3px;border-radius:8px}
+.studio-domain-pill{border:0;border-radius:6px;padding:5px 2px;font-size:10.5px;font-weight:750;background:transparent;color:#334e43;cursor:pointer;text-align:center;white-space:nowrap}
+.studio-domain-pill.active{background:#0f766e;color:#fff;box-shadow:0 1px 4px rgba(15,118,110,.25)}
+.studio-modern .studio-sidebar .studio-btn-reno{background:#fff1f2;border-color:#fecdd3;color:#be123c;font-weight:700}
+.studio-modern .studio-sidebar .studio-btn-reno:hover{background:#ffe4e6;border-color:#fb7185}
+.pro-setup-card{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:5px;padding:12px;border-radius:10px;background:#f8faf9;border:1.5px solid #cfe0d9;text-align:left;white-space:normal;min-height:76px}
+.pro-setup-card:hover{background:#ecfdf5;border-color:#0f766e}
+.pro-setup-card strong{font-size:13px;color:#0f3d32}
+.pro-setup-card span{font-size:11.5px;color:#475569;line-height:1.35}
+.pro-reno-walls{display:grid;gap:6px;max-height:165px;overflow:auto;padding:8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px}
+.pro-reno-wall-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.studio-unit-pill.reno-demolish,.pro-reno-dem.active{background:#dc2626!important;border-color:#b91c1c!important;color:#fff!important}
+.studio-unit-pill.reno-new_wall,.pro-reno-new.active{background:#059669!important;border-color:#047857!important;color:#fff!important}
+.pro-reno-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pro-reno-card{background:#f8faf9;border:1px solid #d7e4de;border-radius:9px;padding:10px;display:grid;gap:3px}
+.pro-reno-card small{font-size:10.5px;color:#64748b;font-weight:700;text-transform:uppercase}
+.pro-reno-card strong{font-size:15px;color:#0f172a}
+.pro-reno-card span{font-size:11px;color:#0f766e;font-weight:600}
+@media(max-width:720px){.pro-reno-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+

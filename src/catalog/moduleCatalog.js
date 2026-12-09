@@ -8,14 +8,15 @@
 
   const MODULE_CATEGORIES = [
     { id: 'all', name: 'Tümü' },
-    { id: 'base', name: 'Alt Dolaplar' },
-    { id: 'wall', name: 'Üst Dolaplar' },
-    { id: 'tall', name: 'Boy & Kiler' },
-    { id: 'appliance', name: 'Ankastre & Evye' },
-    { id: 'island', name: 'Ada & Bar' },
-    { id: 'wardrobe', name: 'Gardırop & Ray' },
-    { id: 'bath', name: 'Banyo & TV' },
-    { id: 'decor', name: 'Dekor & Işık' },
+    { id: 'base', name: 'Mutfak · Alt Dolap' },
+    { id: 'wall', name: 'Mutfak · Üst Dolap' },
+    { id: 'tall', name: 'Mutfak · Boy & Ankastre' },
+    { id: 'island', name: 'Mutfak · Ada & Bar' },
+    { id: 'appliance', name: 'Beyaz Eşya & Evye' },
+    { id: 'bath', name: 'Banyo & Islak Hacim' },
+    { id: 'wardrobe', name: 'Gardırop & Giyinme' },
+    { id: 'living', name: 'TV, Vestiyer & Oda' },
+    { id: 'decor', name: 'Aksesuar & Işık' },
     { id: 'custom', name: 'Özel Modüllerim' }
   ];
 
@@ -200,18 +201,74 @@
       doorCount: 2, drawerCount: 0, shelfCount: 2, dividerCount: 0, hasPlinth: false, countertopEligible: false,
       mirrorFront: true, appliance: null, desc: 'Gizli etraf LED aydınlatmalı aynalı üst banyo dolabı'
     },
-    ...[
-      ['wc_floor','WC60','Seramik klozet – rezervuarlı',380,650,790,0,'fixture_wc'],
-      ['wc_wall','WC52','Asma klozet',360,540,420,80,'fixture_wc_wall'],
-      ['vessel_50','LV50','Tezgâh üstü çanak lavabo',500,390,230,850,'fixture_vessel'],
-      ['bath_170','KV170','Serbest küvet 170 × 75',1700,750,570,0,'fixture_bath'],
-      ['shower_90','DK90','Cam duş kabini 90 × 90',900,900,2000,0,'fixture_shower']
-    ].map(([id,code,name,w,d,h,z,appliance])=>({id,code,name,category:'bath',w,d,h,z,minW:w,maxW:w,minD:d,maxD:d,minH:h,maxH:h,doorCount:0,drawerCount:0,shelfCount:0,dividerCount:0,hasPlinth:false,countertopEligible:false,isStandaloneAppliance:true,appliance,desc:'Parametrik 3D vitrifiye; üretici montaj ölçüleri sahada teyit edilir'})),
     {
-      id: 'tv_console_200', code: 'TV200', category: 'bath', name: 'TV Alt Konsol Ünitesi (200)',
+      id: 'bath_tall_45', code: 'BN-B45', category: 'bath', name: 'Boy Banyo & Kirli Sepetli Dolap (45)',
+      w: 450, d: 350, h: 1850, z: 150, minW: 320, maxW: 700, minD: 280, maxD: 500, minH: 1400, maxH: 2400,
+      doorCount: 2, drawerCount: 1, shelfCount: 4, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      appliance: null, desc: 'Asma boy banyo dolabı ve alt kirli çamaşır sepeti'
+    },
+    {
+      id: 'bath_washer_65', code: 'ÇM-K68', category: 'bath', name: 'Çamaşır + Kurutma Kulesi Kabini (68)',
+      w: 680, d: 650, h: 2150, z: 0, minW: 640, maxW: 850, minD: 600, maxD: 750, minH: 1950, maxH: 2550,
+      doorCount: 2, drawerCount: 0, shelfCount: 2, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      appliance: null, desc: 'Çamaşır ve kurutma makinesi gizli boy kabini + deterjan rafı'
+    },
+    {
+      id: 'bath_laundry_140', code: 'BN-ÇM140', category: 'bath', name: 'Çamaşır Makineli Hilton Lavabo Seti (140)',
+      w: 1400, d: 620, h: 860, z: 0, minW: 1150, maxW: 1900, minD: 560, maxD: 700, minH: 820, maxH: 920,
+      doorCount: 1, drawerCount: 2, shelfCount: 1, dividerCount: 1, hasPlinth: true, countertopEligible: false,
+      appliance: 'bath_sink', desc: 'Tezgâh altı çamaşır makinesi yuvalı banyo lavabo dolabı'
+    },
+    ...[
+      ['wc_floor','WC60','Rezervuarlı Klozet',380,650,790,0,'fixture_wc',340,460,580,740,740,860],
+      ['wc_wall','WC52','Asma Klozet (Gömme Rezervuar)',360,540,420,80,'fixture_wc_wall',330,440,480,620,380,480],
+      ['vessel_50','LV50','Tezgâh Üstü Çanak Lavabo',500,390,230,850,'fixture_vessel',360,750,320,500,140,300],
+      ['bath_170','KV170','Küvet 170×75',1700,750,570,0,'fixture_bath',1300,1950,680,950,500,660],
+      ['shower_90','DK90','Kare Cam Duşakabin 90×90',900,900,2000,0,'fixture_shower',750,1400,750,1400,1850,2250],
+      ['shower_walkin_120','DK120','Walk-in Cam Duşakabin 120×90',1200,900,2000,0,'fixture_shower',850,1900,750,1200,1850,2250],
+      ['bath_towel_50','HVL50','Krom Havlupan Radyatör 50×110',500,100,1100,750,'fixture_towel',400,750,80,160,700,1600]
+    ].map(([id,code,name,w,d,h,z,appliance,minW,maxW,minD,maxD,minH,maxH])=>({id,code,name,category:'bath',w,d,h,z,minW,maxW,minD,maxD,minH,maxH,doorCount:0,drawerCount:0,shelfCount:0,dividerCount:0,hasPlinth:false,countertopEligible:false,isStandaloneAppliance:true,appliance,desc:'Parametrik 3D banyo vitrifiyesi'})),
+    {
+      id: 'wardrobe_corner_95', code: 'GD-K95', category: 'wardrobe', name: 'L-Köşe Gardırop Modülü (95×95)',
+      w: 950, d: 950, h: 2300, z: 100, minW: 850, maxW: 1200, minD: 850, maxD: 1200, minH: 1900, maxH: 2700,
+      doorCount: 2, drawerCount: 0, shelfCount: 5, dividerCount: 0, hasPlinth: true, countertopEligible: false,
+      corner: 'L', armDepth: 580, appliance: null, desc: 'Giyinme odası 90° L köşe dönüş askı ve raf dolabı'
+    },
+    {
+      id: 'wardrobe_open_60', code: 'GD-A60', category: 'wardrobe', name: 'Açık Giyinme Askı & Çekmeceli (60)',
+      w: 600, d: 580, h: 2300, z: 100, minW: 400, maxW: 1000, minD: 450, maxD: 700, minH: 1900, maxH: 2700,
+      doorCount: 0, drawerCount: 3, shelfCount: 3, dividerCount: 0, hasPlinth: true, countertopEligible: false,
+      openShelf: true, appliance: null, desc: 'Kapaksız giyinme odası modülü: 3 alt çekmece + askılık + üst raf'
+    },
+    {
+      id: 'entry_vestiyer_160', code: 'VST160', category: 'living', name: 'Antre Vestiyer & Ayakkabılık (160)',
+      w: 1600, d: 420, h: 2250, z: 100, minW: 1000, maxW: 2800, minD: 340, maxD: 600, minH: 1850, maxH: 2700,
+      doorCount: 3, drawerCount: 2, shelfCount: 6, dividerCount: 1, hasPlinth: true, countertopEligible: false,
+      appliance: null, desc: 'Giriş holü portmanto, ayakkabılık ve askılık ünitesi'
+    },
+    {
+      id: 'tv_console_200', code: 'TV200', category: 'living', name: 'TV Alt Konsol Ünitesi (200)',
       w: 2000, d: 420, h: 420, z: 220, minW: 1200, maxW: 3200, minD: 320, maxD: 550, minH: 300, maxH: 600,
       doorCount: 2, drawerCount: 2, shelfCount: 1, dividerCount: 1, hasPlinth: false, countertopEligible: false,
       appliance: null, desc: 'Modern asma/ayaklı salon TV alt konsol modülü'
+    },
+    {
+      id: 'tv_upper_200', code: 'TV-Ü200', category: 'living', name: 'TV Üst Duvar Dolabı & Raf (200)',
+      w: 2000, d: 300, h: 380, z: 1520, minW: 1000, maxW: 3200, minD: 240, maxD: 420, minH: 280, maxH: 650,
+      doorCount: 2, drawerCount: 0, shelfCount: 1, dividerCount: 1, hasPlinth: false, countertopEligible: false,
+      liftDoor: true, appliance: null, desc: 'TV üstü kalkar kapaklı yatay duvar modülü'
+    },
+    {
+      id: 'living_bookcase_80', code: 'KTP80', category: 'living', name: 'Kitaplık & Vitrin Modülü (80)',
+      w: 800, d: 360, h: 2200, z: 100, minW: 400, maxW: 1200, minD: 280, maxD: 500, minH: 1500, maxH: 2700,
+      doorCount: 0, drawerCount: 2, shelfCount: 5, dividerCount: 0, hasPlinth: true, countertopEligible: false,
+      openShelf: true, appliance: null, desc: 'Alt 2 çekmeceli, üst açık raflı salon/çalışma kitaplığı'
+    },
+    {
+      id: 'living_desk_120', code: 'MSA120', category: 'living', name: 'Çalışma / Makyaj Masası (120)',
+      w: 1200, d: 580, h: 750, z: 0, minW: 800, maxW: 2000, minD: 450, maxD: 750, minH: 700, maxH: 820,
+      doorCount: 0, drawerCount: 2, shelfCount: 0, dividerCount: 1, hasPlinth: false, countertopEligible: false,
+      appliance: null, desc: 'Çekmeceli çalışma veya yatak odası makyaj masası'
     },
     {
       id: 'decor_stool', code: 'TAB1', category: 'decor', name: 'Bar Taburesi (Ada Oturma)',

@@ -1548,14 +1548,31 @@
           const wm = global.ADekoGeometry.wallMetrics(wall);
           const halfT = (wall.thickness || 150) / 2;
 
+          const rs = baseWall.renoStatus || 'existing';
           ctx.save();
           ctx.translate(wall.x1, wall.y1);
           ctx.rotate(Math.atan2(wm.dy, wm.dx));
-          ctx.fillStyle = isSel ? '#1D4ED8' : '#334155';
-          ctx.strokeStyle = isSel ? '#60A5FA' : '#0F172A';
-          ctx.lineWidth = 1.5 * px;
-          ctx.fillRect(0, -halfT, wm.len, wall.thickness || 150);
-          ctx.strokeRect(0, -halfT, wm.len, wall.thickness || 150);
+          if (rs === 'demolish') {
+            ctx.fillStyle = isSel ? '#FCA5A5' : '#FEE2E2';
+            ctx.strokeStyle = '#DC2626';
+            ctx.lineWidth = 2 * px;
+            ctx.fillRect(0, -halfT, wm.len, wall.thickness || 150);
+            ctx.setLineDash([8 * px, 5 * px]);
+            ctx.strokeRect(0, -halfT, wm.len, wall.thickness || 150);
+            ctx.setLineDash([]);
+          } else if (rs === 'new_wall') {
+            ctx.fillStyle = isSel ? '#10B981' : '#059669';
+            ctx.strokeStyle = '#064E3B';
+            ctx.lineWidth = 1.8 * px;
+            ctx.fillRect(0, -halfT, wm.len, wall.thickness || 150);
+            ctx.strokeRect(0, -halfT, wm.len, wall.thickness || 150);
+          } else {
+            ctx.fillStyle = isSel ? '#1D4ED8' : '#334155';
+            ctx.strokeStyle = isSel ? '#60A5FA' : '#0F172A';
+            ctx.lineWidth = 1.5 * px;
+            ctx.fillRect(0, -halfT, wm.len, wall.thickness || 150);
+            ctx.strokeRect(0, -halfT, wm.len, wall.thickness || 150);
+          }
           ctx.restore();
         }
 
@@ -1577,7 +1594,10 @@
           const slopeTxt = (baseWall.heightStartMm && baseWall.heightEndMm && baseWall.heightStartMm !== baseWall.heightEndMm)
             ? ` · Eğim ${baseWall.heightStartMm}→${baseWall.heightEndMm}`
             : '';
-          this._smartLabel(ctx,`${baseWall.name || 'Duvar'} (${Math.round(wm.len*10)/10} mm aks${slopeTxt})`,0,0,{optional:true});
+          const renoTxt = baseWall.renoStatus === 'demolish' ? ' · YIKILACAK' : (baseWall.renoStatus === 'new_wall' ? ' · YENİ DUVAR' : '');
+          if (baseWall.renoStatus === 'demolish') ctx.fillStyle = '#B91C1C';
+          else if (baseWall.renoStatus === 'new_wall') ctx.fillStyle = '#065F46';
+          this._smartLabel(ctx,`${baseWall.name || 'Duvar'} (${Math.round(wm.len*10)/10} mm aks${slopeTxt}${renoTxt})`,0,0,{optional:true});
           ctx.restore();
         }
       }
@@ -1602,16 +1622,23 @@
         ctx.lineWidth = (isSel ? 2.5 : 1.5) * px;
 
         if (op.type === 'door') {
-          // Kapı kanadı + açılım yayı (içeri doğru)
-          ctx.strokeRect(op.offsetMm, -halfT, 45, op.widthMm);
+          const isRight = op.hingeSide === 'R';
+          const isOut = !!op.swingOut;
+          const hx = isRight ? (op.offsetMm + op.widthMm) : op.offsetMm;
+          const hy = isOut ? -halfT : halfT;
+          const leafY = isOut ? (hy - op.widthMm) : hy;
+          ctx.strokeRect(isRight ? hx - 45 : hx, isOut ? hy - op.widthMm : -halfT, 45, op.widthMm);
           ctx.beginPath();
           ctx.setLineDash([6 * px, 4 * px]);
-          ctx.arc(op.offsetMm, halfT, op.widthMm, 0, Math.PI / 2);
+          if (!isRight && !isOut) ctx.arc(hx, hy, op.widthMm, 0, Math.PI / 2);
+          else if (isRight && !isOut) ctx.arc(hx, hy, op.widthMm, Math.PI / 2, Math.PI);
+          else if (!isRight && isOut) ctx.arc(hx, hy, op.widthMm, -Math.PI / 2, 0);
+          else ctx.arc(hx, hy, op.widthMm, Math.PI, Math.PI * 1.5);
           ctx.stroke();
           ctx.setLineDash([]);
           ctx.beginPath();
-          ctx.moveTo(op.offsetMm, halfT);
-          ctx.lineTo(op.offsetMm, halfT + op.widthMm);
+          ctx.moveTo(hx, hy);
+          ctx.lineTo(hx, isOut ? hy - op.widthMm : hy + op.widthMm);
           ctx.stroke();
         } else {
           // Pencere çift cam çizgisi
@@ -2449,10 +2476,44 @@
         ctx.fill();
         ctx.stroke();
 
-        // Kapak / Çekmece bölüntüleri
+        // ADeko Kapak Menteşe Açılış Üçgenleri, Çekmece & Hücre Bölüntüleri (Madde 2 & 4)
+        const drawTri = (tx0, tyTop, tw, th, dir) => {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(71, 85, 105, 0.72)';
+          ctx.lineWidth = 1 * px;
+          ctx.setLineDash([5 * px, 4 * px]);
+          ctx.beginPath();
+          if (dir === 'L') { ctx.moveTo(tx0 + tw, tyTop); ctx.lineTo(tx0, tyTop + th / 2); ctx.lineTo(tx0 + tw, tyTop + th); }
+          else if (dir === 'R') { ctx.moveTo(tx0, tyTop); ctx.lineTo(tx0 + tw, tyTop + th / 2); ctx.lineTo(tx0, tyTop + th); }
+          else if (dir === 'UP') { ctx.moveTo(tx0, tyTop + th); ctx.lineTo(tx0 + tw / 2, tyTop); ctx.lineTo(tx0 + tw, tyTop + th); }
+          ctx.stroke();
+          ctx.restore();
+        };
         ctx.strokeStyle = '#475569';
         ctx.lineWidth = 1 * px;
-        if (m.drawerCount > 0 && !m.doorCount) {
+        if (m.cellTree && global.BudekaProSuite?.compileCellTree) {
+          const ct = global.BudekaProSuite.compileCellTree(m, proj);
+          for (const ec of (ct ? ct.elevCells : [])) {
+            const cx0 = x0 + m.w / 2 + ec.x0, cw = ec.x1 - ec.x0;
+            const cyTop = yBot - ec.y1, ch = ec.y1 - ec.y0;
+            if (ec.kind === 'divider_v' || ec.kind === 'divider_h') {
+              ctx.fillStyle = '#94A3B8';
+              ctx.fillRect(cx0, cyTop, cw, ch);
+            } else if (ec.kind === 'leaf') {
+              if (ec.doorMode === 'double') {
+                ctx.beginPath(); ctx.moveTo(cx0 + cw / 2, cyTop); ctx.lineTo(cx0 + cw / 2, cyTop + ch); ctx.stroke();
+                drawTri(cx0, cyTop, cw / 2, ch, 'L'); drawTri(cx0 + cw / 2, cyTop, cw / 2, ch, 'R');
+              } else if (ec.doorMode === 'left' || ec.doorMode === 'right') {
+                drawTri(cx0, cyTop, cw, ch, ec.doorMode === 'right' ? 'R' : 'L');
+              } else if (ec.doorMode === 'lift') {
+                drawTri(cx0, cyTop, cw, ch, 'UP');
+              } else if (ec.doorMode === 'drawer_ext') {
+                const dc = Math.max(1, ec.count || 2), dh = ch / dc;
+                for (let k = 1; k < dc; k++) { ctx.beginPath(); ctx.moveTo(cx0, cyTop + k * dh); ctx.lineTo(cx0 + cw, cyTop + k * dh); ctx.stroke(); }
+              }
+            }
+          }
+        } else if (m.drawerCount > 0 && !m.doorCount) {
           const dh = m.h / m.drawerCount;
           for (let i = 1; i < m.drawerCount; i++) {
             ctx.beginPath();
@@ -2460,16 +2521,17 @@
             ctx.lineTo(x0 + m.w, y0 + i * dh);
             ctx.stroke();
           }
-        } else if (m.doorCount === 2 && !m.liftDoor) {
-          ctx.beginPath();
-          ctx.moveTo(x0 + m.w / 2, yBot);
-          ctx.lineTo(x0 + m.w / 2, yBot - (hLeft + hRight) / 2);
-          ctx.stroke();
         } else if (m.liftDoor) {
-          ctx.beginPath();
-          ctx.moveTo(x0, y0 + m.h / 2);
-          ctx.lineTo(x0 + m.w, y0 + m.h / 2);
-          ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(x0, y0 + m.h / 2); ctx.lineTo(x0 + m.w, y0 + m.h / 2); ctx.stroke();
+          drawTri(x0, y0, m.w, m.h, 'UP');
+        } else if (m.doorCount >= 2 && !m.sliding) {
+          const dw = m.w / m.doorCount;
+          for (let i = 0; i < m.doorCount; i++) {
+            if (i > 0) { ctx.beginPath(); ctx.moveTo(x0 + i * dw, yBot); ctx.lineTo(x0 + i * dw, y0); ctx.stroke(); }
+            drawTri(x0 + i * dw, y0, dw, m.h, i % 2 === 0 ? 'L' : 'R');
+          }
+        } else if (m.doorCount === 1 && !m.sliding) {
+          drawTri(x0, y0, m.w, m.h, m.hingeSide === 'R' ? 'R' : 'L');
         }
 
         // Baza çizimi
@@ -2502,7 +2564,42 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(mp.type === 'water' ? 'SU' : (mp.type === 'gas' ? 'GAZ' : 'PRZ'), mp.offsetMm, my);
+        ctx.fillStyle = '#0F172A';
+        ctx.font = `700 ${8.5 * px}px sans-serif`;
+        ctx.fillText(`X:${Math.round(mp.offsetMm)} Z:${Math.round(mp.zMm || 520)}`, mp.offsetMm, my - 56);
       }
+
+      // 6. ADeko 3-Kademeli Yatay Zincir Ölçülendirme (Tekil Modül + Grup + Tam Duvar)
+      const baseSpans = wallMods.map((m) => {
+        const along = (m.x - ix1) * wm.tx + (m.y - iy1) * wm.ty;
+        return { s: Math.round(along - m.w / 2), e: Math.round(along + m.w / 2), w: Math.round(m.w), z: m.z || 0 };
+      }).filter((x) => x.z < 1100).sort((a, b) => a.s - b.s);
+
+      const drawChainSeg = (xA, xB, yLine, txt, col) => {
+        if (xB - xA < 25) return;
+        ctx.save();
+        ctx.strokeStyle = col;
+        ctx.fillStyle = col;
+        ctx.lineWidth = 1.2 * px;
+        ctx.beginPath();
+        ctx.moveTo(xA, yLine); ctx.lineTo(xB, yLine);
+        ctx.moveTo(xA, yLine - 22); ctx.lineTo(xA, yLine + 22);
+        ctx.moveTo(xB, yLine - 22); ctx.lineTo(xB, yLine + 22);
+        ctx.stroke();
+        ctx.font = `700 ${9.5 * px}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(txt, (xA + xB) / 2, yLine - 8 * px);
+        ctx.restore();
+      };
+      for (const sp of baseSpans) drawChainSeg(sp.s, sp.e, H + 130, `${sp.w}`, '#0F766E');
+      if (baseSpans.length) {
+        const minS = Math.min(...baseSpans.map((b) => b.s));
+        const maxE = Math.max(...baseSpans.map((b) => b.e));
+        if (minS > 30) drawChainSeg(0, minS, H + 240, `${minS}`, '#64748B');
+        drawChainSeg(minS, maxE, H + 240, `Grup: ${maxE - minS}`, '#1D4ED8');
+        if (wm.len - maxE > 30) drawChainSeg(maxE, Math.round(wm.len), H + 240, `${Math.round(wm.len - maxE)}`, '#64748B');
+      }
+      drawChainSeg(0, Math.round(wm.len), H + 350, `Tam Duvar: ${Math.round(wm.len)} mm`, '#0F172A');
     }
   }
 

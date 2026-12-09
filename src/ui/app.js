@@ -246,13 +246,12 @@
 
       const dxfInput = document.getElementById('import-dxf-input');
       if (dxfInput) {
-        dxfInput.addEventListener('change', (e) => {
+        dxfInput.addEventListener('change', async (e) => {
           const f = e.target.files && e.target.files[0];
           if (!f) return;
-          const reader = new FileReader();
-          reader.onload = () => {
+          const applyDxfText = (dxfText) => {
             try {
-              const res = global.ADekoCAM.importDXF(reader.result);
+              const res = global.ADekoCAM.importDXF(dxfText);
               if (!res.walls.length && !res.columns.length) {
                 throw new Error('DXF içinde duvar çizgisi (LINE/LWPOLYLINE) bulunamadı');
               }
@@ -270,7 +269,16 @@
               this.toast('DXF okunamadı: ' + err.message);
             }
           };
-          reader.readAsText(f);
+          if (/\.dwg$/i.test(f.name) && global.BudekaProSuite?.convertOrExtractDwgToDxf) {
+            this.toast('AutoCAD DWG altlığı çözümleniyor…');
+            const conv = await global.BudekaProSuite.convertOrExtractDwgToDxf(f);
+            if (conv.ok && conv.dxf) applyDxfText(conv.dxf);
+            else this.toast(conv.message || 'DWG dönüştürülemedi');
+          } else {
+            const reader = new FileReader();
+            reader.onload = () => applyDxfText(reader.result);
+            reader.readAsText(f);
+          }
           e.target.value = '';
         });
       }

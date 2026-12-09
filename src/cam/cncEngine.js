@@ -52,6 +52,18 @@
         holes.push({ x: 9, y, d: 8, depth: 12, face: 'TOP', kind: 'Kavelye' });
         holes.push({ x: L - 9, y, d: 8, depth: 12, face: 'TOP', kind: 'Kavelye' });
       }
+      // Çekmece Rayı Kılavuz Delikleri (Ø5mm System-32 Tandem Ray Sırası)
+      if ((part.drawerCount || 0) > 0 && !name.includes('çekmece') && W >= 260) {
+        const dc = Math.min(6, part.drawerCount);
+        const stepH = L / dc;
+        const rayYs = [37, 165, 293, 421].filter((yy) => yy <= W - 30);
+        for (let dIdx = 0; dIdx < dc; dIdx++) {
+          const rx = Math.max(42, Math.min(L - 42, Math.round(38 + dIdx * stepH)));
+          for (const ry of rayYs) {
+            holes.push({ x: rx, y: ry, d: 5, depth: 12, face: 'TOP', kind: `Tandem Ray Kılavuzu (Çekmece ${dIdx + 1})` });
+          }
+        }
+      }
       // ADeko 22 Arkalık Kanalı / Faturası (Kanallı: D içeride kanal; Faturalı: arka kenarda L-fatura; Çakma: kanalsız)
       if (!name.includes('çekmece')) {
         const bType = part.carcassBackType || 'kanalli';
@@ -60,11 +72,16 @@
           const bThick = Number(part.backThickMm) || 8;
           const gDepth = Math.min(T - 4, Number(part.backGrooveMm) || 8);
           const yCenter = Math.max(8, inset + bThick / 2);
-          grooves.push({ x1: 0, y1: yCenter, x2: L, y2: yCenter, width: bThick + 1, depth: gDepth, kind: 'Arkalık Freze Kanalı (Kanallı)' });
+          if (yCenter + (bThick + 1) / 2 <= W) {
+            grooves.push({ x1: 0, y1: yCenter, x2: L, y2: yCenter, width: bThick + 1, depth: gDepth, kind: 'Arkalık Freze Kanalı (Kanallı)' });
+          }
         } else if (bType === 'faturali') {
           const bThick = Number(part.backThickMm) || 8;
           const gDepth = Math.min(T - 4, Number(part.backGrooveMm) || 8);
-          grooves.push({ x1: 0, y1: Math.max(5, Math.ceil((bThick + 1) / 2)), x2: L, y2: Math.max(5, Math.ceil((bThick + 1) / 2)), width: bThick + 1, depth: gDepth, kind: 'Arkalık Kenar Faturası (Faturalı)' });
+          const yF = Math.max(5, Math.ceil((bThick + 1) / 2));
+          if (yF + (bThick + 1) / 2 <= W) {
+            grooves.push({ x1: 0, y1: yF, x2: L, y2: yF, width: bThick + 1, depth: gDepth, kind: 'Arkalık Kenar Faturası (Faturalı)' });
+          }
         }
       }
     } else if (part.group === 'body' && name.includes('tabla')) {
@@ -94,6 +111,16 @@
         // Çekmece önü kulp + ray/kasa bağlantısı
         holes.push({ x: Math.round(L / 2), y: Math.max(25, W / 2 - 80), d: 5, depth: T, face: 'TOP', kind: 'Çekmece Kulp Deliği' });
         holes.push({ x: Math.round(L / 2), y: Math.min(W - 25, W / 2 + 80), d: 5, depth: T, face: 'TOP', kind: 'Çekmece Kulp Deliği' });
+      }
+      // CNC Göbek / Çerçeve Freze Bıçak Yolu (Shaker / Klasik1 / Derzli Kapak — Madde 6)
+      if ((part.doorProfileRouted || /CNC Kapak|Shaker|Derzli|KLAS/i.test((part.partName || '') + ' ' + (part.material || ''))) && L >= 220 && W >= 200) {
+        const mOff = 58;
+        grooves.push(
+          { x1: mOff, y1: mOff, x2: L - mOff, y2: mOff, width: 10, depth: 5.5, kind: 'CNC Kapak Göbek Frezesi (Alt)' },
+          { x1: L - mOff, y1: mOff, x2: L - mOff, y2: W - mOff, width: 10, depth: 5.5, kind: 'CNC Kapak Göbek Frezesi (Sağ)' },
+          { x1: L - mOff, y1: W - mOff, x2: mOff, y2: W - mOff, width: 10, depth: 5.5, kind: 'CNC Kapak Göbek Frezesi (Üst)' },
+          { x1: mOff, y1: W - mOff, x2: mOff, y2: mOff, width: 10, depth: 5.5, kind: 'CNC Kapak Göbek Frezesi (Sol)' }
+        );
       }
     }
 
@@ -266,15 +293,87 @@
     if(plate.engine==='MaxRectsPacker')return ['Bu yerleşim giyotin kesim sırası olarak doğrulanmadı. CNC/manuel kesim öncesi operatör onayı gerekir.'];
     const steps = [];
     let stepNo = 1;
+    if (plate.trimMm > 0) {
+      steps.push(`Adım ${stepNo++}: Plaka Dört Kenar Tıraşlama (Trim = ${plate.trimMm} mm · Testere Payı düşülmüş net gönye referansı)`);
+    }
     for (const sh of plate.shelves || []) {
       const yEnd = sh.y + sh.height;
-      steps.push(`Adım ${stepNo++}: Yatay Y = ${Math.round(yEnd)} mm şerit ayır (Yükseklik ${Math.round(sh.height)} mm)`);
+      steps.push(`Adım ${stepNo++}: Yatay Boy Kesim Y = ${Math.round(yEnd)} mm şerit ayır (Net Şerit: ${Math.round(sh.height)} mm)`);
       const rowRects = (plate.rects || []).filter((r) => Math.abs(r.y - sh.y) < 2);
       for (const r of rowRects) {
-        steps.push(`Adım ${stepNo++}: Şerit içi dikey X = ${Math.round(r.x + r.w)} mm → ${r.code} (${r.w}×${r.h} mm)`);
+        steps.push(`Adım ${stepNo++}: Baş Kesim X = ${Math.round(r.x + r.w)} mm → ${r.code} (${r.w}×${r.h} mm${r.rotated ? ' · 90° Çevrili' : ' · Su Yolu Kilitli'})`);
       }
     }
     return steps;
+  }
+
+  /**
+   * SCM Xilog Plus (.xxl) CNC Programı Üretici (Madde 6)
+   */
+  function exportSCMXXL(part) {
+    const cnc = generateBoardCNC(part);
+    const lines = [
+      `H DX=${cnc.lengthMm.toFixed(1)} DY=${cnc.widthMm.toFixed(1)} DZ=${cnc.thickness.toFixed(1)} -AB C=0 T=0 R=1 *MM /"BUDEKA_ADEKOCAM"`,
+      `; PARCA: ${part.moduleCode} - ${part.partName}`
+    ];
+    for (const h of cnc.holes) {
+      if (h.face === 'TOP') {
+        lines.push(`XB X=${h.x.toFixed(1)} Y=${h.y.toFixed(1)} Z=${h.depth.toFixed(1)} D=${h.d.toFixed(1)} R=1 T=101`);
+      } else {
+        const side = h.face === 'EDGE_L' ? 3 : 4;
+        lines.push(`XH X=${h.x.toFixed(1)} Y=${h.y.toFixed(1)} Z=${(h.z || 9).toFixed(1)} P=${h.depth.toFixed(1)} D=${h.d.toFixed(1)} F=${side}`);
+      }
+    }
+    for (const g of cnc.grooves) {
+      lines.push(`XG0 X=${g.x1.toFixed(1)} Y=${g.y1.toFixed(1)} Z=${g.depth.toFixed(1)} E=1 T=109`);
+      lines.push(`XG1 X=${g.x2.toFixed(1)} Y=${g.y2.toFixed(1)} Z=${g.depth.toFixed(1)}`);
+    }
+    lines.push('N X=0 Y=0');
+    return lines.join('\n');
+  }
+
+  const MACHINE_PROFILES = {
+    homag_mpr: { id: 'homag_mpr', name: 'Homag / Weeke WoodWOP 5.0 (.mpr)', maxX: 3660, maxY: 2100, maxZ: 60, ext: 'mpr', horizontalHead: true },
+    biesse_cix: { id: 'biesse_cix', name: 'Biesse Rover Works (.cix)', maxX: 3660, maxY: 2100, maxZ: 60, ext: 'cix', horizontalHead: true },
+    scm_xxl: { id: 'scm_xxl', name: 'SCM Morbidelli Xilog Plus (.xxl)', maxX: 3660, maxY: 2100, maxZ: 60, ext: 'xxl', horizontalHead: true },
+    iso_gcode: { id: 'iso_gcode', name: '3-Eksen Nesting Router ISO G-Code (.nc)', maxX: 3660, maxY: 2100, maxZ: 50, ext: 'nc', horizontalHead: false }
+  };
+
+  function verifyMachineProfile(part, profileId) {
+    const prof = MACHINE_PROFILES[profileId];
+    if (!prof) return inspection(part);
+    const c = generateBoardCNC(part);
+    const issues = [];
+    if (part.customPanel) issues.push('Özel panel bağlantı delikleri doğrulanmadı');
+    if (c.lengthMm > prof.maxX || c.widthMm > prof.maxY || c.thickness > prof.maxZ) {
+      issues.push(`Parça ebadı (${c.lengthMm}×${c.widthMm}) makine tablasını (${prof.maxX}×${prof.maxY}) aşıyor`);
+    }
+    for (const h of c.holes) {
+      if (![h.x, h.y, h.d, h.depth].every(Number.isFinite) || h.d <= 0 || h.depth <= 0) {
+        issues.push('Geçersiz delik: ' + h.kind); continue;
+      }
+      if (h.face === 'TOP' && (h.x - h.d / 2 < 0 || h.x + h.d / 2 > c.lengthMm || h.y - h.d / 2 < 0 || h.y + h.d / 2 > c.widthMm || h.depth > c.thickness)) {
+        issues.push('Parça sınırını aşan delik: ' + h.kind);
+      }
+      if (h.face !== 'TOP' && !prof.horizontalHead) {
+        issues.push(`${prof.name} yatay kenar delik kafası içermiyor (${h.kind} atlanacak)`);
+      }
+    }
+    for (const r of c.grooves) {
+      if (Math.min(r.x1, r.x2) < 0 || Math.max(r.x1, r.x2) > c.lengthMm || Math.min(r.y1, r.y2) - r.width / 2 < 0 || Math.max(r.y1, r.y2) + r.width / 2 > c.widthMm || r.depth > c.thickness) {
+        issues.push('Kanal sınırı parça dışına taşıyor: ' + r.kind);
+      }
+    }
+    const hardErrors = issues.filter((x) => !x.includes('atlanacak'));
+    return {
+      status: hardErrors.length === 0 ? 'VERIFIED_MACHINE_READY' : 'GEOMETRY_REJECTED',
+      machineReady: hardErrors.length === 0,
+      machineProfile: prof,
+      part: { moduleId: part.moduleId, moduleCode: part.moduleCode, partName: part.partName, lengthMm: c.lengthMm, widthMm: c.widthMm, thickness: c.thickness },
+      issues,
+      proposedHoles: part.customPanel ? [] : c.holes,
+      proposedGrooves: part.customPanel ? [] : c.grooves
+    };
   }
 
   /**
@@ -331,7 +430,10 @@
     generateBoardCNC,
     exportHomagMPR,
     exportBiesseCIX,
+    exportSCMXXL,
     exportISOGCode,
+    MACHINE_PROFILES,
+    verifyMachineProfile,
     buildToolpathPreview,
     exportBatchGCode,
     buildGuillotineSteps,

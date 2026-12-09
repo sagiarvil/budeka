@@ -145,7 +145,7 @@
       const walls = this.project.walls || [];
       const autoNotch = !(this.project.globalStyle && this.project.globalStyle.autoColumnNotch === false);
       for (const mod of this.project.modules || []) {
-        mod.notches = autoNotch ? global.ADekoGeometry.computeModuleNotches(mod, cols) : [];
+        mod.notches = autoNotch ? global.ADekoGeometry.computeModuleNotches(mod, cols, this.project.solids) : [];
         mod.slopeCut = global.ADekoGeometry.computeModuleSlopeCut(mod, walls);
       }
       this.assemblies = global.ADekoGeometry.buildAutoAssemblies(this.project);

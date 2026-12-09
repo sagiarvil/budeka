@@ -253,24 +253,51 @@
     return Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0) > 25;
   }
 
-  function computeModuleNotches(mod, columns) {
+  function computeModuleNotches(mod, columns, solids) {
     const notches = [];
-    if (!columns || !columns.length || mod.isDecor) return notches;
+    if (mod.isDecor || mod.isStandaloneAppliance) return notches;
+    const obstacles = [];
+    for (const col of columns || []) {
+      obstacles.push({
+        id: col.id,
+        kind: 'column',
+        label: col.label || 'Kolon',
+        z0: col.elevationMm || 0,
+        z1: (col.elevationMm || 0) + (col.h || 2700),
+        pts: [
+          { x: col.x, y: col.y },
+          { x: col.x + col.w, y: col.y },
+          { x: col.x + col.w, y: col.y + col.d },
+          { x: col.x, y: col.y + col.d }
+        ]
+      });
+    }
+    for (const sol of solids || []) {
+      if (!Array.isArray(sol.profile) || sol.profile.length < 3) continue;
+      const sz0 = sol.elevationMm || 0;
+      const sz1 = sz0 + (sol.heightMm || 300);
+      if (sz0 >= 1200 || /kiriş|kolon|şaft|beam/i.test(sol.name || '')) {
+        obstacles.push({
+          id: sol.id,
+          kind: sz0 >= 1200 ? 'beam' : 'column',
+          label: sol.name || (sz0 >= 1200 ? 'Kiriş' : 'Şaft'),
+          z0: sz0,
+          z1: sz1,
+          pts: sol.profile
+        });
+      }
+    }
+    if (!obstacles.length) return notches;
     const mTier = getModuleTier(mod);
     const hw = mod.w / 2;
-    for (const col of columns) {
-      const cz0 = col.elevationMm || 0;
-      const cz1 = cz0 + (col.h || 2700);
-      if (Math.min(mTier.z1, cz1) - Math.max(mTier.z0, cz0) <= 10) continue;
+    for (const obs of obstacles) {
+      const oz0 = Math.max(mTier.z0, obs.z0);
+      const oz1 = Math.min(mTier.z1, obs.z1);
+      if (oz1 - oz0 <= 10) continue;
 
-      const colPts = [
-        worldToModuleLocal(mod, col.x, col.y),
-        worldToModuleLocal(mod, col.x + col.w, col.y),
-        worldToModuleLocal(mod, col.x + col.w, col.y + col.d),
-        worldToModuleLocal(mod, col.x, col.y + col.d)
-      ];
+      const localPts = obs.pts.map((pt) => worldToModuleLocal(mod, pt.x, pt.y));
       let cMinU = Infinity, cMaxU = -Infinity, cMinV = Infinity, cMaxV = -Infinity;
-      for (const p of colPts) {
+      for (const p of localPts) {
         if (p.u < cMinU) cMinU = p.u;
         if (p.u > cMaxU) cMaxU = p.u;
         if (p.v < cMinV) cMinV = p.v;
@@ -281,16 +308,25 @@
       const iv0 = Math.max(0, cMinV);
       const iv1 = Math.min(mod.d, cMaxV);
       if (iu1 - iu0 > 5 && iv1 - iv0 > 5) {
+        const touchesLeft = iu0 <= -hw + 25;
+        const touchesRight = iu1 >= hw - 25;
         notches.push({
-          columnId: col.id,
-          colLabel: col.label || 'Kolon',
+          columnId: obs.id,
+          kind: obs.kind,
+          colLabel: obs.label,
           u0: Math.round(iu0),
           u1: Math.round(iu1),
           v0: Math.round(iv0),
           v1: Math.round(iv1),
+          z0LocalMm: Math.round(oz0 - mTier.z0),
+          z1LocalMm: Math.round(oz1 - mTier.z0),
+          zOverlapMm: Math.round(oz1 - oz0),
+          fullHeight: (oz1 - oz0) >= mod.h - 25,
+          touchesLeft,
+          touchesRight,
           widthMm: Math.round(iu1 - iu0),
           depthMm: Math.round(iv1 - iv0),
-          side: Math.abs(iu0 + hw) < Math.abs(hw - iu1) ? 'Sol Arka' : 'Sağ Arka'
+          side: obs.kind === 'beam' ? 'Üst Kiriş' : (Math.abs(iu0 + hw) < Math.abs(hw - iu1) ? 'Sol Arka' : 'Sağ Arka')
         });
       }
     }
@@ -549,17 +585,122 @@
       }
     }
 
-    // L/U köşelerde otomatik 45° gönye ek yeri çizgisi tespit et
+    // 1. Görünen Yan Bitiş Panelleri (18mm Kapak Rengi — Bulaşık/Çamaşır Yanı ve Açık Bitişler)
+    const endPanels = [];
+    if (style.autoEndPanels !== false && walls.length) {
+      for (const [key, list] of byWall.entries()) {
+        const wall = walls.find((w) => w.id === key);
+        if (!wall || Math.abs(wall.curveMm || 0) >= 20) continue;
+        const baseOrTall = list.filter((m) => !m.isStandaloneAppliance && !m.isDecor && (m.z || 0) < 400);
+        for (const run of mergeWallIntervals(baseOrTall, wall)) {
+          const leftTouchWall = run.s <= (wall.thickness || 150) / 2 + 45;
+          const rightTouchWall = run.e >= run.wm.len - (wall.thickness || 150) / 2 - 45;
+          const firstMod = run.mods[0];
+          const lastMod = run.mods[run.mods.length - 1];
+          const addEndPanel = (sideSgn, alongPos, refMod, reason) => {
+            const epT = 18;
+            const epH = (refMod.z || 0) + refMod.h;
+            const epD = refMod.d;
+            const px = run.ix1 + run.wm.tx * (alongPos + sideSgn * (epT / 2));
+            const py = run.iy1 + run.wm.ty * (alongPos + sideSgn * (epT / 2));
+            endPanels.push({
+              id: `ep_${wall.id}_${Math.round(alongPos)}_${sideSgn > 0 ? 'R' : 'L'}`,
+              wallId: wall.id,
+              x: px, y: py, z: 0,
+              w: epT, d: epD, h: epH,
+              rotDeg: run.wm.angleDeg,
+              side: sideSgn < 0 ? 'Sol Bitiş' : 'Sağ Bitiş',
+              reason
+            });
+          };
+          if (!leftTouchWall && firstMod && (firstMod.isApplianceSlot || style.autoExposedEndPanels !== false)) {
+            addEndPanel(-1, run.s, firstMod, firstMod.isApplianceSlot ? 'Makine Taşıyıcı Yan Dikme' : 'Açık Sol Görünen Yan');
+          }
+          if (!rightTouchWall && lastMod && (lastMod.isApplianceSlot || style.autoExposedEndPanels !== false)) {
+            addEndPanel(1, run.e, lastMod, lastMod.isApplianceSlot ? 'Makine Taşıyıcı Yan Dikme' : 'Açık Sağ Görünen Yan');
+          }
+        }
+      }
+    }
+
+    // 2. L / U Köşe Tezgah Birleşimi (90° Kurt Ağzı / 45° Gönye) + Maksimum Plaka Boyu (3050/3200 mm) Ek Yeri Çözücüsü
+    const jointMode = style.countertopJointType || 'butt_mason'; // 'butt_mason' (90° Kurt Ağzı) | 'miter_45' (45° Gönye)
+    const ctMat = global.ADekoMaterials ? global.ADekoMaterials.byId(global.ADekoMaterials.COUNTERTOP_MATERIALS, style.countertopMaterialId) : null;
+    const maxSlabMm = (ctMat && ctMat.maxSlabLengthMm) || 3100;
+
     for (const m of mods) {
       if (m.corner === 'L' && m.countertopEligible) {
         const hw = m.w / 2;
         const pIn = moduleLocalToWorld(m, -hw + (m.armDepth || 580) + 22, (m.armDepth || 580) + 22);
         const pOut = moduleLocalToWorld(m, -hw, 0);
-        miterSeams.push({ x1: pOut.x, y1: pOut.y, x2: pIn.x, y2: pIn.y });
+        miterSeams.push({ jointType: jointMode, label: jointMode === 'miter_45' ? '45° Gönye' : '90° Kurt Ağzı', x1: pOut.x, y1: pOut.y, x2: pIn.x, y2: pIn.y });
       }
     }
 
-    return { countertops, plinths, crowns, backsplashes, miterSeams };
+    for (let i = 0; i < countertops.length; i++) {
+      for (let j = i + 1; j < countertops.length; j++) {
+        const a = countertops[i];
+        const b = countertops[j];
+        if (!a.wallId || !b.wallId || a.wallId === b.wallId || !a.wm || !b.wm) continue;
+        const wa = walls.find((w) => w.id === a.wallId);
+        const wb = walls.find((w) => w.id === b.wallId);
+        if (!wa || !wb) continue;
+        const corners = [
+          { x: wa.x1, y: wa.y1, bx: wb.x1, by: wb.y1 },
+          { x: wa.x1, y: wa.y1, bx: wb.x2, by: wb.y2 },
+          { x: wa.x2, y: wa.y2, bx: wb.x1, by: wb.y1 },
+          { x: wa.x2, y: wa.y2, bx: wb.x2, by: wb.y2 }
+        ];
+        for (const c of corners) {
+          if (Math.hypot(c.x - c.bx, c.y - c.by) < 220) {
+            if (jointMode === 'butt_mason' && b.w > a.d + 250 && !b._cornerTrimmed) {
+              const bStartDist = Math.hypot((b.x - b.wm.tx * b.w / 2) - c.bx, (b.y - b.wm.ty * b.w / 2) - c.by);
+              const bEndDist = Math.hypot((b.x + b.wm.tx * b.w / 2) - c.bx, (b.y + b.wm.ty * b.w / 2) - c.by);
+              if (Math.min(bStartDist, bEndDist) < a.d + 240) {
+                const trim = Math.min(a.d - 20, b.w - 300);
+                if (trim > 40) {
+                  const sgn = bStartDist < bEndDist ? 1 : -1;
+                  b.w = Math.round(b.w - trim);
+                  b.x = Math.round(b.x + b.wm.tx * (sgn * trim / 2));
+                  b.y = Math.round(b.y + b.wm.ty * (sgn * trim / 2));
+                  for (const cut of b.cutouts || []) cut.uCenter -= sgn * trim / 2;
+                  b._cornerTrimmed = true;
+                }
+              }
+            }
+            miterSeams.push({
+              jointType: jointMode,
+              label: jointMode === 'miter_45' ? '45° Gönye Birleşim' : '90° Kurt Ağzı Birleşim',
+              x1: c.x, y1: c.y,
+              x2: c.x + (a.wm.nx + b.wm.nx) * a.d,
+              y2: c.y + (a.wm.ny + b.wm.ny) * a.d,
+              z: a.z + a.h
+            });
+            break;
+          }
+        }
+      }
+    }
+
+    const slabPieces = [];
+    for (const ct of countertops) {
+      if (ct.w <= maxSlabMm) {
+        slabPieces.push({ ctId: ct.id, wallId: ct.wallId, pieceNo: 1, lengthMm: Math.round(ct.w), depthMm: Math.round(ct.d), jointNote: ct._cornerTrimmed ? (jointMode === 'miter_45' ? '45° Gönye' : '90° Kurt Ağzı') : 'Tek Parça', cutouts: (ct.cutouts || []).length });
+      } else {
+        let splitAt = Math.round(maxSlabMm - 150);
+        for (const cut of ct.cutouts || []) {
+          const c0 = ct.w / 2 + cut.uCenter - cut.cutW / 2 - 80;
+          const c1 = ct.w / 2 + cut.uCenter + cut.cutW / 2 + 80;
+          if (splitAt > c0 && splitAt < c1) splitAt = Math.max(400, Math.round(c0 - 40));
+        }
+        slabPieces.push(
+          { ctId: ct.id, wallId: ct.wallId, pieceNo: 1, lengthMm: splitAt, depthMm: Math.round(ct.d), jointNote: 'Plaka Ek Yeri (Sol)', cutouts: 0 },
+          { ctId: ct.id, wallId: ct.wallId, pieceNo: 2, lengthMm: Math.round(ct.w - splitAt), depthMm: Math.round(ct.d), jointNote: 'Plaka Ek Yeri (Sağ)', cutouts: (ct.cutouts || []).length }
+        );
+      }
+    }
+
+    return { countertops, plinths, crowns, backsplashes, miterSeams, endPanels, slabPieces, maxSlabMm, jointMode };
   }
 
   function lineIntersection(p1, p2, p3, p4, allowOutsideA, allowOutsideB) {

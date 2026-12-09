@@ -928,6 +928,9 @@
       if (style.autoCrown !== false) {
         this._buildSimpleRuns(this.store.assemblies.crowns, mats.doorMat, isWire);
       }
+      if (this.store.assemblies.endPanels?.length) {
+        this._buildSimpleRuns(this.store.assemblies.endPanels, mats.doorMat, isWire);
+      }
       if (style.autoBacksplash !== false) {
         this._buildSimpleRuns(this.store.assemblies.backsplashes, mats.backsplashMat, isWire);
       }
@@ -1652,23 +1655,34 @@
           }
         }
 
-        // İç raflar
-        const shelves = mod.shelfCount || 0;
-        for (let s = 1; s <= shelves; s++) {
-          const sy = (H / (shelves + 1)) * s;
-          this._addBox(grp, W - 2 * t - 0.004, t, innerD - 0.03, 0, sy, innerZ + 0.01, mats.bodyMat, isWire);
-        }
+        if (mod.cellTree && global.BudekaProSuite?.compileCellTree) {
+          const ct = global.BudekaProSuite.compileCellTree(mod, this.store.project);
+          if (ct) {
+            for (const b of ct.boxes3d) {
+              if (b.kind === 'cell_door') continue;
+              const bMat = b.matRole === 'inox' ? mats.inoxMat : (b.matRole === 'door' ? mats.doorMat : mats.bodyMat);
+              this._addBox(grp, b.sx * S, b.sy * S, b.sz * S, b.x * S, b.y * S, b.z * S, bMat, isWire);
+            }
+          }
+        } else {
+          // İç raflar
+          const shelves = mod.shelfCount || 0;
+          for (let s = 1; s <= shelves; s++) {
+            const sy = (H / (shelves + 1)) * s;
+            this._addBox(grp, W - 2 * t - 0.004, t, innerD - 0.03, 0, sy, innerZ + 0.01, mats.bodyMat, isWire);
+          }
 
-        // Dikey ara bölmeler
-        const divs = mod.dividerCount || 0;
-        for (let dv = 1; dv <= divs; dv++) {
-          const dx = -W / 2 + (W / (divs + 1)) * dv;
-          this._addBox(grp, t, H - 2 * t, innerD - 0.02, dx, H / 2, innerZ, mats.bodyMat, isWire);
-        }
+          // Dikey ara bölmeler
+          const divs = mod.dividerCount || 0;
+          for (let dv = 1; dv <= divs; dv++) {
+            const dx = -W / 2 + (W / (divs + 1)) * dv;
+            this._addBox(grp, t, H - 2 * t, innerD - 0.02, dx, H / 2, innerZ, mats.bodyMat, isWire);
+          }
 
-        // Gardırop askı borusu
-        if (mod.category === 'wardrobe') {
-          this._addBox(grp, W - 2 * t - 0.02, 0.022, 0.022, 0, H * 0.78, bodyD * 0.5, mats.inoxMat, isWire);
+          // Gardırop askı borusu
+          if (mod.category === 'wardrobe') {
+            this._addBox(grp, W - 2 * t - 0.02, 0.022, 0.022, 0, H * 0.78, bodyD * 0.5, mats.inoxMat, isWire);
+          }
         }
       }
 
@@ -1714,7 +1728,25 @@
       const doorMat = mod.mirrorFront ? mats.mirrorMat : (mod.glass ? mats.glassMat : mats.doorMat);
       const styleId = mod.doorStyleOverride || style.doorStyleId || 'flat';
 
-      if (mod.sliding && mod.doorCount >= 2) {
+      if (mod.cellTree && !mod.sliding && global.BudekaProSuite?.compileCellTree) {
+        const ct = global.BudekaProSuite.compileCellTree(mod, this.store.project);
+        for (const b of (ct ? ct.boxes3d : [])) {
+          if (b.kind !== 'cell_door') continue;
+          const dw = b.sx * S, dh = b.sy * S;
+          const pivot = new THREE.Group();
+          if (b.hinge === 'UP') {
+            pivot.position.set(b.x * S, b.y * S + dh / 2, b.z * S);
+            pivot.rotation.x = -openRad * 0.75;
+            this._buildStyledDoorLeaf(pivot, dw, dh, doorT, 0, -dh / 2, 0, styleId, doorMat, mats, isWire, 'horizontal');
+          } else {
+            const isLeft = b.hinge !== 'R';
+            pivot.position.set(b.x * S + (isLeft ? -dw / 2 : dw / 2), b.y * S, b.z * S);
+            pivot.rotation.y = isLeft ? -openRad : openRad;
+            this._buildStyledDoorLeaf(pivot, dw, dh, doorT, isLeft ? dw / 2 : -dw / 2, 0, 0, styleId, doorMat, mats, isWire, isLeft ? 'right' : 'left', mod.z >= 1000);
+          }
+          grp.add(pivot);
+        }
+      } else if (mod.sliding && mod.doorCount >= 2) {
         // Sürgü kapaklı gardırop
         const dw = W / mod.doorCount + 0.02;
         for (let i = 0; i < mod.doorCount; i++) {

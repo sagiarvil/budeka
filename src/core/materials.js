@@ -5,11 +5,14 @@
   'use strict';
 
   const BODY_MATERIALS = [
-    { id: 'mdf_white', name: 'Beyaz MDFLAM (18mm)', color: '#F3F4F6', edgeColor: '#E5E7EB', platePrice: 1850, grain: false },
-    { id: 'mdf_anthracite', name: 'Antrasit MDFLAM (18mm)', color: '#3B424C', edgeColor: '#2E343C', platePrice: 2150, grain: false },
-    { id: 'mdf_oak', name: 'Doğal Meşe MDFLAM (18mm)', color: '#C69C6D', edgeColor: '#B38757', platePrice: 2250, grain: true, grainDark: '#9A6F42' },
-    { id: 'mdf_cashmere', name: 'Kaşmir MDFLAM (18mm)', color: '#D3CBC0', edgeColor: '#C2B9AD', platePrice: 2100, grain: false },
-    { id: 'mdf_black', name: 'Siyah Mat MDFLAM (18mm)', color: '#22262C', edgeColor: '#171A1E', platePrice: 2300, grain: false }
+    { id: 'mdf_white', brand: 'Kastamonu Entegre', sku: 'KE-D129', name: 'Beyaz MDFLAM · KE D129 (2100×2800)', color: '#F3F4F6', edgeColor: '#E5E7EB', plateW: 2100, plateH: 2800, platePrice: 1850, grain: false },
+    { id: 'mdf_cashmere', brand: 'Kastamonu Entegre', sku: 'KE-D109', name: 'Mat Kaşmir Gri · KE D109 (2100×2800)', color: '#D3CBC0', edgeColor: '#C2B9AD', plateW: 2100, plateH: 2800, platePrice: 2100, grain: false },
+    { id: 'mdf_oak', brand: 'Kastamonu Entegre', sku: 'KE-A366', name: 'Safir Meşe · KE A366 (2100×2800)', color: '#C69C6D', edgeColor: '#B38757', plateW: 2100, plateH: 2800, platePrice: 2250, grain: true, grainDark: '#9A6F42' },
+    { id: 'mdf_anthracite', brand: 'Kastamonu Entegre', sku: 'KE-D143', name: 'Antrasit MDFLAM · KE D143 (2100×2800)', color: '#3B424C', edgeColor: '#2E343C', plateW: 2100, plateH: 2800, platePrice: 2150, grain: false },
+    { id: 'mdf_black', brand: 'Yıldız Entegre', sku: 'YE-S01', name: 'Siyah Mat MDFLAM · Yıldız (2100×2800)', color: '#22262C', edgeColor: '#171A1E', plateW: 2100, plateH: 2800, platePrice: 2300, grain: false },
+    { id: 'ye_vizon', brand: 'Yıldız Entegre', sku: 'YE-V204', name: 'Vizon Gri MDFLAM · Yıldız (2100×2800)', color: '#B7ADA1', edgeColor: '#A3988B', plateW: 2100, plateH: 2800, platePrice: 2180, grain: false },
+    { id: 'ye_walnut', brand: 'Yıldız Entegre', sku: 'YE-C412', name: 'İtalyan Ceviz · Yıldız (2100×2800)', color: '#785238', edgeColor: '#5E3F29', plateW: 2100, plateH: 2800, platePrice: 2380, grain: true, grainDark: '#4D3220' },
+    { id: 'camsan_bodrum', brand: 'Çamsan', sku: 'ÇM-510', name: 'Bodrum Meşe Jumbo · Çamsan (1830×3660)', color: '#C9A276', edgeColor: '#AD865B', plateW: 1830, plateH: 3660, platePrice: 2690, grain: true, grainDark: '#946D43' }
   ];
 
   const DOOR_STYLES = [
@@ -22,15 +25,16 @@
   ];
 
   const DOOR_COLORS = [
-    { id: 'lake_white', name: 'Mat Lake Beyaz', color: '#F7F8FA', m2Price: 1650, roughness: 0.38, metalness: 0.02, grain: false },
-    { id: 'silk_cashmere', name: 'İpek Mat Kaşmir', color: '#D7CFC4', m2Price: 1750, roughness: 0.42, metalness: 0.02, grain: false },
-    { id: 'sage_green', name: 'Adaçayı Yeşili Mat', color: '#7A8E7A', m2Price: 1850, roughness: 0.44, metalness: 0.02, grain: false },
-    { id: 'silk_anthracite', name: 'Antrasit İpek Mat', color: '#30363E', m2Price: 1850, roughness: 0.40, metalness: 0.05, grain: false },
-    { id: 'navy_blue', name: 'Gece Mavisi Mat', color: '#24384E', m2Price: 1920, roughness: 0.40, metalness: 0.04, grain: false },
-    { id: 'natural_oak', name: 'Doğal Meşe Kaplama', color: '#C29460', m2Price: 2100, roughness: 0.58, metalness: 0.02, grain: true, grainDark: '#8F6438' },
-    { id: 'american_walnut', name: 'Amerikan Ceviz Kaplama', color: '#6E4930', m2Price: 2350, roughness: 0.55, metalness: 0.03, grain: true, grainDark: '#472D1C' },
-    { id: 'acrylic_cream', name: 'Parlak Akrilik Krem', color: '#EFE7D6', m2Price: 1950, roughness: 0.12, metalness: 0.08, grain: false },
-    { id: 'cappuccino', name: 'Sütlü Kahve / Kapuçino', color: '#A8937E', m2Price: 1780, roughness: 0.38, metalness: 0.02, grain: false }
+    { id: 'lake_white', brand: 'AGT', sku: 'AGT-734', name: 'AGT 734 Soft Touch Beyaz (1220×2800)', color: '#F7F8FA', plateW: 1220, plateH: 2800, m2Price: 1650, roughness: 0.38, metalness: 0.02, grain: false },
+    { id: 'silk_cashmere', brand: 'Kastamonu', sku: 'KE-D109', name: 'KE 109 İpek Mat Kaşmir (2100×2800)', color: '#D7CFC4', plateW: 2100, plateH: 2800, m2Price: 1750, roughness: 0.42, metalness: 0.02, grain: false },
+    { id: 'sage_green', brand: 'AGT', sku: 'AGT-3025', name: 'AGT 3025 Supramat Adaçayı (1220×2800)', color: '#7A8E7A', plateW: 1220, plateH: 2800, m2Price: 1850, roughness: 0.44, metalness: 0.02, grain: false },
+    { id: 'silk_anthracite', brand: 'AGT', sku: 'AGT-3015', name: 'AGT 3015 Supramat Fırtına Gri (1220×2800)', color: '#30363E', plateW: 1220, plateH: 2800, m2Price: 1850, roughness: 0.40, metalness: 0.05, grain: false },
+    { id: 'agt_sahra', brand: 'AGT', sku: 'AGT-3019', name: 'AGT 3019 Supramat Sahra Krem (1220×2800)', color: '#DFD7C8', plateW: 1220, plateH: 2800, m2Price: 1890, roughness: 0.36, metalness: 0.02, grain: false },
+    { id: 'navy_blue', brand: 'Gizir', sku: 'GZ-812', name: 'Gizir Polylac Gece Mavisi Mat (1220×2800)', color: '#24384E', plateW: 1220, plateH: 2800, m2Price: 1920, roughness: 0.40, metalness: 0.04, grain: false },
+    { id: 'natural_oak', brand: 'Kastamonu', sku: 'KE-A357', name: 'KE A357 Kanyon Meşe (2100×2800)', color: '#C29460', plateW: 2100, plateH: 2800, m2Price: 2100, roughness: 0.58, metalness: 0.02, grain: true, grainDark: '#8F6438' },
+    { id: 'american_walnut', brand: 'Yıldız', sku: 'YE-C412', name: 'Yıldız Amerikan Ceviz (2100×2800)', color: '#6E4930', plateW: 2100, plateH: 2800, m2Price: 2350, roughness: 0.55, metalness: 0.03, grain: true, grainDark: '#472D1C' },
+    { id: 'acrylic_cream', brand: 'Gizir', sku: 'GZ-102', name: 'Gizir Parlak Akrilik Krem (1220×2800)', color: '#EFE7D6', plateW: 1220, plateH: 2800, m2Price: 1950, roughness: 0.12, metalness: 0.08, grain: false },
+    { id: 'cappuccino', brand: 'Yıldız', sku: 'YE-V208', name: 'Yıldız Mat Kapuçino / Vizon (2100×2800)', color: '#A8937E', plateW: 2100, plateH: 2800, m2Price: 1780, roughness: 0.38, metalness: 0.02, grain: false }
   ];
 
   const HANDLE_STYLES = [
@@ -42,11 +46,13 @@
   ];
 
   const COUNTERTOP_MATERIALS = [
-    { id: 'calacatta', name: 'Calacatta Mermer Kuvars', color: '#F4F3EF', veinColor: '#9CA3AF', pattern: 'marble', mtPrice: 6800, roughness: 0.18 },
-    { id: 'quartz_white', name: 'Çimstone Beyaz Kuvars', color: '#ECEEEF', veinColor: '#D1D5DB', pattern: 'speckle', mtPrice: 6200, roughness: 0.22 },
-    { id: 'granite_black', name: 'Siyah Star Galaxy Granit', color: '#1F2328', veinColor: '#64748B', pattern: 'speckle', mtPrice: 7400, roughness: 0.16 },
-    { id: 'oak_butcher', name: 'Masif Meşe Ahşap Tezgah', color: '#BA8B57', veinColor: '#8B5E34', pattern: 'wood', mtPrice: 4400, roughness: 0.48 },
-    { id: 'concrete_grey', name: 'Beton Efekt Antrasit', color: '#5A6068', veinColor: '#434850', pattern: 'concrete', mtPrice: 4900, roughness: 0.55 }
+    { id: 'calacatta', brand: 'Belenco', sku: 'BL-4336', name: 'Belenco 4336 Calacatta Vagli (3200×1550)', maxSlabLengthMm: 3200, slabWidthMm: 1550, color: '#F4F3EF', veinColor: '#9CA3AF', pattern: 'marble', mtPrice: 6800, roughness: 0.18 },
+    { id: 'quartz_white', brand: 'Çimstone', sku: 'ÇS-936', name: 'Çimstone 936 Olympos Beyaz (3050×1400)', maxSlabLengthMm: 3050, slabWidthMm: 1400, color: '#ECEEEF', veinColor: '#D1D5DB', pattern: 'speckle', mtPrice: 6200, roughness: 0.22 },
+    { id: 'cimstone_savana', brand: 'Çimstone', sku: 'ÇS-425', name: 'Çimstone 425 Savana Bej (3050×1400)', maxSlabLengthMm: 3050, slabWidthMm: 1400, color: '#DDD6C7', veinColor: '#B8AFA0', pattern: 'speckle', mtPrice: 6450, roughness: 0.22 },
+    { id: 'belenco_kashmera', brand: 'Belenco', sku: 'BL-8727', name: 'Belenco 8727 Kashmera (3200×1550)', maxSlabLengthMm: 3200, slabWidthMm: 1550, color: '#CFC7BA', veinColor: '#918779', pattern: 'marble', mtPrice: 7100, roughness: 0.18 },
+    { id: 'granite_black', brand: 'Granit', sku: 'GR-STG', name: 'Siyah Star Galaxy Granit (3100×1400)', maxSlabLengthMm: 3100, slabWidthMm: 1400, color: '#1F2328', veinColor: '#64748B', pattern: 'speckle', mtPrice: 7400, roughness: 0.16 },
+    { id: 'oak_butcher', brand: 'Masif', sku: 'MS-MŞE', name: 'Masif Meşe Ahşap Tezgah (3000×650)', maxSlabLengthMm: 3000, slabWidthMm: 650, color: '#BA8B57', veinColor: '#8B5E34', pattern: 'wood', mtPrice: 4400, roughness: 0.48 },
+    { id: 'concrete_grey', brand: 'Belenco', sku: 'BL-5110', name: 'Belenco Metropol Antrasit (3200×1550)', maxSlabLengthMm: 3200, slabWidthMm: 1550, color: '#5A6068', veinColor: '#434850', pattern: 'concrete', mtPrice: 4900, roughness: 0.55 }
   ];
 
   const COUNTERTOP_PROFILES = [

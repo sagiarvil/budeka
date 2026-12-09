@@ -21,6 +21,7 @@
 (function (global) {
   'use strict';
 
+  const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
   const r1 = (v) => Math.round(Number(v) * 10) / 10;
 
   // ============================================================================
@@ -1253,6 +1254,850 @@
     };
   }
 
+
+  // ============================================================================
+  // 8. EV TADİLATI (YIKIM / YENİ DUVAR + KOMPLE TADİLAT METRAJI),
+  //    OTO. BANYO VE OTO. GARDIROP / VESTİYER / TV KURULUM MOTORU
+  // ============================================================================
+
+  function setWallRenovationStatus(store, wallId, statusOrCycle) {
+    if (!store || !wallId) return null;
+    const order = ['existing', 'demolish', 'new_wall'];
+    let out = null;
+    store.mutate((proj) => {
+      const w = (proj.walls || []).find((x) => x.id === wallId);
+      if (!w) return;
+      const cur = order.includes(w.renoStatus) ? w.renoStatus : 'existing';
+      const next = statusOrCycle === 'cycle'
+        ? order[(order.indexOf(cur) + 1) % order.length]
+        : (order.includes(statusOrCycle) ? statusOrCycle : 'existing');
+      w.renoStatus = next;
+      out = next;
+    }, { reason: 'wall_reno_status' });
+    return out;
+  }
+
+  function computeRenovationSummary(project) {
+    const p = project || {};
+    const walls = p.walls || [];
+    const ops = p.openings || [];
+    const rooms = (global.ADekoGeometry && walls.length >= 3)
+      ? (p.rooms && p.rooms.length ? p.rooms : global.ADekoGeometry.detectClosedRooms(walls))
+      : (p.rooms || []);
+    const mods = p.modules || [];
+    const meps = p.mepPoints || [];
+
+    let demolishWallM2 = 0, demolishCount = 0;
+    let newWallM2 = 0, newWallCount = 0;
+    let standingGrossWallM2 = 0;
+
+    for (const w of walls) {
+      const lenM = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) / 1000;
+      const hM = (w.height || 2700) / 1000;
+      const faceM2 = lenM * hM;
+      if (w.renoStatus === 'demolish') {
+        demolishWallM2 += faceM2;
+        demolishCount += 1;
+      } else {
+        if (w.renoStatus === 'new_wall') {
+          newWallM2 += faceM2;
+          newWallCount += 1;
+        }
+        standingGrossWallM2 += faceM2 * 2; // iç + dış veya çift yüz boya/sıva bazında; oda içi net için tek yüz baz alalım:
+      }
+    }
+    // Oda içi tek yüz net duvar alanı (yıkılacak duvarlar ve kapı/pencere boşlukları düşülmüş)
+    let singleFaceStandingM2 = standingGrossWallM2 / 2;
+    let openingsM2 = 0;
+    let doorCount = 0, windowCount = 0;
+    for (const op of ops) {
+      if (op.type === 'door') doorCount += 1;
+      else windowCount += 1;
+      const host = walls.find((w) => w.id === op.wallId);
+      if (!host || host.renoStatus === 'demolish') continue;
+      openingsM2 += ((op.widthMm || 900) * (op.heightMm || 2100)) / 1e6;
+    }
+    const netWallPaintTileM2 = r2(Math.max(0, singleFaceStandingM2 - openingsM2));
+    const netFloorM2 = r2(rooms.reduce((acc, r) => acc + (Number(r.netAreaM2) || Number(r.areaM2) || 0), 0));
+    const floorWithWasteM2 = r2(netFloorM2 * 1.1);
+
+    const plumbingCount = meps.filter((m) => m.type === 'water').length;
+    const electricCount = meps.filter((m) => m.type === 'socket').length + (p.lights || []).length;
+    const gasFlueCount = meps.filter((m) => m.type === 'gas' || m.type === 'flue').length;
+
+    let kitchenCount = 0, bathCount = 0, furnitureCount = 0, woodBodyAreaM2 = 0;
+    for (const m of mods) {
+      const cat = m.category || '';
+      if (cat === 'bath') bathCount += 1;
+      else if (cat === 'wardrobe' || cat === 'living') furnitureCount += 1;
+      else if (!m.isDecor) kitchenCount += 1;
+      if (!m.isDecor && !m.isStandaloneAppliance) {
+        const wM = (m.w || 600) / 1000, dM = (m.d || 580) / 1000, hM = (m.h || 720) / 1000;
+        woodBodyAreaM2 += 2 * (hM * dM) + 2 * (wM * dM) + (wM * hM) * 1.35;
+      }
+    }
+    const estPlates18mm = woodBodyAreaM2 > 0 ? Math.max(1, Math.ceil(woodBodyAreaM2 / 5.1)) : 0;
+
+    return {
+      roomCount: rooms.length,
+      demolishCount,
+      demolishWallM2: r2(demolishWallM2),
+      newWallCount,
+      newWallM2: r2(newWallM2),
+      netFloorM2,
+      floorWithWasteM2,
+      netWallPaintTileM2,
+      doorCount,
+      windowCount,
+      plumbingCount,
+      electricCount,
+      gasFlueCount,
+      kitchenCount,
+      bathCount,
+      furnitureCount,
+      totalModules: mods.length,
+      estPlates18mm
+    };
+  }
+
+  function transferRenovationToWorkItems(store) {
+    if (!store) return 0;
+    const sum = computeRenovationSummary(store.project);
+    const items = [];
+    if (sum.demolishWallM2 > 0) items.push({ name: 'Duvar Kırım & Moloz Atımı', category: 'Yıkım & Altyapı', qty: sum.demolishWallM2, unit: 'm²', cost: 450, price: 750 });
+    if (sum.newWallM2 > 0) items.push({ name: 'Yeni Duvar / Alçıpan Bölme İmalatı', category: 'Duvar & Tavan', qty: sum.newWallM2, unit: 'm²', cost: 850, price: 1350 });
+    if (sum.floorWithWasteM2 > 0) items.push({ name: 'Zemin Seramik / Parke Kaplama (%10 fire dahil)', category: 'Zemin & Seramik', qty: sum.floorWithWasteM2, unit: 'm²', cost: 950, price: 1550 });
+    if (sum.netWallPaintTileM2 > 0) items.push({ name: 'Duvar Alçı Sıva, Boya / Islak Hacim Fayans', category: 'Duvar & Boya', qty: sum.netWallPaintTileM2, unit: 'm²', cost: 420, price: 720 });
+    if (sum.doorCount > 0) items.push({ name: 'İç Oda Kapısı & Montaj', category: 'Doğrama', qty: sum.doorCount, unit: 'adet', cost: 6500, price: 9800 });
+    if (sum.plumbingCount + sum.electricCount > 0) items.push({ name: 'Sıhhi & Elektrik Tesisat Nokta Yenileme', category: 'Tesisat', qty: sum.plumbingCount + sum.electricCount, unit: 'adet', cost: 1100, price: 1750 });
+    if (sum.estPlates18mm > 0) items.push({ name: 'Özel Sabit Mobilya (Mutfak / Banyo / Dolap) İmalat & Montaj', category: 'Sabit Mobilya', qty: sum.estPlates18mm, unit: 'plaka', cost: 4200, price: 7400 });
+
+    let added = 0;
+    store.mutate((p) => {
+      if (!Array.isArray(p.workItems)) p.workItems = [];
+      for (const it of items) {
+        const existing = p.workItems.find((w) => w.name === it.name);
+        if (existing) {
+          existing.qty = it.qty;
+        } else {
+          p.workItems.push({
+            id: global.ADekoWizards.uid('wrk'),
+            name: it.name,
+            category: it.category,
+            qty: it.qty,
+            unit: it.unit,
+            cost: it.cost,
+            price: it.price,
+            status: 'Planlandı'
+          });
+          added += 1;
+        }
+      }
+    }, { reason: 'reno_work_items' });
+    return items.length;
+  }
+
+  function _pickTargetWalls(project) {
+    const walls = (project.walls || []).filter((w) => w.renoStatus !== 'demolish');
+    if (!walls.length) return [];
+    const G = global.ADekoGeometry;
+    const ops = project.openings || [];
+    const infos = walls.map((w) => {
+      const wm = G.wallMetrics(w);
+      const halfT = (w.thickness || 150) / 2;
+      const hasDoor = ops.some((o) => o.wallId === w.id && o.type === 'door');
+      return {
+        wall: w,
+        wm,
+        ix1: w.x1 + wm.nx * halfT,
+        iy1: w.y1 + wm.ny * halfT,
+        len: wm.len,
+        halfT,
+        hasDoor
+      };
+    }).sort((a, b) => (Number(a.hasDoor) - Number(b.hasDoor)) || (b.len - a.len));
+    return infos;
+  }
+
+  function _placeOnWall(wi, catId, alongCenterMm, customW) {
+    const WZ = global.ADekoWizards;
+    const mod = WZ.createModuleFromCatalog(catId, customW ? { w: Math.round(customW) } : undefined);
+    if (!mod) return null;
+    mod.x = Math.round(wi.ix1 + wi.wm.tx * alongCenterMm);
+    mod.y = Math.round(wi.iy1 + wi.wm.ty * alongCenterMm);
+    mod.rotDeg = wi.wm.angleDeg;
+    mod.wallId = wi.wall.id;
+    return mod;
+  }
+
+  /**
+   * 1-Tıkla Oto. Banyo Yerleşimi:
+   * - 'family_laundry': Duşakabin + Hilton Lavabo & LED Ayna + Asma Klozet + Çamaşır Kulesi + Havlupan
+   * - 'walkin_modern': Walk-in Cam Duş (120×90) + Hilton Lavabo & LED Ayna + Asma Klozet + Boy Banyo Dolabı
+   * - 'compact_wc': Kompakt Hilton Lavabo & LED Ayna + Asma Klozet
+   */
+  function applyAutoBathroomLayout(store, variant) {
+    if (!store) return { ok: false, count: 0 };
+    const infos = _pickTargetWalls(store.project);
+    if (!infos.length) return { ok: false, count: 0, message: 'Önce en az 1 duvar veya oda oluşturun.' };
+
+    const mainW = infos[0];
+    const sideW = infos.find((x) =>
+      x.wall.id !== mainW.wall.id &&
+      (Math.hypot(x.wall.x1 - mainW.wall.x2, x.wall.y1 - mainW.wall.y2) < 280 ||
+       Math.hypot(x.wall.x2 - mainW.wall.x1, x.wall.y2 - mainW.wall.y1) < 280)
+    ) || infos[1] || null;
+    const oppW = infos.find((x) => x.wall.id !== mainW.wall.id && (!sideW || x.wall.id !== sideW.wall.id)) || sideW;
+
+    const placed = [];
+    const newMeps = [];
+    const mode = variant || 'family_laundry';
+    const usableMain = Math.max(1100, mainW.len - mainW.halfT * 2);
+
+    if (mode === 'compact_wc') {
+      const vanW = Math.min(800, Math.max(550, Math.round(usableMain * 0.42)));
+      const mVan = _placeOnWall(mainW, 'bath_vanity_100', mainW.halfT + 80 + vanW / 2, vanW);
+      const mMir = _placeOnWall(mainW, 'bath_mirror_100', mainW.halfT + 80 + vanW / 2, vanW);
+      const mWc = _placeOnWall(usableMain >= 1550 ? mainW : (sideW || mainW), 'wc_wall',
+        usableMain >= 1550 ? (mainW.len - mainW.halfT - 340) : Math.min((sideW || mainW).len / 2, 700));
+      for (const m of [mVan, mMir, mWc]) if (m) placed.push(m);
+      newMeps.push({ id: global.ADekoWizards.uid('mep'), wallId: mainW.wall.id, type: 'water', offsetMm: Math.round(mainW.halfT + 80 + vanW / 2), zMm: 520, label: 'Lavabo Su/Gider' });
+    } else {
+      const isWalkin = mode === 'walkin_modern';
+      const shCat = isWalkin ? 'shower_walkin_120' : 'shower_90';
+      const shW = isWalkin ? Math.min(1200, Math.max(900, Math.round(usableMain * 0.4))) : 900;
+      const mShower = _placeOnWall(mainW, shCat, mainW.halfT + shW / 2 + 20, shW);
+      if (mShower) placed.push(mShower);
+
+      const remMain = usableMain - shW - 140;
+      const vanW = Math.min(1000, Math.max(650, remMain >= 750 ? Math.min(950, remMain - 80) : 800));
+      const vanWall = remMain >= 750 ? mainW : (sideW || mainW);
+      const vanCenter = remMain >= 750 ? (mainW.halfT + shW + 100 + vanW / 2) : Math.min(vanWall.len / 2, vanWall.halfT + 120 + vanW / 2);
+      const mVan = _placeOnWall(vanWall, 'bath_vanity_100', vanCenter, vanW);
+      const mMir = _placeOnWall(vanWall, 'bath_mirror_100', vanCenter, vanW);
+      if (mVan) placed.push(mVan);
+      if (mMir) placed.push(mMir);
+      newMeps.push(
+        { id: global.ADekoWizards.uid('mep'), wallId: vanWall.wall.id, type: 'water', offsetMm: Math.round(vanCenter), zMm: 520, label: 'Lavabo Su/Gider' },
+        { id: global.ADekoWizards.uid('mep'), wallId: vanWall.wall.id, type: 'socket', offsetMm: Math.round(vanCenter + vanW * 0.35), zMm: 1150, label: 'Ayna Yanı Priz' }
+      );
+
+      const wcWall = sideW && sideW.wall.id !== vanWall.wall.id ? sideW : (oppW || mainW);
+      const mWc = _placeOnWall(wcWall, 'wc_wall', Math.max(420, Math.min(wcWall.len - 420, wcWall.halfT + 420)));
+      if (mWc) placed.push(mWc);
+
+      const auxWall = oppW || sideW || mainW;
+      if (mode === 'family_laundry') {
+        const mWasher = _placeOnWall(auxWall, 'bath_washer_65', Math.max(460, auxWall.len - auxWall.halfT - 420));
+        if (mWasher) placed.push(mWasher);
+        newMeps.push({ id: global.ADekoWizards.uid('mep'), wallId: auxWall.wall.id, type: 'water', offsetMm: Math.round(Math.max(460, auxWall.len - auxWall.halfT - 420)), zMm: 600, label: 'Çamaşır M. Tesisat' });
+      } else {
+        const mTall = _placeOnWall(auxWall, 'bath_tall_45', Math.max(360, auxWall.len - auxWall.halfT - 320));
+        if (mTall) placed.push(mTall);
+      }
+      const mTowel = _placeOnWall(wcWall, 'bath_towel_50', Math.min(wcWall.len - 380, wcWall.halfT + 1050));
+      if (mTowel) placed.push(mTowel);
+    }
+
+    store.mutate((p) => {
+      p.modules = (p.modules || []).filter((m) => m.category !== 'bath');
+      p.modules.push(...placed);
+      if (!Array.isArray(p.mepPoints)) p.mepPoints = [];
+      for (const mp of newMeps) p.mepPoints.push(mp);
+    }, { reason: 'auto_bathroom_applied' });
+
+    return { ok: true, count: placed.length };
+  }
+
+  /**
+   * 1-Tıkla Oto. Sabit Ev Mobilyası (Duvardan Duvara Gardırop, L-Giyinme, Vestiyer, TV Ünitesi)
+   */
+  function applyAutoFurnitureLayout(store, preset) {
+    if (!store) return { ok: false, count: 0 };
+    const selWall = store.ui.selectedType === 'wall' ? store.getSelectedEntity() : null;
+    const infos = _pickTargetWalls(store.project);
+    if (!infos.length) return { ok: false, count: 0, message: 'Önce oda veya duvar oluşturun.' };
+    const target = (selWall && infos.find((x) => x.wall.id === selWall.id)) || infos[0];
+    const side = infos.find((x) =>
+      x.wall.id !== target.wall.id &&
+      (Math.hypot(x.wall.x1 - target.wall.x2, x.wall.y1 - target.wall.y2) < 280 ||
+       Math.hypot(x.wall.x2 - target.wall.x1, x.wall.y2 - target.wall.y1) < 280)
+    ) || null;
+
+    const netSpan = Math.max(1000, target.len - target.halfT * 2 - 40);
+    const placed = [];
+    const kind = preset || 'wardrobe_wall';
+
+    if (kind === 'wardrobe_wall') {
+      // Duvardan duvara sıfır boşluklu parametrik gardırop (Sürgülü veya Menteşeli eşit modül bölme)
+      if (netSpan >= 1500 && netSpan <= 2800) {
+        const m = _placeOnWall(target, 'wardrobe_slide_180', target.len / 2, netSpan);
+        if (m) placed.push(m);
+      } else {
+        const count = Math.max(2, Math.round(netSpan / 950));
+        const bayW = Math.floor(netSpan / count);
+        let cur = target.halfT + 20;
+        for (let i = 0; i < count; i++) {
+          const w = i === count - 1 ? (netSpan - bayW * (count - 1)) : bayW;
+          const m = _placeOnWall(target, 'wardrobe_hinged_100', cur + w / 2, w);
+          if (m) placed.push(m);
+          cur += w;
+        }
+      }
+    } else if (kind === 'dressing_l') {
+      const cornerW = 950;
+      const mCorner = _placeOnWall(target, 'wardrobe_corner_95', target.halfT + 20 + cornerW / 2, cornerW);
+      if (mCorner) placed.push(mCorner);
+      let rem1 = netSpan - cornerW;
+      let cur1 = target.halfT + 20 + cornerW;
+      while (rem1 >= 500) {
+        const w = rem1 > 1150 ? Math.min(900, Math.floor(rem1 / 2)) : rem1;
+        const cat = w <= 750 ? 'wardrobe_open_60' : 'wardrobe_hinged_100';
+        const m = _placeOnWall(target, cat, cur1 + w / 2, w);
+        if (m) placed.push(m);
+        cur1 += w;
+        rem1 -= w;
+      }
+      if (side) {
+        const netSide = Math.max(600, side.len - side.halfT * 2 - cornerW - 40);
+        if (netSide >= 550) {
+          const w2 = Math.min(1200, netSide);
+          const m2 = _placeOnWall(side, 'wardrobe_open_60', side.halfT + cornerW + 20 + w2 / 2, w2);
+          if (m2) placed.push(m2);
+        }
+      }
+    } else if (kind === 'vestiyer') {
+      const vestW = Math.min(2400, Math.max(1100, netSpan - 120));
+      const m = _placeOnWall(target, 'entry_vestiyer_160', target.len / 2, vestW);
+      if (m) placed.push(m);
+    } else if (kind === 'tv_wall') {
+      const hasSideBookcase = netSpan >= 2700;
+      const bookW = hasSideBookcase ? 700 : 0;
+      const tvW = Math.min(2400, Math.max(1200, netSpan - bookW - 160));
+      const startX = (target.len - (tvW + bookW)) / 2;
+      const mBase = _placeOnWall(target, 'tv_console_200', startX + tvW / 2, tvW);
+      const mUp = _placeOnWall(target, 'tv_upper_200', startX + tvW / 2, tvW);
+      if (mBase) placed.push(mBase);
+      if (mUp) placed.push(mUp);
+      if (hasSideBookcase) {
+        const mBk = _placeOnWall(target, 'living_bookcase_80', startX + tvW + bookW / 2, bookW);
+        if (mBk) placed.push(mBk);
+      }
+    }
+
+    store.mutate((p) => {
+      p.modules = p.modules || [];
+      p.modules.push(...placed);
+    }, { reason: 'auto_furniture_applied' });
+    return { ok: true, count: placed.length };
+  }
+
+
+  // ============================================================================
+  // 9. HÜCRE BAZLI SERBEST DOLAP İÇİ BÖLME MOTORU (CELL TREE — MADDE 2)
+  // ============================================================================
+  let _cellSeq = 1;
+  function _cid() { return 'cell_' + (_cellSeq++) + '_' + Math.random().toString(36).slice(2, 5); }
+
+  function createCellPreset(presetId) {
+    if (presetId === 'wardrobe_hybrid') {
+      // Üst boydan boya yüklük + Altta Sol (Askı + 3 İç Çekmece) & Sağ (5 Raf)
+      return {
+        id: _cid(), split: 'H', ratio: 0.78, // alt %78, üst %22 yüklük
+        children: [
+          {
+            id: _cid(), split: 'V', ratio: 0.56,
+            children: [
+              { id: _cid(), split: null, content: 'hang_drawers', count: 3, doorMode: 'left' },
+              { id: _cid(), split: null, content: 'shelves', count: 4, doorMode: 'right' }
+            ]
+          },
+          { id: _cid(), split: null, content: 'shelves', count: 0, doorMode: 'double' }
+        ]
+      };
+    }
+    if (presetId === 'bath_laundry_tall') {
+      // Alt Kirli Çamaşır Sepeti + Üst 3 Raf
+      return {
+        id: _cid(), split: 'H', ratio: 0.38,
+        children: [
+          { id: _cid(), split: null, content: 'laundry_basket', count: 1, doorMode: 'lift' },
+          { id: _cid(), split: null, content: 'shelves', count: 3, doorMode: 'left' }
+        ]
+      };
+    }
+    if (presetId === 'vestiyer_niche') {
+      // Sol Kapaklı Boy Askılık + Sağ Alt Ayakkabılık Çekmece & Üst Açık Oturma/Askı Nişi
+      return {
+        id: _cid(), split: 'V', ratio: 0.45,
+        children: [
+          { id: _cid(), split: null, content: 'hang_single', count: 1, doorMode: 'left' },
+          {
+            id: _cid(), split: 'H', ratio: 0.26,
+            children: [
+              { id: _cid(), split: null, content: 'drawers_inner', count: 2, doorMode: 'drawer_ext' },
+              { id: _cid(), split: null, content: 'open_niche', count: 1, doorMode: 'none' }
+            ]
+          }
+        ]
+      };
+    }
+    if (presetId === 'double_hang') {
+      return {
+        id: _cid(), split: 'V', ratio: 0.62,
+        children: [
+          { id: _cid(), split: null, content: 'hang_double', count: 2, doorMode: 'double' },
+          { id: _cid(), split: null, content: 'shelves', count: 5, doorMode: 'right' }
+        ]
+      };
+    }
+    return { id: _cid(), split: null, content: 'shelves', count: 2, doorMode: 'double' };
+  }
+
+  function _findCell(node, cellId) {
+    if (!node) return null;
+    if (node.id === cellId) return node;
+    if (Array.isArray(node.children)) {
+      for (const ch of node.children) {
+        const hit = _findCell(ch, cellId);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  }
+
+  function splitCabinetCell(tree, cellId, axis, ratio) {
+    const target = _findCell(tree, cellId);
+    if (!target) return false;
+    const prevContent = target.content || 'shelves';
+    const prevDoor = target.doorMode || 'none';
+    target.split = axis === 'H' ? 'H' : 'V';
+    target.ratio = Math.max(0.18, Math.min(0.82, Number(ratio) || 0.5));
+    target.children = [
+      { id: _cid(), split: null, content: prevContent, count: 2, doorMode: prevDoor === 'double' ? 'left' : prevDoor },
+      { id: _cid(), split: null, content: 'shelves', count: 2, doorMode: prevDoor === 'double' ? 'right' : prevDoor }
+    ];
+    delete target.content;
+    delete target.count;
+    delete target.doorMode;
+    return true;
+  }
+
+  function unsplitCabinetCell(tree, cellId) {
+    const target = _findCell(tree, cellId);
+    if (!target || !target.split) return false;
+    target.split = null;
+    target.content = 'shelves';
+    target.count = 2;
+    target.doorMode = 'double';
+    delete target.children;
+    delete target.ratio;
+    return true;
+  }
+
+  function updateCabinetCell(tree, cellId, patch) {
+    const target = _findCell(tree, cellId);
+    if (!target) return false;
+    if (patch.ratio != null && target.split) {
+      target.ratio = Math.max(0.15, Math.min(0.85, Number(patch.ratio) || 0.5));
+    }
+    if (!target.split) {
+      if (patch.content != null) target.content = patch.content;
+      if (patch.count != null) target.count = Math.max(0, Math.min(10, parseInt(patch.count, 10) || 0));
+      if (patch.doorMode != null) target.doorMode = patch.doorMode;
+    }
+    return true;
+  }
+
+  /**
+   * mod.cellTree yapısını 3D kutular, 2D cephe hücreleri, kesim parçaları ve hırdavat BOM adetlerine derler.
+   * Koordinat sistemi: X = [-W/2 .. +W/2], Y = [0 .. H] (alttan üste!), Z = [0 (arka) .. bodyD (ön)]
+   */
+  function compileCellTree(mod, project) {
+    if (!mod || !mod.cellTree) return null;
+    const style = (project && project.globalStyle) || {};
+    const M = global.ADekoMaterials;
+    const bodyMat = M ? M.byId(M.BODY_MATERIALS, style.bodyMaterialId) : { name: 'Beyaz MDFLAM (18mm)', grain: false };
+    const doorColor = M ? M.byId(M.DOOR_COLORS, style.doorColorId) : { name: 'AGT Soft Touch Beyaz', grain: false };
+    const doorStyle = M ? M.byId(M.DOOR_STYLES, style.doorStyleId) : { name: 'Düz' };
+    const doorMatLabel = `${doorColor.name} (${doorStyle.name.split(' ')[0]})`;
+
+    const T = (mod.carcassConfig && Number(mod.carcassConfig.boardThickMm)) || 18;
+    const DT = (mod.carcassConfig && Number(mod.carcassConfig.doorThickMm)) || 18;
+    const W = mod.w;
+    const H = mod.h;
+    const bodyD = Math.max(120, mod.d - DT);
+    const maxNotchD = (mod.notches || []).reduce((mx, n) => Math.max(mx, n.depthMm || 0), 0);
+    const clearD = Math.max(120, bodyD - maxNotchD - 20);
+    const zFront = bodyD;
+    const zCenter = bodyD - clearD / 2;
+
+    const boxes3d = [];
+    const elevCells = [];
+    const cutParts = [];
+    const hw = { hinges: 0, tandemRunners: 0, aventosLifts: 0, handles: 0, shelfPins: 0, minifix: 0, dowels: 0, hangingRods: 0, laundryBaskets: 0 };
+
+    const addPart = (partName, group, matName, thick, lenMm, widMm, qty, edges, grain, note) => {
+      if (lenMm <= 20 || widMm <= 20 || qty <= 0) return;
+      cutParts.push({
+        partName, group, material: matName, thickness: thick,
+        lengthMm: r1(lenMm), widthMm: r1(widMm), qty,
+        edges, grainLock: !!grain, note: note || 'Hücre İç Kurgu'
+      });
+    };
+
+    function walk(node, x0, x1, y0, y1, depth) {
+      const spanW = x1 - x0;
+      const spanH = y1 - y0;
+      if (spanW < 60 || spanH < 60 || depth > 8) return;
+
+      if (node.split === 'V' && Array.isArray(node.children) && node.children.length === 2) {
+        const availW = spanW - T;
+        if (availW < 100) return;
+        const leftW = Math.round(availW * (node.ratio || 0.5));
+        const divX0 = x0 + leftW;
+        const divX1 = divX0 + T;
+        boxes3d.push({ kind: 'divider', x: (divX0 + divX1) / 2, y: (y0 + y1) / 2, z: zCenter, sx: T, sy: spanH, sz: clearD, matRole: 'body', nodeId: node.id });
+        elevCells.push({ kind: 'divider_v', id: node.id, x0: divX0, x1: divX1, y0, y1 });
+        addPart('Hücre Dikey Bölme Dikmesi', 'body', bodyMat.name, T, spanH, clearD, 1, ['0.8', '-', '-', '-'], bodyMat.grain, 'Hücre Bölme');
+        hw.minifix += 4;
+        hw.dowels += 4;
+        walk(node.children[0], x0, divX0, y0, y1, depth + 1);
+        walk(node.children[1], divX1, x1, y0, y1, depth + 1);
+        return;
+      }
+
+      if (node.split === 'H' && Array.isArray(node.children) && node.children.length === 2) {
+        const availH = spanH - T;
+        if (availH < 100) return;
+        const botH = Math.round(availH * (node.ratio || 0.5));
+        const shY0 = y0 + botH;
+        const shY1 = shY0 + T;
+        boxes3d.push({ kind: 'fixed_shelf', x: (x0 + x1) / 2, y: (shY0 + shY1) / 2, z: zCenter, sx: spanW, sy: T, sz: clearD, matRole: 'body', nodeId: node.id });
+        elevCells.push({ kind: 'divider_h', id: node.id, x0, x1, y0: shY0, y1: shY1 });
+        addPart('Hücre Yatay Sabit Tabla', 'body', bodyMat.name, T, spanW, clearD, 1, ['0.8', '-', '-', '-'], bodyMat.grain, 'Sabit Bölme');
+        hw.minifix += 4;
+        hw.dowels += 4;
+        walk(node.children[0], x0, x1, y0, shY0, depth + 1);
+        walk(node.children[1], x0, x1, shY1, y1, depth + 1);
+        return;
+      }
+
+      // Yaprak hücre (Leaf Cell)
+      const content = node.content || 'shelves';
+      const cnt = Math.max(0, Number(node.count != null ? node.count : 2));
+      const dMode = node.doorMode || 'none';
+      const cx = (x0 + x1) / 2;
+      elevCells.push({ kind: 'leaf', id: node.id, x0, x1, y0, y1, content, count: cnt, doorMode: dMode });
+
+      if (content === 'shelves' && cnt > 0) {
+        for (let i = 1; i <= cnt; i++) {
+          const sy = y0 + (spanH / (cnt + 1)) * i;
+          boxes3d.push({ kind: 'shelf', x: cx, y: sy, z: zCenter + 5, sx: spanW - 2, sy: T, sz: clearD - 15, matRole: 'body' });
+        }
+        addPart('Hücre Hareketli Raf', 'body', bodyMat.name, T, spanW - 2, clearD - 15, cnt, ['0.8', '-', '-', '-'], bodyMat.grain, '');
+        hw.shelfPins += cnt * 4;
+      } else if (content === 'hang_single') {
+        const rodY = y1 - Math.min(110, spanH * 0.12);
+        boxes3d.push({ kind: 'rod', x: cx, y: rodY, z: zCenter, sx: spanW - 6, sy: 22, sz: 22, matRole: 'inox' });
+        hw.hangingRods += 1;
+      } else if (content === 'hang_double') {
+        const rod1 = y1 - Math.min(95, spanH * 0.09);
+        const rod2 = y0 + spanH * 0.48;
+        boxes3d.push({ kind: 'rod', x: cx, y: rod1, z: zCenter, sx: spanW - 6, sy: 22, sz: 22, matRole: 'inox' });
+        boxes3d.push({ kind: 'rod', x: cx, y: rod2, z: zCenter, sx: spanW - 6, sy: 22, sz: 22, matRole: 'inox' });
+        hw.hangingRods += 2;
+      } else if (content === 'drawers_inner' || content === 'hang_drawers') {
+        const dCount = Math.max(1, Math.min(6, cnt || 3));
+        const zoneH = content === 'hang_drawers' ? Math.min(spanH * 0.42, dCount * 195) : spanH;
+        const dh = (zoneH - 4 * (dCount + 1)) / dCount;
+        const drDepth = Math.max(220, clearD - 45);
+        for (let i = 0; i < dCount; i++) {
+          const dy = y0 + 4 + dh / 2 + i * (dh + 4);
+          boxes3d.push({ kind: 'inner_drawer', x: cx, y: dy, z: zFront - 35, sx: spanW - 12, sy: Math.max(60, dh - 4), sz: T, matRole: dMode === 'drawer_ext' ? 'door' : 'body' });
+        }
+        if (content === 'hang_drawers') {
+          const capY = y0 + zoneH + T / 2;
+          boxes3d.push({ kind: 'fixed_shelf', x: cx, y: capY, z: zCenter, sx: spanW, sy: T, sz: clearD, matRole: 'body' });
+          addPart('Çekmece Üstü Sabit Tabla', 'body', bodyMat.name, T, spanW, clearD, 1, ['0.8', '-', '-', '-'], bodyMat.grain, '');
+          hw.minifix += 4; hw.dowels += 4;
+          const rodY = y1 - Math.min(95, (spanH - zoneH) * 0.14);
+          boxes3d.push({ kind: 'rod', x: cx, y: rodY, z: zCenter, sx: spanW - 6, sy: 22, sz: 22, matRole: 'inox' });
+          hw.hangingRods += 1;
+        }
+        const frontMat = dMode === 'drawer_ext' ? doorMatLabel : bodyMat.name;
+        const frontGrp = dMode === 'drawer_ext' ? 'door' : 'body';
+        addPart(dMode === 'drawer_ext' ? 'Hücre Dış Çekmece Klapa' : 'Hücre İç Çekmece Klapa', frontGrp, frontMat, T, Math.max(70, dh), spanW - (dMode === 'drawer_ext' ? 4 : 26), dCount, ['2', '2', '2', '2'], false, 'Tandem Ray');
+        addPart('Hücre Çekmece Yanı', 'body', bodyMat.name, T, drDepth, Math.min(165, Math.max(65, dh - 28)), dCount * 2, ['0.8', '-', '-', '-'], false, '');
+        addPart('Hücre Çekmece Tabanı (8mm)', 'back', 'Beyaz MDF Arkalık (8mm)', 8, Math.max(80, spanW - 72), Math.max(80, drDepth - 20), dCount, ['-', '-', '-', '-'], false, '');
+        hw.tandemRunners += dCount;
+        if (dMode === 'drawer_ext') hw.handles += dCount;
+      } else if (content === 'laundry_basket') {
+        boxes3d.push({ kind: 'laundry', x: cx, y: (y0 + y1) / 2, z: zCenter + 15, sx: spanW - 36, sy: spanH - 40, sz: clearD - 50, matRole: 'inox' });
+        hw.laundryBaskets += 1;
+      }
+
+      // Hücre ön kapakları (dMode !== 'none' ve 'drawer_ext' değilse ve dış sürgü kapak yoksa)
+      if (!mod.sliding && dMode !== 'none' && dMode !== 'drawer_ext') {
+        const doorH = spanH - 4;
+        if (dMode === 'double' && spanW >= 240) {
+          const dw = (spanW - 9) / 2;
+          boxes3d.push({ kind: 'cell_door', x: x0 + 3 + dw / 2, y: (y0 + y1) / 2, z: zFront + DT / 2, sx: dw, sy: doorH, sz: DT, matRole: 'door', hinge: 'L' });
+          boxes3d.push({ kind: 'cell_door', x: x1 - 3 - dw / 2, y: (y0 + y1) / 2, z: zFront + DT / 2, sx: dw, sy: doorH, sz: DT, matRole: 'door', hinge: 'R' });
+          addPart('Hücre Kapak Kanadı', 'door', doorMatLabel, DT, doorH, dw, 2, ['2', '2', '2', '2'], doorColor.grain, 'Çift Kapak');
+          const per = doorH > 1300 ? 4 : (doorH > 850 ? 3 : 2);
+          hw.hinges += per * 2;
+          hw.handles += 2;
+        } else if (dMode === 'lift') {
+          const dw = spanW - 4;
+          boxes3d.push({ kind: 'cell_door', x: cx, y: (y0 + y1) / 2, z: zFront + DT / 2, sx: dw, sy: doorH, sz: DT, matRole: 'door', hinge: 'UP' });
+          addPart('Hücre Kalkar/Devrilir Kapak', 'door', doorMatLabel, DT, doorH, dw, 1, ['2', '2', '2', '2'], doorColor.grain, 'Makaslı Kapak');
+          hw.aventosLifts += 1;
+          hw.handles += 1;
+        } else {
+          const dw = spanW - 4;
+          const hSide = dMode === 'right' ? 'R' : 'L';
+          boxes3d.push({ kind: 'cell_door', x: cx, y: (y0 + y1) / 2, z: zFront + DT / 2, sx: dw, sy: doorH, sz: DT, matRole: 'door', hinge: hSide });
+          addPart('Hücre Kapak Kanadı', 'door', doorMatLabel, DT, doorH, dw, 1, ['2', '2', '2', '2'], doorColor.grain, hSide === 'R' ? 'Sağ Menteşe' : 'Sol Menteşe');
+          const per = doorH > 1300 ? 4 : (doorH > 850 ? 3 : 2);
+          hw.hinges += per;
+          hw.handles += 1;
+        }
+      }
+    }
+
+    walk(mod.cellTree, -W / 2 + T, W / 2 - T, T, H - T, 0);
+    return { boxes3d, elevCells, cutParts, hw, innerBounds: { x0: -W / 2 + T, x1: W / 2 - T, y0: T, y1: H - T } };
+  }
+
+  // ============================================================================
+  // 10. ADEKO 3-KADEMELİ ZİNCİR ÖLÇÜLÜ, MENTEŞE ÜÇGENLİ & TESİSAT KOTLU USTA CEPHESİ (MADDE 4)
+  // ============================================================================
+  function buildMasterElevationSVG(project, wallId, unit) {
+    const p = project || {};
+    const u = unit || 'cm';
+    const walls = (p.walls || []).filter((w) => w.renoStatus !== 'demolish');
+    const wall = walls.find((w) => w.id === wallId) || walls[0];
+    if (!wall || !global.ADekoGeometry) {
+      return '<svg viewBox="0 0 760 440"><rect width="760" height="440" fill="#fff"/><text x="380" y="220" text-anchor="middle" fill="#64748b" font-size="13">Cephe çizimi için duvar bulunamadı</text></svg>';
+    }
+    const G = global.ADekoGeometry;
+    const wm = G.wallMetrics(wall);
+    const halfT = (wall.thickness || 150) / 2;
+    const ix1 = wall.x1 + wm.nx * halfT;
+    const iy1 = wall.y1 + wm.ny * halfT;
+    const wallLen = Math.max(800, Math.round(wm.len));
+    const wallH = Math.max(1800, Math.round(wall.height || 2700));
+
+    const padL = 82, padR = 118, padT = 62, padB = 96;
+    const vw = 780, vh = 460;
+    const sc = Math.min((vw - padL - padR) / wallLen, (vh - padT - padB) / wallH);
+    const ox = padL;
+    const oy = padT;
+    const rw = Math.round(wallLen * sc);
+    const rh = Math.round(wallH * sc);
+    const sx = (mmX) => Math.round((ox + mmX * sc) * 10) / 10;
+    const sy = (mmZ) => Math.round((oy + (wallH - mmZ) * sc) * 10) / 10;
+    const fmt = (mm) => {
+      const val = toDisplayUnit(mm, u);
+      return Number.isInteger(val) ? String(val) : val.toFixed(1);
+    };
+    const escX = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    let out = `<svg viewBox="0 0 ${vw} ${vh}" style="width:100%;height:auto;background:#fff;border:1px solid #cbd5e1;border-radius:6px;font-family:system-ui,sans-serif">`;
+    // Başlık
+    out += `<text x="${ox}" y="22" font-size="11.5" font-weight="800" fill="#0f172a">USTA İMALAT &amp; MONTAJ CEPHESİ — ${escX(wall.name || wall.id)} (${formatLength(wallLen, u)} × ${formatLength(wallH, u)})</text>`;
+    // Duvar çerçevesi & zemin çizgisi
+    out += `<rect x="${ox}" y="${oy}" width="${rw}" height="${rh}" fill="#fcfdfd" stroke="#1e293b" stroke-width="1.6"/>`;
+    out += `<line x1="${ox - 24}" y1="${oy + rh}" x2="${ox + rw + 24}" y2="${oy + rh}" stroke="#0f172a" stroke-width="2.4"/>`;
+
+    // Pencere ve Kapılar
+    for (const op of (p.openings || []).filter((o) => o.wallId === wall.id)) {
+      const x = sx(op.offsetMm), w = op.widthMm * sc;
+      const yTop = sy((op.sillMm || 0) + op.heightMm), h = op.heightMm * sc;
+      out += `<rect x="${x}" y="${yTop}" width="${w}" height="${h}" fill="${op.type === 'window' ? '#e0f2fe' : '#f1f5f9'}" stroke="#0284c7" stroke-width="1.3"/>`;
+      if (op.type === 'door') {
+        const right = op.hingeSide === 'R';
+        const hx = right ? x + w : x, oxOpp = right ? x : x + w;
+        out += `<polyline points="${oxOpp},${yTop} ${hx},${yTop + h / 2} ${oxOpp},${yTop + h}" fill="none" stroke="#0284c7" stroke-dasharray="4 3" stroke-width="1"/>`;
+      } else {
+        out += `<line x1="${x + w / 2}" y1="${yTop}" x2="${x + w / 2}" y2="${yTop + h}" stroke="#0284c7" stroke-width="1"/>`;
+      }
+    }
+
+    // Duvardaki Modüller
+    const wallMods = (p.modules || []).filter((m) => m.wallId === wall.id && !m.isDecor).map((m) => {
+      const along = (m.x - ix1) * wm.tx + (m.y - iy1) * wm.ty;
+      return { mod: m, s: Math.max(0, Math.round(along - m.w / 2)), e: Math.round(along + m.w / 2) };
+    }).sort((a, b) => a.s - b.s);
+
+    const drawHingeTriangle = (x0, yTop, w, h, mode) => {
+      if (w < 12 || h < 12) return '';
+      if (mode === 'L') return `<polyline points="${x0 + w},${yTop} ${x0},${yTop + h / 2} ${x0 + w},${yTop + h}" fill="none" stroke="#64748b" stroke-dasharray="3.5 2.5" stroke-width="0.95"/>`;
+      if (mode === 'R') return `<polyline points="${x0},${yTop} ${x0 + w},${yTop + h / 2} ${x0},${yTop + h}" fill="none" stroke="#64748b" stroke-dasharray="3.5 2.5" stroke-width="0.95"/>`;
+      if (mode === 'UP') return `<polyline points="${x0},${yTop + h} ${x0 + w / 2},${yTop} ${x0 + w},${yTop + h}" fill="none" stroke="#64748b" stroke-dasharray="3.5 2.5" stroke-width="0.95"/>`;
+      return '';
+    };
+
+    for (const it of wallMods) {
+      const m = it.mod;
+      const x = sx(it.s), w = m.w * sc;
+      const yBot = sy(m.z || 0), h = m.h * sc, yTop = yBot - h;
+      const isUp = (m.z || 0) >= 1100;
+      out += `<rect x="${x}" y="${yTop}" width="${w}" height="${h}" fill="${isUp ? '#f8fafc' : '#f1f5f3'}" stroke="#0f172a" stroke-width="1.3"/>`;
+      if (m.hasPlinth && (m.z || 0) > 0) {
+        out += `<rect x="${x}" y="${yBot}" width="${w}" height="${(m.z || 100) * sc}" fill="#cbd5e1" stroke="#475569" stroke-width="0.8"/>`;
+      }
+      // Kolon/Kiriş Kertme taraması
+      for (const n of m.notches || []) {
+        const nx = sx(it.s + m.w / 2 + n.u0), nw = n.widthMm * sc;
+        const nz0 = n.z0LocalMm != null ? n.z0LocalMm : 0;
+        const nz1 = n.z1LocalMm != null ? n.z1LocalMm : m.h;
+        const nyT = sy((m.z || 0) + nz1), nh = (nz1 - nz0) * sc;
+        out += `<rect x="${nx}" y="${nyT}" width="${nw}" height="${nh}" fill="rgba(245,158,11,0.22)" stroke="#d97706" stroke-dasharray="3 2" stroke-width="1.1"/>`;
+      }
+
+      // Hücre Bazlı Kurgu veya Standart Kapak/Çekmece Menteşe Üçgenleri
+      if (m.cellTree) {
+        const ct = compileCellTree(m, p);
+        if (ct) {
+          for (const ec of ct.elevCells) {
+            const cx0 = sx(it.s + m.w / 2 + ec.x0), cw = (ec.x1 - ec.x0) * sc;
+            const cyT = sy((m.z || 0) + ec.y1), ch = (ec.y1 - ec.y0) * sc;
+            if (ec.kind === 'divider_v' || ec.kind === 'divider_h') {
+              out += `<rect x="${cx0}" y="${cyT}" width="${Math.max(1.2, cw)}" height="${Math.max(1.2, ch)}" fill="#94a3b8"/>`;
+            } else if (ec.kind === 'leaf') {
+              if (ec.doorMode === 'double') {
+                out += `<line x1="${cx0 + cw / 2}" y1="${cyT}" x2="${cx0 + cw / 2}" y2="${cyT + ch}" stroke="#475569" stroke-width="0.9"/>`;
+                out += drawHingeTriangle(cx0, cyT, cw / 2, ch, 'L') + drawHingeTriangle(cx0 + cw / 2, cyT, cw / 2, ch, 'R');
+              } else if (ec.doorMode === 'left' || ec.doorMode === 'right') {
+                out += drawHingeTriangle(cx0, cyT, cw, ch, ec.doorMode === 'right' ? 'R' : 'L');
+              } else if (ec.doorMode === 'lift') {
+                out += drawHingeTriangle(cx0, cyT, cw, ch, 'UP');
+              } else if (ec.doorMode === 'drawer_ext') {
+                const dc = Math.max(1, ec.count || 2), dh = ch / dc;
+                for (let k = 1; k < dc; k++) out += `<line x1="${cx0}" y1="${cyT + k * dh}" x2="${cx0 + cw}" y2="${cyT + k * dh}" stroke="#475569" stroke-width="0.9"/>`;
+              }
+            }
+          }
+        }
+      } else if (m.drawerCount > 0 && !m.doorCount) {
+        const dh = h / m.drawerCount;
+        for (let i = 0; i < m.drawerCount; i++) {
+          if (i > 0) out += `<line x1="${x}" y1="${yTop + i * dh}" x2="${x + w}" y2="${yTop + i * dh}" stroke="#475569" stroke-width="1"/>`;
+          out += `<line x1="${x + w * 0.36}" y1="${yTop + (i + 0.5) * dh}" x2="${x + w * 0.64}" y2="${yTop + (i + 0.5) * dh}" stroke="#334155" stroke-width="1.4"/>`;
+        }
+      } else if (m.liftDoor) {
+        out += `<line x1="${x}" y1="${yTop + h / 2}" x2="${x + w}" y2="${yTop + h / 2}" stroke="#475569" stroke-width="1"/>`;
+        out += drawHingeTriangle(x, yTop, w, h, 'UP');
+      } else if (m.sliding && m.doorCount >= 2) {
+        out += `<line x1="${x + w / 2}" y1="${yTop}" x2="${x + w / 2}" y2="${yBot}" stroke="#475569" stroke-width="1"/>`;
+        out += `<text x="${x + w * 0.25}" y="${yTop + h / 2}" text-anchor="middle" font-size="10" fill="#475569">→</text><text x="${x + w * 0.75}" y="${yTop + h / 2}" text-anchor="middle" font-size="10" fill="#475569">←</text>`;
+      } else if (m.doorCount >= 2) {
+        const dw = w / m.doorCount;
+        for (let i = 0; i < m.doorCount; i++) {
+          if (i > 0) out += `<line x1="${x + i * dw}" y1="${yTop}" x2="${x + i * dw}" y2="${yBot}" stroke="#475569" stroke-width="1"/>`;
+          out += drawHingeTriangle(x + i * dw, yTop, dw, h, i % 2 === 0 ? 'L' : 'R');
+        }
+      } else if (m.doorCount === 1) {
+        out += drawHingeTriangle(x, yTop, w, h, m.hingeSide === 'R' ? 'R' : 'L');
+      }
+
+      out += `<text x="${x + w / 2}" y="${yTop + h / 2 + 3}" text-anchor="middle" font-size="8.5" font-weight="800" fill="#0f172a">${escX(m.code)}</text>`;
+    }
+
+    // Tesisat Eksen & Kot Balonları (SU / PRZ / GAZ / BACA)
+    for (const mp of (p.mepPoints || []).filter((x) => x.wallId === wall.id)) {
+      const mx = sx(mp.offsetMm), my = sy(mp.zMm || 520);
+      const col = mp.type === 'water' ? '#0284c7' : (mp.type === 'gas' || mp.type === 'flue' ? '#ea580c' : '#16a34a');
+      const tag = mp.type === 'water' ? 'SU' : (mp.type === 'gas' ? 'GAZ' : (mp.type === 'flue' ? 'BACA' : 'PRZ'));
+      out += `<circle cx="${mx}" cy="${my}" r="6.5" fill="${col}" stroke="#fff" stroke-width="1.2"/>`;
+      out += `<text x="${mx}" y="${my + 2.5}" text-anchor="middle" font-size="6.2" font-weight="800" fill="#fff">${tag}</text>`;
+      out += `<rect x="${mx - 31}" y="${my - 20}" width="62" height="11" rx="3" fill="rgba(255,255,255,0.92)" stroke="${col}" stroke-width="0.7"/>`;
+      out += `<text x="${mx}" y="${my - 12}" text-anchor="middle" font-size="6.8" font-weight="700" fill="${col}">X:${fmt(mp.offsetMm)} Z:${fmt(mp.zMm || 520)}</text>`;
+    }
+
+    // 3-KADEMELİ YATAY ZİNCİR ÖLÇÜLENDİRME (Alt Kademe 1: Modül Tekil, Kademe 2: Grup Toplamı, Kademe 3: Tam Duvar)
+    const drawHChain = (xA, xB, yLine, labelTxt, color) => {
+      if (xB - xA < 6) return;
+      out += `<line x1="${xA}" y1="${yLine}" x2="${xB}" y2="${yLine}" stroke="${color}" stroke-width="1"/>`;
+      out += `<line x1="${xA}" y1="${yLine - 4}" x2="${xA}" y2="${yLine + 4}" stroke="${color}" stroke-width="1.1"/>`;
+      out += `<line x1="${xB}" y1="${yLine - 4}" x2="${xB}" y2="${yLine + 4}" stroke="${color}" stroke-width="1.1"/>`;
+      out += `<text x="${(xA + xB) / 2}" y="${yLine - 3}" text-anchor="middle" font-size="8" font-weight="700" fill="${color}">${escX(labelTxt)}</text>`;
+    };
+
+    const baseMods = wallMods.filter((x) => (x.mod.z || 0) < 1100);
+    const yC1 = oy + rh + 22, yC2 = oy + rh + 44, yC3 = oy + rh + 66;
+    for (const bm of baseMods) {
+      drawHChain(sx(bm.s), sx(bm.e), yC1, fmt(bm.mod.w), '#0f766e');
+    }
+    if (baseMods.length) {
+      const minS = Math.min(...baseMods.map((b) => b.s));
+      const maxE = Math.max(...baseMods.map((b) => b.e));
+      if (minS > 20) drawHChain(sx(0), sx(minS), yC2, fmt(minS), '#64748b');
+      drawHChain(sx(minS), sx(maxE), yC2, `Grup: ${fmt(maxE - minS)}`, '#1d4ed8');
+      if (wallLen - maxE > 20) drawHChain(sx(maxE), sx(wallLen), yC2, fmt(wallLen - maxE), '#64748b');
+    }
+    drawHChain(sx(0), sx(wallLen), yC3, `Tam Duvar: ${formatLength(wallLen, u)}`, '#0f172a');
+
+    // Üst Dolap Zincir Ölçüsü (Tavan Üstü)
+    const upMods = wallMods.filter((x) => (x.mod.z || 0) >= 1100);
+    for (const um of upMods) {
+      drawHChain(sx(um.s), sx(um.e), oy - 12, fmt(um.mod.w), '#1e40af');
+    }
+
+    // SAĞ DİKEY KOT ZİNCİRİ (Baza + Alt Gövde + Tezgah + Ara + Üst Gövde + Tavan Boşluğu)
+    const vx1 = ox + rw + 26, vx2 = ox + rw + 68;
+    const drawVChain = (zA, zB, xLine, lbl, col) => {
+      if (zB - zA < 35) return;
+      const y1 = sy(zB), y2 = sy(zA);
+      out += `<line x1="${xLine}" y1="${y1}" x2="${xLine}" y2="${y2}" stroke="${col}" stroke-width="1"/>`;
+      out += `<line x1="${xLine - 4}" y1="${y1}" x2="${xLine + 4}" y2="${y1}" stroke="${col}" stroke-width="1.1"/>`;
+      out += `<line x1="${xLine - 4}" y1="${y2}" x2="${xLine + 4}" y2="${y2}" stroke="${col}" stroke-width="1.1"/>`;
+      out += `<text x="${xLine + 6}" y="${(y1 + y2) / 2 + 3}" font-size="7.8" font-weight="700" fill="${col}">${escX(lbl)}</text>`;
+    };
+    const stdTicks = [0, 100, 820, 858, 1450, 2170, wallH].filter((z) => z <= wallH);
+    for (let i = 0; i < stdTicks.length - 1; i++) {
+      drawVChain(stdTicks[i], stdTicks[i + 1], vx1, fmt(stdTicks[i + 1] - stdTicks[i]), '#0369a1');
+    }
+    drawVChain(0, wallH, vx2, formatLength(wallH, u), '#0f172a');
+
+    out += '</svg>';
+    return out;
+  }
+
+  // ============================================================================
+  // 11. DWG / DXF OTOMATİK ALTLIK ÇEVİRİCİ KÖPRÜSÜ (MADDE 7)
+  // ============================================================================
+  async function convertOrExtractDwgToDxf(file) {
+    const buf = await file.arrayBuffer();
+    // 1. Önce sunucudaki LibreDWG / ODA / Python dönüştürücü uç noktasını dene
+    try {
+      const res = await global.fetch('/api/cad/convert-dwg', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || 'plan.dwg') },
+        body: buf
+      });
+      if (res && res.ok) {
+        const data = await res.json();
+        if (data && data.dxf) return { ok: true, dxf: data.dxf, source: data.engine || 'server' };
+      }
+    } catch (_e) { /* sunucu dışı önizlemede istemci ayrıştırıcıya düş */ }
+
+    // 2. Dosya metin tabanlı DXF veya gömülü ASCII koordinat içeriyorsa doğrudan yakala
+    const txt = new TextDecoder('latin1').decode(buf);
+    if (txt.includes('SECTION') && txt.includes('ENTITIES')) {
+      return { ok: true, dxf: txt, source: 'ascii_dxf' };
+    }
+    const verMatch = txt.slice(0, 12).match(/^AC10(\d{2})/);
+    const verLabel = verMatch ? `AutoCAD DWG (AC10${verMatch[1]})` : 'Binary DWG';
+    return {
+      ok: false,
+      version: verLabel,
+      message: `${verLabel} ikili dosya algılandı. Canlı sunucuda LibreDWG (dwg2dxf) paketi kurulduğunda otomatik çevrilir veya AutoCAD'den DXF (R2000/R2013) olarak kaydedip doğrudan açabilirsiniz.`
+    };
+  }
+
   global.BudekaProSuite = {
     UNIT_FACTORS,
     toDisplayUnit,
@@ -1282,6 +2127,18 @@
     flipOpeningSwing,
     addArchitecturalElement,
     computeSolarDirection,
-    auditArchitecturalErgonomics
+    auditArchitecturalErgonomics,
+    setWallRenovationStatus,
+    computeRenovationSummary,
+    transferRenovationToWorkItems,
+    applyAutoBathroomLayout,
+    applyAutoFurnitureLayout,
+    createCellPreset,
+    splitCabinetCell,
+    unsplitCabinetCell,
+    updateCabinetCell,
+    compileCellTree,
+    buildMasterElevationSVG,
+    convertOrExtractDwgToDxf
   };
 })(typeof window !== 'undefined' ? window : globalThis);

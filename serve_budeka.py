@@ -54,6 +54,24 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
         if not origin or self.headers.get('Origin')!=origin:
             return self._asset_json(403,{'error':'Aynı kaynak gerekli'})
         path=urlsplit(self.path).path
+        if path=='/api/cad/convert-dwg':
+            import shutil, subprocess, tempfile
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+            except ValueError:
+                return self._asset_json(400,{'error':'DWG boyutu geçersiz'})
+            if not 16<=n<=50*1024*1024:return self._asset_json(400,{'error':'DWG boyutu geçersiz'})
+            raw_dwg=self.rfile.read(n)
+            dwg2dxf_bin=shutil.which('dwg2dxf')
+            if dwg2dxf_bin:
+                with tempfile.TemporaryDirectory() as td:
+                    in_p=Path(td)/'input.dwg';out_p=Path(td)/'input.dxf'
+                    in_p.write_bytes(raw_dwg)
+                    subprocess.run([dwg2dxf_bin,'-o',str(out_p),str(in_p)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=25,check=False)
+                    if out_p.is_file():
+                        return self._asset_json(200,{'ok':True,'engine':'libredwg','dxf':out_p.read_text(encoding='latin1',errors='ignore')})
+                return self._asset_json(422,{'error':'DWG dosyası DXF formatına çevrilemedi'})
+            return self._asset_json(501,{'error':'Sunucuda libreDWG (apt install libredwg-tools) kurulu değil'})
         if path=='/api/render/cycles':
             if self.headers.get('Content-Type')!='model/gltf-binary':return self._asset_json(415,{'error':'GLB gerekli'})
             try:
@@ -95,6 +113,7 @@ class HostedStudioHandler(StudioHandler, team.BudekaHandler):
     """Expose the studio and team API on the same public origin."""
     login_slots = threading.BoundedSemaphore(4)
     render_slots = threading.BoundedSemaphore(1)
+    dwg_slots = threading.BoundedSemaphore(2)
     public_files = re.compile(
         r'/(?:src/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:css|js)'
         r'|assets/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:png|glb))'
@@ -171,6 +190,13 @@ class HostedStudioHandler(StudioHandler, team.BudekaHandler):
                 self.login_slots.release()
         if path in self.shared_routes or path.startswith('/api/projects/'):
             return self.dispatch('POST')
+        if path == '/api/cad/convert-dwg':
+            if not self.dwg_slots.acquire(blocking=False):
+                return self._asset_json(429, {'error':'Başka bir DWG dönüşümü sürüyor'})
+            try:
+                return super().do_POST()
+            finally:
+                self.dwg_slots.release()
         if path not in ('/api/render/cycles', '/api/assets/install', '/api/assets/catalog'):
             return self._asset_json(404, {'error':'İşlem yok'})
         try:

@@ -69,6 +69,16 @@
       }
       const notchNote = noteParts.join(' · ');
 
+      // Gerçek Kolon / Kiriş Kertme Ölçü Hesabı (Madde 1)
+      const hasNotch = notches.length > 0;
+      const leftNotch = notches.find((n) => n.touchesLeft || n.u0 <= -mod.w / 2 + 25);
+      const rightNotch = notches.find((n) => n.touchesRight || n.u1 >= mod.w / 2 - 25);
+      const maxNotchD = hasNotch ? Math.max(...notches.map((n) => n.depthMm || 0)) : 0;
+      const totalNotchW = hasNotch ? Math.min(mod.w - 120, notches.reduce((s, n) => s + (n.widthMm || 0), 0)) : 0;
+      const cellCompiled = (mod.cellTree && global.BudekaProSuite?.compileCellTree)
+        ? global.BudekaProSuite.compileCellTree(mod, project)
+        : null;
+
       if (mod.appliance !== 'fridge_cabinet') {
         if (mod.carcassConfig && global.BudekaProSuite) {
           const cg = global.BudekaProSuite.computeCarcassGeometry(mod, project.companySettings);
@@ -80,53 +90,86 @@
             pt.backGrooveMm = cg.cfg.backGrooveMm;
             pt.backThickMm = cg.BT;
             pt.cncVars = Object.assign({}, cg.cfg.cncVars);
+            pt.drawerCount = mod.drawerCount || 0;
           };
-          pushPart(mod, 'Yan Dikme', 'body', bodyMat.name, T, cg.sideH, cg.bodyD, 2, ['0.8', '0.8', '0.8', '-'], bodyMat.grain, bLabel);
-          attachCarcassMeta(parts[parts.length - 1]);
-          if ((mod.dividerCount || 0) > 0) {
-            pushPart(mod, 'Dikey Ara Bölme', 'body', bodyMat.name, T, cg.innerH, cg.dividerDepth, mod.dividerCount, ['0.8', '-', '-', '-'], bodyMat.grain, '');
+          if (!hasNotch) {
+            pushPart(mod, 'Yan Dikme', 'body', bodyMat.name, T, cg.sideH, cg.bodyD, 2, ['0.8', '0.8', '0.8', '-'], bodyMat.grain, bLabel);
+            attachCarcassMeta(parts[parts.length - 1]);
+          } else {
+            const lD = Math.max(80, cg.bodyD - (leftNotch ? leftNotch.depthMm : 0));
+            const rD = Math.max(80, cg.bodyD - (rightNotch ? rightNotch.depthMm : 0));
+            pushPart(mod, leftNotch ? 'Sol Yan Dikme (Kertmeli)' : 'Sol Yan Dikme', 'body', bodyMat.name, T, cg.sideH, lD, 1, ['0.8', '0.8', '0.8', '-'], bodyMat.grain, bLabel);
+            attachCarcassMeta(parts[parts.length - 1]); if (leftNotch) parts[parts.length - 1].notchSpec = leftNotch;
+            pushPart(mod, rightNotch ? 'Sağ Yan Dikme (Kertmeli)' : 'Sağ Yan Dikme', 'body', bodyMat.name, T, cg.sideH, rD, 1, ['0.8', '0.8', '0.8', '-'], bodyMat.grain, bLabel);
+            attachCarcassMeta(parts[parts.length - 1]); if (rightNotch) parts[parts.length - 1].notchSpec = rightNotch;
+          }
+          const effBodyD = hasNotch ? Math.max(100, cg.bodyD - maxNotchD) : cg.bodyD;
+          if (!cellCompiled && (mod.dividerCount || 0) > 0) {
+            pushPart(mod, 'Dikey Ara Bölme', 'body', bodyMat.name, T, cg.innerH, Math.max(80, effBodyD - 20), mod.dividerCount, ['0.8', '-', '-', '-'], bodyMat.grain, '');
             attachCarcassMeta(parts[parts.length - 1]);
           }
-          pushPart(mod, 'Alt Tabla', 'body', bodyMat.name, T, cg.bottomW, cg.bodyD, 1, ['0.8', '-', '-', '-'], bodyMat.grain, bLabel);
+          pushPart(mod, hasNotch ? 'Alt Tabla (Kertmeli)' : 'Alt Tabla', 'body', bodyMat.name, T, cg.bottomW, effBodyD, 1, ['0.8', '-', '-', '-'], bodyMat.grain, bLabel);
           attachCarcassMeta(parts[parts.length - 1]);
           if (mod.topRailOnly) {
             pushPart(mod, 'Üst Kayıt (Ön/Arka)', 'body', bodyMat.name, T, cg.topW, 100, 2, ['0.8', '0.8', '-', '-'], false, '');
             attachCarcassMeta(parts[parts.length - 1]);
           } else {
-            pushPart(mod, 'Üst Tabla', 'body', bodyMat.name, T, cg.topW, cg.bodyD, 1, ['0.8', '-', '-', '-'], bodyMat.grain, bLabel);
+            pushPart(mod, hasNotch ? 'Üst Tabla (Kertmeli)' : 'Üst Tabla', 'body', bodyMat.name, T, cg.topW, effBodyD, 1, ['0.8', '-', '-', '-'], bodyMat.grain, bLabel);
             attachCarcassMeta(parts[parts.length - 1]);
           }
-          if (cg.cfg.backType !== 'yok' && cg.backW > 0 && cg.backH > 0) {
-            pushPart(mod, `Arkalık (${cg.BT}mm · ${cg.cfg.backType.toUpperCase()})`, 'back', `Beyaz MDF Arkalık (${cg.BT}mm)`, cg.BT, cg.backH, cg.backW, 1, ['-', '-', '-', '-'], false, bLabel);
+          if (hasNotch) {
+            for (const n of notches) {
+              const nh = Math.max(120, n.zOverlapMm || cg.innerH);
+              if (n.depthMm >= 35) pushPart(mod, `Kertme İç Kör Dikme (${n.colLabel})`, 'body', bodyMat.name, T, nh, n.depthMm, 1, ['0.8', '-', '-', '-'], bodyMat.grain, 'Kolon/Kiriş Kertme Kapama');
+              if (n.widthMm >= 35) pushPart(mod, `Kertme Arka Kapama (${n.colLabel})`, 'body', bodyMat.name, T, nh, n.widthMm, 1, ['0.8', '-', '-', '-'], bodyMat.grain, 'Kolon/Kiriş Kertme Kapama');
+            }
           }
-          if ((mod.shelfCount || 0) > 0) {
-            pushPart(mod, 'Hareketli İç Raf', 'body', bodyMat.name, T, cg.innerW - 2, cg.shelfDepth, mod.shelfCount, ['0.8', '-', '-', '-'], bodyMat.grain, '');
+          if (cg.cfg.backType !== 'yok' && cg.backW > 0 && cg.backH > 0) {
+            const effBackW = hasNotch ? Math.max(100, cg.backW - totalNotchW) : cg.backW;
+            pushPart(mod, `Arkalık (${cg.BT}mm · ${cg.cfg.backType.toUpperCase()}${hasNotch ? ' · KERTMELİ' : ''})`, 'back', `Beyaz MDF Arkalık (${cg.BT}mm)`, cg.BT, cg.backH, effBackW, 1, ['-', '-', '-', '-'], false, bLabel);
+          }
+          if (!cellCompiled && (mod.shelfCount || 0) > 0) {
+            const effShelfD = hasNotch ? Math.max(80, effBodyD - 20) : cg.shelfDepth;
+            pushPart(mod, hasNotch ? 'Hareketli İç Raf (Kertmeli)' : 'Hareketli İç Raf', 'body', bodyMat.name, T, cg.innerW - 2, effShelfD, mod.shelfCount, ['0.8', '-', '-', '-'], bodyMat.grain, '');
           }
         } else {
           const topOverSide = (project.companySettings && project.companySettings.joineryRule) === 'TOP_OVER_SIDE';
           const sideH = topOverSide ? mod.h - BOARD_T * 2 : mod.h;
           const horizW = topOverSide ? mod.w : innerW;
-          // Yan dikmeler
-          pushPart(mod, 'Yan Dikme', 'body', bodyMat.name, BOARD_T, sideH, bodyD, 2, ['0.8', '0.8', '0.8', '-'], bodyMat.grain, notchNote);
-          // Dikey ara bölmeler (gardırop/özel modül)
-          if ((mod.dividerCount || 0) > 0) {
-            pushPart(mod, 'Dikey Ara Bölme', 'body', bodyMat.name, BOARD_T, mod.h - BOARD_T * 2, bodyD - 20, mod.dividerCount, ['0.8', '-', '-', '-'], bodyMat.grain, '');
+          const effBodyD = hasNotch ? Math.max(100, bodyD - maxNotchD) : bodyD;
+          if (!hasNotch) {
+            pushPart(mod, 'Yan Dikme', 'body', bodyMat.name, BOARD_T, sideH, bodyD, 2, ['0.8', '0.8', '0.8', '-'], bodyMat.grain, notchNote);
+            parts[parts.length - 1].drawerCount = mod.drawerCount || 0;
+          } else {
+            const lD = Math.max(80, bodyD - (leftNotch ? leftNotch.depthMm : 0));
+            const rD = Math.max(80, bodyD - (rightNotch ? rightNotch.depthMm : 0));
+            pushPart(mod, leftNotch ? 'Sol Yan Dikme (Kertmeli)' : 'Sol Yan Dikme', 'body', bodyMat.name, BOARD_T, sideH, lD, 1, ['0.8', '0.8', '0.8', '-'], bodyMat.grain, notchNote);
+            parts[parts.length - 1].drawerCount = mod.drawerCount || 0; if (leftNotch) parts[parts.length - 1].notchSpec = leftNotch;
+            pushPart(mod, rightNotch ? 'Sağ Yan Dikme (Kertmeli)' : 'Sağ Yan Dikme', 'body', bodyMat.name, BOARD_T, sideH, rD, 1, ['0.8', '0.8', '0.8', '-'], bodyMat.grain, notchNote);
+            parts[parts.length - 1].drawerCount = mod.drawerCount || 0; if (rightNotch) parts[parts.length - 1].notchSpec = rightNotch;
           }
-          // Alt tabla
-          pushPart(mod, 'Alt Tabla', 'body', bodyMat.name, BOARD_T, horizW, bodyD, 1, ['0.8', '-', '-', '-'], bodyMat.grain, notchNote);
-          // Üst tabla / kayıtlar
+          if (!cellCompiled && (mod.dividerCount || 0) > 0) {
+            pushPart(mod, 'Dikey Ara Bölme', 'body', bodyMat.name, BOARD_T, mod.h - BOARD_T * 2, Math.max(80, effBodyD - 20), mod.dividerCount, ['0.8', '-', '-', '-'], bodyMat.grain, '');
+          }
+          pushPart(mod, hasNotch ? 'Alt Tabla (Kertmeli)' : 'Alt Tabla', 'body', bodyMat.name, BOARD_T, horizW, effBodyD, 1, ['0.8', '-', '-', '-'], bodyMat.grain, notchNote);
           if (mod.topRailOnly) {
             pushPart(mod, 'Üst Kayıt (Ön/Arka)', 'body', bodyMat.name, BOARD_T, horizW, 100, 2, ['0.8', '0.8', '-', '-'], false, '');
           } else {
-            pushPart(mod, 'Üst Tabla', 'body', bodyMat.name, BOARD_T, horizW, bodyD, 1, ['0.8', '-', '-', '-'], bodyMat.grain, notchNote);
+            pushPart(mod, hasNotch ? 'Üst Tabla (Kertmeli)' : 'Üst Tabla', 'body', bodyMat.name, BOARD_T, horizW, effBodyD, 1, ['0.8', '-', '-', '-'], bodyMat.grain, notchNote);
           }
-          // Arkalık 8mm
+          if (hasNotch) {
+            for (const n of notches) {
+              const nh = Math.max(120, n.zOverlapMm || (mod.h - BOARD_T * 2));
+              if (n.depthMm >= 35) pushPart(mod, `Kertme İç Kör Dikme (${n.colLabel})`, 'body', bodyMat.name, BOARD_T, nh, n.depthMm, 1, ['0.8', '-', '-', '-'], bodyMat.grain, 'Kolon/Kiriş Kertme Kapama');
+              if (n.widthMm >= 35) pushPart(mod, `Kertme Arka Kapama (${n.colLabel})`, 'body', bodyMat.name, BOARD_T, nh, n.widthMm, 1, ['0.8', '-', '-', '-'], bodyMat.grain, 'Kolon/Kiriş Kertme Kapama');
+            }
+          }
           if (mod.hasBack !== false) {
-            pushPart(mod, 'Arkalık (8mm)', 'back', 'Beyaz MDF Arkalık (8mm)', BACK_T, mod.h - 14, mod.w - 14, 1, ['-', '-', '-', '-'], false, notchNote);
+            const effBackW = hasNotch ? Math.max(100, mod.w - 14 - totalNotchW) : (mod.w - 14);
+            pushPart(mod, hasNotch ? 'Arkalık (8mm · Kertmeli)' : 'Arkalık (8mm)', 'back', 'Beyaz MDF Arkalık (8mm)', BACK_T, mod.h - 14, effBackW, 1, ['-', '-', '-', '-'], false, notchNote);
           }
-          // İç Raflar
-          if ((mod.shelfCount || 0) > 0) {
-            pushPart(mod, 'Hareketli İç Raf', 'body', bodyMat.name, BOARD_T, innerW - 2, bodyD - 30, mod.shelfCount, ['0.8', '-', '-', '-'], bodyMat.grain, '');
+          if (!cellCompiled && (mod.shelfCount || 0) > 0) {
+            pushPart(mod, hasNotch ? 'Hareketli İç Raf (Kertmeli)' : 'Hareketli İç Raf', 'body', bodyMat.name, BOARD_T, innerW - 2, Math.max(80, effBodyD - 30), mod.shelfCount, ['0.8', '-', '-', '-'], bodyMat.grain, '');
           }
         }
       } else {
@@ -135,31 +178,72 @@
         pushPart(mod, 'Üst Dolap Alt/Üst Tabla', 'body', bodyMat.name, BOARD_T, innerW, mod.d - BOARD_T, 2, ['0.8', '-', '-', '-'], bodyMat.grain, '');
       }
 
-      // Kapaklar
-      if ((mod.doorCount || 0) > 0 && !mod.openShelf) {
-        const doorLabel = `${doorColor.name} (${doorStyle.name.split(' ')[0]})`;
-        let doorH = mod.h - 4;
-        if (mod.appliance === 'fridge_cabinet') doorH = mod.h - 1740;
-        if (mod.appliance === 'tall_oven_mw') doorH = mod.h - 1780;
-        if (mod.liftDoor) {
-          pushPart(mod, 'Kalkar Çift Kapak', 'door', doorLabel, BOARD_T, doorH / 2 - 3, mod.w - 4, 2, ['2', '2', '2', '2'], doorColor.grain, 'Aventos HF');
-        } else if (mod.sliding) {
+      // Hücre Bazlı İç Kurgu (Madde 2) aktifse hücre parçalarını bas!
+      if (cellCompiled) {
+        for (const cp of cellCompiled.cutParts) {
+          pushPart(mod, cp.partName, cp.group, cp.material, cp.thickness, cp.lengthMm, cp.widthMm, cp.qty, cp.edges, cp.grainLock, cp.note);
+          if (cp.group === 'door' && style.doorStyleId && style.doorStyleId !== 'flat') {
+            parts[parts.length - 1].doorProfileRouted = true;
+          }
+        }
+        // Dış sürgü kapak varsa dış sürgü kanatlarını da bas
+        if (mod.sliding && (mod.doorCount || 0) >= 2) {
+          const doorLabel = `${doorColor.name} (${doorStyle.name.split(' ')[0]})`;
           const dw = mod.w / mod.doorCount + 22;
           pushPart(mod, 'Sürgü Kapak Kanadı', 'door', doorLabel, BOARD_T, mod.h - 35, dw, mod.doorCount, ['2', '2', '2', '2'], doorColor.grain, 'Alüminyum Ray');
-        } else {
-          const dw = (mod.w - 3 * (mod.doorCount + 1)) / mod.doorCount;
-          pushPart(mod, 'Dolap Kapağı', 'door', doorLabel, BOARD_T, doorH, dw, mod.doorCount, ['2', '2', '2', '2'], doorColor.grain, '');
+        }
+      } else {
+        // Standart Kapaklar
+        if ((mod.doorCount || 0) > 0 && !mod.openShelf) {
+          const doorLabel = `${doorColor.name} (${doorStyle.name.split(' ')[0]})`;
+          let doorH = mod.h - 4;
+          if (mod.appliance === 'fridge_cabinet') doorH = mod.h - 1740;
+          if (mod.appliance === 'tall_oven_mw') doorH = mod.h - 1780;
+          if (mod.liftDoor) {
+            pushPart(mod, 'Kalkar Çift Kapak', 'door', doorLabel, BOARD_T, doorH / 2 - 3, mod.w - 4, 2, ['2', '2', '2', '2'], doorColor.grain, 'Aventos HF');
+          } else if (mod.sliding) {
+            const dw = mod.w / mod.doorCount + 22;
+            pushPart(mod, 'Sürgü Kapak Kanadı', 'door', doorLabel, BOARD_T, mod.h - 35, dw, mod.doorCount, ['2', '2', '2', '2'], doorColor.grain, 'Alüminyum Ray');
+          } else {
+            const dw = (mod.w - 3 * (mod.doorCount + 1)) / mod.doorCount;
+            pushPart(mod, 'Dolap Kapağı', 'door', doorLabel, BOARD_T, doorH, dw, mod.doorCount, ['2', '2', '2', '2'], doorColor.grain, '');
+            if (style.doorStyleId && ['shaker', 'grooved', 'louver'].includes(style.doorStyleId)) {
+              parts[parts.length - 1].doorProfileRouted = true;
+            }
+          }
+        }
+
+        // Standart Çekmeceler
+        if ((mod.drawerCount || 0) > 0 && mod.doorCount === 0) {
+          const doorLabel = `${doorColor.name} (${doorStyle.name.split(' ')[0]})`;
+          const dc = mod.drawerCount;
+          const dh = (mod.h - 4 * (dc + 1)) / dc;
+          const effBoxD = Math.max(200, (hasNotch ? bodyD - maxNotchD : bodyD) - 60);
+          pushPart(mod, 'Çekmece Klapa (Ön)', 'door', doorLabel, BOARD_T, dh, mod.w - 4, dc, ['2', '2', '2', '2'], doorColor.grain, '');
+          pushPart(mod, 'Çekmece Yanları', 'body', bodyMat.name, BOARD_T, effBoxD, Math.min(180, dh - 35), dc * 2, ['0.8', '-', '-', '-'], false, '');
+          pushPart(mod, 'Çekmece Tabanı (8mm)', 'back', 'Beyaz MDF Arkalık (8mm)', BACK_T, innerW - 70, Math.max(160, effBoxD - 20), dc, ['-', '-', '-', '-'], false, '');
         }
       }
+    }
 
-      // Çekmeceler
-      if ((mod.drawerCount || 0) > 0 && mod.doorCount === 0) {
-        const doorLabel = `${doorColor.name} (${doorStyle.name.split(' ')[0]})`;
-        const dc = mod.drawerCount;
-        const dh = (mod.h - 4 * (dc + 1)) / dc;
-        pushPart(mod, 'Çekmece Klapa (Ön)', 'door', doorLabel, BOARD_T, dh, mod.w - 4, dc, ['2', '2', '2', '2'], doorColor.grain, '');
-        pushPart(mod, 'Çekmece Yanları', 'body', bodyMat.name, BOARD_T, bodyD - 60, Math.min(180, dh - 35), dc * 2, ['0.8', '-', '-', '-'], false, '');
-        pushPart(mod, 'Çekmece Tabanı (8mm)', 'back', 'Beyaz MDF Arkalık (8mm)', BACK_T, innerW - 70, bodyD - 80, dc, ['-', '-', '-', '-'], false, '');
+    // Görünen Yan Bitiş Panelleri (18mm Kapak Rengi — Madde 3)
+    if (Array.isArray(project.walls) && project.walls.length > 0 && global.ADekoGeometry?.buildAutoAssemblies) {
+      const asm = global.ADekoGeometry.buildAutoAssemblies(project);
+      const doorLabel = `${doorColor.name} (${doorStyle.name.split(' ')[0]})`;
+      for (const ep of asm.endPanels || []) {
+        pushPart(
+          { id: ep.id, code: 'YAN-PNL', name: 'Görünen Yan Bitiş Paneli' },
+          `Görünen Yan Bitiş Paneli (${ep.side})`,
+          'door',
+          doorLabel,
+          BOARD_T,
+          ep.h,
+          ep.d,
+          1,
+          ['2', '2', '2', '2'],
+          doorColor.grain,
+          ep.reason || 'Kapak Rengi Görünen Yan'
+        );
       }
     }
 
@@ -200,16 +284,30 @@
   }
 
   function generateHardwareList(project) {
+    const style = project.globalStyle || {};
+    const M = global.ADekoMaterials;
+    const brand = M ? M.byId(M.HARDWARE_BRANDS, style.hardwareBrandId) : { name: 'Blum', hingePrice: 145, runnerPrice: 1180, aventosPrice: 3650, cornerPrice: 5900 };
+    const handleCfg = M ? M.byId(M.HANDLE_STYLES, style.handleStyleId) : { name: 'Bar Kulp', unitPrice: 145, id: 'bar_inox' };
+    const HP = (M && M.HARDWARE_PRICES) || { plinthLeg: 22, minifixSet: 14, hangingBracket: 65 };
+
     const H = {
       hinges: 0,
+      cornerHinges165: 0,
       tandemRunners: 0,
       aventosLifts: 0,
+      slidingSets: 0,
       handles: 0,
       plinthLegs: 0,
+      plinthClips: 0,
       minifix: 0,
+      dowels: 0,
+      shelfPins: 0,
       wallBrackets: 0,
       cornerMechanisms: 0,
-      appliances: []
+      hangingRods: 0,
+      laundryBaskets: 0,
+      appliances: [],
+      bomItems: []
     };
 
     for (const mod of project.modules || []) {
@@ -218,25 +316,57 @@
         H.appliances.push({ code: mod.code, name: mod.name, type: mod.appliance });
         continue;
       }
-      if (mod.liftDoor) {
-        H.aventosLifts += 1;
-        H.handles += 1;
-      } else if (mod.sliding) {
-        H.handles += mod.doorCount || 2;
-      } else if ((mod.doorCount || 0) > 0) {
-        const perDoor = mod.h > 1300 ? 4 : (mod.h > 850 ? 3 : 2);
-        H.hinges += mod.doorCount * perDoor;
-        H.handles += mod.doorCount;
+
+      const cellCompiled = (mod.cellTree && global.BudekaProSuite?.compileCellTree)
+        ? global.BudekaProSuite.compileCellTree(mod, project)
+        : null;
+
+      if (cellCompiled) {
+        H.hinges += cellCompiled.hw.hinges;
+        H.tandemRunners += cellCompiled.hw.tandemRunners;
+        H.aventosLifts += cellCompiled.hw.aventosLifts;
+        H.handles += handleCfg.id === 'none' ? 0 : cellCompiled.hw.handles;
+        H.shelfPins += cellCompiled.hw.shelfPins;
+        H.minifix += cellCompiled.hw.minifix;
+        H.dowels += cellCompiled.hw.dowels;
+        H.hangingRods += cellCompiled.hw.hangingRods;
+        H.laundryBaskets += cellCompiled.hw.laundryBaskets;
+        if (mod.sliding) {
+          H.slidingSets += 1;
+          if (handleCfg.id !== 'none') H.handles += mod.doorCount || 2;
+        }
+      } else {
+        if (mod.liftDoor) {
+          H.aventosLifts += 1;
+          if (handleCfg.id !== 'none') H.handles += 1;
+        } else if (mod.sliding) {
+          H.slidingSets += 1;
+          if (handleCfg.id !== 'none') H.handles += mod.doorCount || 2;
+        } else if ((mod.doorCount || 0) > 0 && !mod.openShelf) {
+          const perDoor = mod.h > 1300 ? 4 : (mod.h > 850 ? 3 : 2);
+          if (mod.corner === 'L') {
+            H.cornerHinges165 += perDoor * 2;
+            H.hinges += perDoor * 2;
+          } else {
+            H.hinges += mod.doorCount * perDoor;
+          }
+          if (handleCfg.id !== 'none') H.handles += mod.doorCount;
+        }
+        if ((mod.drawerCount || 0) > 0) {
+          H.tandemRunners += mod.drawerCount;
+          if (mod.doorCount === 0 && handleCfg.id !== 'none') H.handles += mod.drawerCount;
+        }
+        H.shelfPins += (mod.shelfCount || 0) * 4;
+        if (mod.category === 'wardrobe' && !mod.openShelf) H.hangingRods += mod.w > 1200 ? 2 : 1;
       }
-      if ((mod.drawerCount || 0) > 0) {
-        H.tandemRunners += mod.drawerCount;
-        if (mod.doorCount === 0) H.handles += mod.drawerCount;
-      }
+
       const hasLegs = mod.carcassConfig ? !!mod.carcassConfig.hasLegs : !!mod.hasPlinth;
       if (hasLegs) {
-        H.plinthLegs += mod.w > 900 ? 6 : 4;
+        const legCnt = mod.w > 900 ? 6 : 4;
+        H.plinthLegs += legCnt;
+        H.plinthClips += Math.ceil(legCnt / 2);
       }
-      if (mod.category === 'wall') {
+      if (mod.category === 'wall' || (mod.z || 0) >= 1100 || (mod.category === 'bath' && !mod.hasPlinth)) {
         H.wallBrackets += 2;
       }
       if (mod.blindCorner || mod.corner === 'L') {
@@ -244,9 +374,12 @@
       }
       if (mod.carcassConfig && global.BudekaProSuite) {
         const cg = global.BudekaProSuite.computeCarcassGeometry(mod, project.companySettings);
-        H.minifix += cg.connectorsPerJoint * 4 + (mod.shelfCount || 0) * 4;
+        const conn = cg.connectorsPerJoint * 4;
+        H.minifix += conn;
+        H.dowels += conn;
       } else {
-        H.minifix += 8 + (mod.shelfCount || 0) * 4;
+        H.minifix += 12;
+        H.dowels += 12;
       }
 
       if (mod.appliance && !['bath_sink'].includes(mod.appliance)) {
@@ -261,15 +394,42 @@
         H.appliances.push({ code: mod.code, name: labels[mod.appliance] || mod.appliance, type: mod.appliance });
       }
     }
+
+    const brandShort = (brand.name || 'Blum').split(' ')[0];
+    const addBom = (sku, name, qty, unit, unitPrice, cat) => {
+      if (qty <= 0) return;
+      H.bomItems.push({ sku, name, brand: brandShort, qty, unit, unitPrice: Math.round(unitPrice), totalPrice: Math.round(qty * unitPrice), category: cat });
+    };
+    const stdHinges = Math.max(0, H.hinges - H.cornerHinges165);
+    addBom('HWR-MNT-110', `${brandShort} 110° Frenli Düz Tas Menteşe + Taban`, stdHinges, 'adet', brand.hingePrice, 'Menteşe');
+    addBom('HWR-MNT-165', `${brandShort} 165° Geniş Açı Köşe Menteşe`, H.cornerHinges165, 'adet', Math.round(brand.hingePrice * 2.1), 'Menteşe');
+    addBom('HWR-RAY-TND', `${brandShort} Tam Açılım Frenli Tandem Çekmece Rayı`, H.tandemRunners, 'takım', brand.runnerPrice, 'Çekmece Rayı');
+    addBom('HWR-MKS-AVN', `${brandShort} Aventos HF / Kalkar Kapak Mekanizması`, H.aventosLifts, 'takım', brand.aventosPrice, 'Kalkar Mekanizma');
+    addBom('HWR-SRG-ALU', 'Alüminyum Frenli Sürgü Gardırop Ray & Teker Seti', H.slidingSets, 'set', 2850, 'Sürgü Sistem');
+    addBom('HWR-KLP-160', `${handleCfg.name} (+ M4×22 Kulp Vidası)`, H.handles, 'adet', handleCfg.unitPrice, 'Kulp');
+    addBom('HWR-KSE-MKN', `${brandShort} Köşe Dolap Fasulye / Döner Sepet Mekanizması`, H.cornerMechanisms, 'set', brand.cornerPrice, 'İç Aksesuar');
+    addBom('HWR-ASK-OVL', 'Krom Oval Gardırop Askı Borusu + 2 Yan Flanş', H.hangingRods, 'set', 240, 'İç Aksesuar');
+    addBom('HWR-SPT-KRL', 'Banyo Dolap İçi Frenli Tel Kirli Çamaşır Sepeti', H.laundryBaskets, 'adet', 1150, 'İç Aksesuar');
+    addBom('HWR-MNF-15', 'Minifiks Eksantrik Gövde (Ø15) + Çelik Mil + Dübel', H.minifix, 'takım', HP.minifixSet, 'Bağlantı');
+    addBom('HWR-KVL-835', '8×35 mm Kayın Ahşap Kavela', H.dowels, 'adet', 1.8, 'Bağlantı');
+    addBom('HWR-RFP-05', 'Ø5 mm Nikel Çelik Raf Pimi (System-32)', H.shelfPins, 'adet', 2.5, 'Bağlantı');
+    addBom('HWR-AYK-100', '100/120 mm Ayarlı ABS Baza Ayağı + Baza Klipsi', H.plinthLegs, 'adet', HP.plinthLeg, 'Ayak & Askı');
+    addBom('HWR-ASK-DUV', 'Ağır Yük Ayarlı Üst/Banyo Dolap Askı Elemanı + Ray', H.wallBrackets, 'adet', HP.hangingBracket, 'Ayak & Askı');
+
+    H.bomTotalCost = H.bomItems.reduce((s, x) => s + x.totalPrice, 0);
     return H;
   }
 
   /**
    * 2D Guillotine / Shelf Plaka Yerleşim Optimizasyonu (2100 x 2800 mm)
    */
-  function optimizePlates(parts, plateW, plateH, kerfMm) {
-    const PW = plateW || 2100;
-    const PH = plateH || 2800;
+  function optimizePlates(parts, plateW, plateH, kerfMm, opts) {
+    const o = opts || {};
+    const trimMm = Math.max(0, Number(o.trimMm) || 0);
+    const rawPW = plateW || 2100;
+    const rawPH = plateH || 2800;
+    const PW = rawPW - 2 * trimMm;
+    const PH = rawPH - 2 * trimMm;
     const kerf = kerfMm != null ? kerfMm : 4;
 
     // Parçaları malzeme adına göre grupla (yalnızca 18mm gövde ve kapaklar + 8mm arkalık)
@@ -441,7 +601,12 @@
       }
 
       for (const pl of matPlates) {
-        const total = PW * PH;
+        if (trimMm > 0) {
+          pl.trimMm = trimMm; pl.width = rawPW; pl.height = rawPH;
+          for (const r of pl.rects) { r.x += trimMm; r.y += trimMm; }
+          for (const sh of pl.shelves) { sh.y += trimMm; sh.cursorX += trimMm; }
+        }
+        const total = rawPW * rawPH;
         pl.wastePct = Math.max(0, Math.round(((total - pl.usedAreaMm2) / total) * 1000) / 10);
         plates.push(pl);
       }
