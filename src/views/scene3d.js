@@ -218,6 +218,7 @@
       this.measurePoints = [];
       this.isDisposed = false;
       this._rebuildPending = false;
+      this._needsRender = true;
       this.keyState = {};
 
       this._initThree();
@@ -261,6 +262,7 @@
       this.controls.maxPolarAngle = Math.PI * 0.495;
       this.controls.minDistance = 0.6;
       this.controls.maxDistance = 24;
+      this.controls.addEventListener('change', () => { this._needsRender = true; });
 
       // Işıklar
       this.hemiLight = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 0.72);
@@ -294,6 +296,7 @@
           this.transformControls = new window.TransformControls(this.camera, this.renderer.domElement);
           this.transformControls.showY = false;
           this.transformControls.setSize(0.75);
+          this.transformControls.addEventListener('change', () => { this._needsRender = true; });
           this.transformControls.addEventListener('dragging-changed', (ev) => {
             if (this.controls) this.controls.enabled = !ev.value;
           });
@@ -376,6 +379,7 @@
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h);
       if (this.composer) this.composer.setSize(w, h);
+      this._needsRender = true;
     }
 
     _handlePick(e) {
@@ -431,6 +435,7 @@
       this.measurePoints.length = 0;
       this.measureGroup.visible = false;
       this.measureReadout.textContent = '3D ölçüm · İlk noktayı seçin';
+      this._needsRender = true;
     }
 
     setMeasureMode(active) {
@@ -478,6 +483,7 @@
       positions.needsUpdate = true;
       this.measureGeometry.setDrawRange(0, this.measurePoints.length);
       this.measureGroup.visible = true;
+      this._needsRender = true;
       if (this.measurePoints.length === 1) {
         this.measureReadout.textContent = '3D ölçüm · İkinci noktayı seçin';
         return;
@@ -553,6 +559,7 @@
         renderer.setPixelRatio(previousPR);renderer.setSize(previousSize.x,previousSize.y,false);
         if(composer){composer.setPixelRatio(previousPR);composer.setSize(previousSize.x,previousSize.y);}
         camera.aspect=previousAspect;camera.updateProjectionMatrix();
+        this._needsRender = true;
       }
     }
 
@@ -695,6 +702,7 @@
     }
 
     updateSelectionHighlight() {
+      this._needsRender = true;
       if (this.selectionBox) {
         this.rootGroup.remove(this.selectionBox);
         this.selectionBox.dispose();
@@ -1636,7 +1644,10 @@
       requestAnimationFrame(() => this._animate());
       if (!this.container.clientWidth || !this.container.clientHeight || document.hidden) return;
       if (this.controls) this.controls.update();
+      if (!this._needsRender) return;
+      this._needsRender = false;
       this._updateWallCutaways();
+      this.selectionBox?.update();
       if (this.composer && this.store.ui.renderMode === 'render') {
         this.composer.render();
       } else {

@@ -41,9 +41,16 @@ with socketserver.TCPServer(('127.0.0.1',0),functools.partial(http.server.Simple
           return d && Math.hypot(d.x2-d.x1,d.y2-d.y1);
         }""")
         assert measured is not None and abs(measured-1000)<0.01, measured
+        page.get_by_role('button',name='Gelişmiş araçlar',exact=True).click()
         page.locator('.studio-actionbar [data-view="3d"]').click()
         page.locator('#scene-3d-mount canvas').wait_for()
-        page.get_by_role('button',name='Gelişmiş araçlar',exact=True).click()
+        page.wait_for_function('()=>!BUDEKAAppInstance.scene3d._needsRender')
+        idle=page.evaluate("""()=>new Promise(resolve=>{
+          const renderer=BUDEKAAppInstance.scene3d.renderer;
+          const frame=renderer.info.render.frame;
+          requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(renderer.info.render.frame===frame)));
+        })""")
+        assert idle, 'Static 3D scenes should not render continuously'
         before=page.locator('.center-stage').bounding_box()
         page.locator('#studio-fullscreen').click()
         assert page.locator('body.studio-focus.studio-advanced').count()==1
