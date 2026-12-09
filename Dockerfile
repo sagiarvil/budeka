@@ -6,12 +6,26 @@ COPY package.json package-lock.json prepare_studio_pro.py ./
 COPY vendor/entry.js vendor/pro-entry.js vendor/
 RUN python3 prepare_studio_pro.py
 
+FROM ubuntu:24.04 AS libredwg
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && curl -fsSL https://github.com/LibreDWG/libredwg/releases/download/0.15/libredwg-0.15.tar.gz -o /tmp/libredwg.tar.gz \
+    && tar -xzf /tmp/libredwg.tar.gz -C /tmp \
+    && cd /tmp/libredwg-0.15 \
+    && ./configure --disable-bindings --disable-shared --enable-static --prefix=/opt/libredwg \
+    && make -C src -j"$(nproc)" \
+    && make -C programs dwg2dxf -j"$(nproc)" \
+    && install -d /opt/libredwg/bin \
+    && ./libtool --mode=install install -m 0755 programs/dwg2dxf /opt/libredwg/bin/dwg2dxf \
+    && rm -rf /tmp/libredwg*
+
 FROM ubuntu:24.04
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
     BUDEKA_DB_PATH=/var/lib/budeka/projects.sqlite3 \
     BUDEKA_ASSET_CACHE=/var/lib/budeka/assets
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    blender ca-certificates libredwg-tools python3 python3-numpy \
+    blender ca-certificates python3 python3-numpy \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 budeka \
     && useradd --uid 10001 --gid budeka --no-create-home --home-dir /tmp budeka \
@@ -25,6 +39,7 @@ COPY src/ src/
 COPY assets/ assets/
 COPY backend/server.py backend/server.py
 COPY --from=vendor /app/vendor/ vendor/
+COPY --from=libredwg /opt/libredwg/bin/dwg2dxf /usr/local/bin/dwg2dxf
 USER budeka
 EXPOSE 8765
 CMD ["python3", "serve_budeka.py", "--bind", "0.0.0.0", "--no-browser"]
