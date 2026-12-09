@@ -31,7 +31,9 @@ def render(raw,width,height,samples):
             source.write_bytes(raw)
             env=os.environ.copy()
             for key in ('PYTHONHOME','PYTHONPATH','PYTHONUSERBASE'):env.pop(key,None)
-            if os.name!='nt' and blender.startswith('/usr/bin/'):env.pop('LD_LIBRARY_PATH',None)
+            if os.name!='nt' and Path(blender).parent==Path('/usr/bin'):
+                env.pop('LD_LIBRARY_PATH',None)
+                env['PATH']=os.defpath
             with log.open('wb') as out:
                 r=subprocess.run([blender,'--background','--factory-startup','--disable-autoexec','--python-exit-code','1','--python',str(ROOT/'studio_cycles_worker.py'),'--',str(source),str(target),str(width),str(height),str(samples)],stdout=out,stderr=subprocess.STDOUT,timeout=1800,env=env)
             if r.returncode or not target.is_file():
