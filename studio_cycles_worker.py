@@ -1,7 +1,15 @@
 """Executed only by Blender; no user Python source."""
 import bpy,sys
 import _cycles
+from importlib.util import find_spec
 from mathutils import Vector
+from pathlib import Path
+
+# Distribution builds can ship NumPy separately from Blender's embedded Python.
+if sys.platform == 'linux' and Path(bpy.app.binary_path).resolve().parent == Path('/usr/bin'):
+    if find_spec('numpy') is None:
+        sys.path.append('/usr/lib/python3/dist-packages')
+
 source,target,width,height,samples=sys.argv[sys.argv.index('--')+1:]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=source)

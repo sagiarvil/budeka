@@ -93,14 +93,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install Blender 4.5.6 LTS
-        run: |
-          archive="$RUNNER_TEMP/blender-4.5.6-linux-x64.tar.xz"
-          curl --fail --silent --show-error --retry 3 \
-            https://download.blender.org/release/Blender4.5/blender-4.5.6-linux-x64.tar.xz -o "$archive"
-          printf '%s  %s\n' d4a6ba867b35d65cfa16929178bcafaa5d774afef93beda5493cacdcd912b3a6 "$archive" | sha256sum --check
-          tar -xJf "$archive" -C "$RUNNER_TEMP"
-          echo "BUDEKA_BLENDER=$RUNNER_TEMP/blender-4.5.6-linux-x64/blender" >> "$GITHUB_ENV"
+      - run: sudo apt-get update && sudo apt-get install -y blender python3-numpy
       - run: python tests/studio_cycles_native.py
       - uses: actions/setup-node@v4
         with:
