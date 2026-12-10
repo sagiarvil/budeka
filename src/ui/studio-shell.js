@@ -171,9 +171,7 @@ pop.append(
   button('Merkezi proje arşivi',()=>{projectMenu.open=false;teamUI.open();}),
   button('Proje arşivi',()=>{projectMenu.open=false;showArchive();}),
   button('Arşive anlık yedek',async()=>{projectMenu.open=false;try{await g.BudekaArchive.save(store.project);app.toast('Arşiv yedeği kaydedildi');}catch(e){app.toast('Arşiv hatası: '+e.message);}}),
-  button('Örnek daire',()=>{projectMenu.open=false;app.openHomeDemo();activate('space');
-q('.budeka-icon-17')?.addEventListener('click',()=>g.BudekaWelcome?.openWelcomeHub?.(app,store,{force:true}));
-g.BudekaWelcome?.openWelcomeHub?.(app,store);}),
+  button('Örnek daire',()=>{projectMenu.open=false;app.openHomeDemo();activate('space');}),
   button('Dosya aç',()=>{projectMenu.open=false;q('#open-project-input').click();}),
   button('DWG / DXF içe aktar',()=>{projectMenu.open=false;q('#import-dxf-input').click();}),
   preset
@@ -235,20 +233,47 @@ g.addEventListener('keydown',e=>{
   e.preventDefault();e.stopImmediatePropagation();toggleFocus();
 },true);
 
+const stageHistory=[];
+const backBtn=button('← Geri',()=>{
+  const prev=stageHistory.pop();
+  if(prev){activate(prev.stage,true);app.setViewMode(prev.view);}
+  else{app.setViewMode('2d');activate('space',true);}
+  backBtn.disabled=!stageHistory.length;
+},'studio-btn');
+backBtn.id='studio-back-btn';
+backBtn.title='Önceki çalışma alanına dön';
+backBtn.disabled=true;
+
+const undoBtn=iconAction('undo','Geri Al (Ctrl+Z)',()=>store.undo(),'studio-btn');
+undoBtn.textContent='';undoBtn.append(svgIcon('undo',14),el('span','','Geri Al'));
+const redoBtn=iconAction('redo','Yinele (Ctrl+Y)',()=>store.redo(),'studio-btn');
+redoBtn.textContent='';redoBtn.append(svgIcon('redo',14),el('span','','Yinele'));
+const fitBtn=iconAction('v2d','Ekrana Sığdır',()=>{app.canvas2d?.fitView();app.toast('Görünüm sığdırıldı');},'studio-btn');
+
+const syncHistoryButtons=()=>{
+  undoBtn.disabled=!(store.undoStack&&store.undoStack.length);
+  redoBtn.disabled=!(store.redoStack&&store.redoStack.length);
+  backBtn.disabled=!stageHistory.length;
+};
+store.subscribe(syncHistoryButtons);
+syncHistoryButtons();
+
 const sep1=el('span','studio-vsep');
 group1.append(
+  backBtn,
   focusButton,
-  barTool('select','Seç','select','Seç / taşı'),
+  barTool('select','Seç','select','Seç / taşı (Esc)'),
   barTool('wall','Duvar','wall','Duvar çiz (W)'),
-  barTool('measure','Ölç','measure','Ölç'),
+  barTool('measure','Ölç','measure','Ölç (DI)'),
   barTool('pushpull','İt/Çek','pushpull','İt / Çek (P)'),
   focusProperties,
   sep1,
-  iconAction('undo','Geri al',()=>store.undo()),
-  iconAction('redo','Yinele',()=>store.redo()),
+  undoBtn,
+  redoBtn,
   iconAction('copy','Kopyala',()=>store.duplicateSelected()),
   iconAction('rotate','Döndür',()=>store.rotateSelected(90)),
-  iconAction('trash','Sil',()=>app.deleteSelectedOrMulti(),'studio-btn studio-ico-only studio-btn-danger')
+  fitBtn,
+  iconAction('trash','Sil (Del)',()=>app.deleteSelectedOrMulti(),'studio-btn studio-ico-only studio-btn-danger')
 );
 
 /* Compact Inline Dimension Capsule (Replaces whole noisy 2nd toolbar row!) */
@@ -405,8 +430,13 @@ nav.append(advanced);
 function resize(){requestAnimationFrame(()=>{app.canvas2d?.requestDraw();app.scene3d?.resize();});}
 if(g.ResizeObserver){const ro=new ResizeObserver(resize);ro.observe(q('.center-stage'));}
 
-function activate(id){
+function activate(id,fromBack){
   if(!tabNodes.has(id))return;
+  if(!fromBack&&stage&&stage!==id){
+    stageHistory.push({stage,view:store.ui.viewMode||'2d'});
+    if(stageHistory.length>15)stageHistory.shift();
+    backBtn.disabled=false;
+  }
   if(stage!==id)app.setActiveTool('select');
   stage=id;
   D.body.dataset.studioStage=id;

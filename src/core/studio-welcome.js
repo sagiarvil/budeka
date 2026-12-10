@@ -62,6 +62,9 @@
     head.append(brand, badge);
     wrap.appendChild(head);
 
+    const bodyWrap = document.createElement('div');
+    bodyWrap.className = 'bw-body';
+
     // 2. Dengeli 2x2 Simetrik Ana Kartlar
     const grid = document.createElement('div');
     grid.className = 'bw-grid';
@@ -130,7 +133,7 @@
       btn.addEventListener('click', c.onClick);
       grid.appendChild(btn);
     }
-    wrap.appendChild(grid);
+    bodyWrap.appendChild(grid);
 
     // 3. Hazır Şablon Şeridi (Simetrik 6 Hap)
     const presets = global.ADekoWizards?.getPresetProjects?.() || [];
@@ -156,7 +159,7 @@
         pRow.appendChild(pb);
       }
       pSec.append(pLbl, pRow);
-      wrap.appendChild(pSec);
+      bodyWrap.appendChild(pSec);
     }
 
     // 4. Alt Çubuk: Otomatik Yedek Kurtarma + "Bir daha gösterme" + Çalışma Alanına Geç
@@ -200,7 +203,8 @@
     goBtn.addEventListener('click', () => dlg.close());
 
     foot.append(leftFoot, goBtn);
-    wrap.appendChild(foot);
+    bodyWrap.appendChild(foot);
+    wrap.appendChild(bodyWrap);
 
     dlg.appendChild(wrap);
     if (!dlg.open) dlg.showModal();
