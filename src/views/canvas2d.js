@@ -1475,6 +1475,13 @@
         if (this._onContextMenu) {
           this._onContextMenu(e.clientX, e.clientY, hit.entity);
         }
+      } else if (this.mode === 'plan' && global.BudekaAutoCAD?.openContextMenu) {
+        if (hit && hit.type === 'cad') {
+          this.store.select('cad', hit.entity.id);
+          global.BudekaAutoCAD.openContextMenu(e.clientX, e.clientY, hit.entity, global.BUDEKAAppInstance, this.store);
+        } else if (!hit) {
+          global.BudekaAutoCAD.openContextMenu(e.clientX, e.clientY, null, global.BUDEKAAppInstance, this.store);
+        }
       }
     }
 

@@ -464,22 +464,30 @@ function space(){
   ));
   reno.classList.add('studio-group-mep');
 
-  const advCad=section('Gelişmiş Çizim',grid(
+  const cadQuick=section('AutoCAD 2D & Çizim',grid(
+    tileBtn('sliders','AutoCAD 2D',()=>g.BudekaAutoCAD?.openAutoCadDialog?.(app,store),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'AutoCAD 2D Stüdyosu, Katmanlar ve NKBA Denetimi'}),
+    tileTool('line','Çizgi','line','2D Çizgi (L)'),
+    tileTool('rect','Dikdörtgen','rect','Dikdörtgen (REC)'),
+    tileTool('circle','Daire','circle','Daire (C)'),
+    tileBtn('offset','Ofset',()=>{if(store.ui.selectedType==='wall')app.runWallOffset();else app.runCadOffset();},{aria:'Ofset (O)'}),
+    tileTool('measure','Ölçü','measure','Ölçü Çizgisi (DI)')
+  ));
+  cadQuick.classList.add('studio-group-cad');
+
+  const advCad=section('Gelişmiş CAD Araçları',grid(
     tileBtn('lroom','L-Oda / Niş',()=>proUI?.openQuickBlankPage('l_room'),{aria:'L-Tipi nişli oda'}),
     tileBtn('beam','Kiriş Ekle',()=>{if(S?.addArchitecturalElement){S.addArchitecturalElement(store,'beam');app.setViewMode('split');app.toast('Tavan kirişi eklendi');}},{aria:'Tavan kirişi ekle'}),
-    tileTool('line','Çizgi','line'),
-    tileTool('rect','Dikdörtgen','rect'),
-    tileTool('circle','Daire','circle'),
-    tileTool('arc','Yay','arc'),
+    tileTool('line','Çoklu Çizgi','polyline','Çoklu Çizgi (PL)'),
+    tileTool('arc','Yay','arc','Yay (A)'),
+    tileTool('offset','Buda (Trim)','trim','Çizgi Buda (TR)'),
+    tileTool('offset','Uzat (Extend)','extend','Çizgi Uzat (EX)'),
     tileTool('guide','Rehber','tape_guide','Şerit metre (Rehber)'),
     tileTool('gas','Doğalgaz','mep_gas'),
-    tileBtn('offset','Ofset',()=>{if(store.ui.selectedType==='wall')app.runWallOffset();else app.runCadOffset();},{aria:'Ofset (F)'}),
-    tileBtn('sliders','AutoCAD 2D',()=>g.BudekaAutoCAD?.openAutoCadDialog?.(app,store),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'AutoCAD 2D Düzenleme, AIA Katmanlar ve NKBA Denetimi'}),
     tileBtn('extrude','3D Katı',()=>app.openExtrudeModal(),{aria:'3D yükselt'})
   ));
   advCad.classList.add('studio-group-detail','studio-adv-only');
 
-  sidebar.append(arch,reno,advCad);
+  sidebar.append(arch,cadQuick,reno,advCad);
 }
 
 function thumb(m){

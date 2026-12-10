@@ -833,6 +833,91 @@
     if (!dlg.open) dlg.showModal();
   }
 
+  function closeContextMenu() {
+    const old = document.getElementById('budeka-cad-context-menu');
+    if (old) old.remove();
+  }
+
+  function openContextMenu(clientX, clientY, cadEntity, app, store) {
+    closeContextMenu();
+    const menu = document.createElement('div');
+    menu.id = 'budeka-cad-context-menu';
+    menu.style.cssText = 'position:fixed;z-index:9999;min-width:210px;background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 12px 30px rgba(15,23,42,.18);padding:6px;display:flex;flex-direction:column;gap:2px;font-family:inherit;';
+    const vw = window.innerWidth, vh = window.innerHeight;
+    menu.style.left = `${Math.min(clientX, vw - 225)}px`;
+    menu.style.top = `${Math.min(clientY, vh - 320)}px`;
+
+    const addItem = (label, fn, danger) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.style.cssText = `text-align:left;padding:7px 10px;border:0;background:transparent;border-radius:6px;font-size:12.5px;font-weight:600;cursor:pointer;color:${danger ? '#dc2626' : '#0f172a'};`;
+      b.addEventListener('mouseenter', () => { b.style.background = danger ? '#fef2f2' : '#f1f5f9'; });
+      b.addEventListener('mouseleave', () => { b.style.background = 'transparent'; });
+      b.addEventListener('click', () => { closeContextMenu(); fn(); });
+      menu.appendChild(b);
+    };
+
+    if (cadEntity) {
+      const hdr = document.createElement('div');
+      hdr.textContent = `CAD: ${cadEntity.type.toUpperCase()} · ${cadEntity.layer || 'cad2d'}`;
+      hdr.style.cssText = 'padding:4px 10px 6px;font-size:11px;font-weight:700;color:#64748b;border-bottom:1px solid #e2e8f0;margin-bottom:4px;';
+      menu.appendChild(hdr);
+
+      addItem('↻ 90° Döndür', () => {
+        rotateEntity(store, cadEntity.id, getEntityCenter(cadEntity), 90, false);
+        app?.toast('90° döndürüldü');
+      });
+      addItem('⇄ Yatay Aynala (X)', () => {
+        const c = getEntityCenter(cadEntity);
+        mirrorEntity(store, cadEntity.id, c, { x: c.x + 100, y: c.y }, true);
+        app?.toast('Yatay aynalandı');
+      });
+      addItem('⇅ Dikey Aynala (Y)', () => {
+        const c = getEntityCenter(cadEntity);
+        mirrorEntity(store, cadEntity.id, c, { x: c.x, y: c.y + 100 }, true);
+        app?.toast('Dikey aynalandı');
+      });
+      addItem('⎘ Hızlı Kopyala (+50 cm)', () => {
+        copyEntity(store, cadEntity.id, 500, 0, 1);
+        app?.toast('Kopyalandı');
+      });
+      if (cadEntity.type === 'rect' || cadEntity.type === 'polyline') {
+        addItem('✦ Çizgilere Patlat (Explode)', () => {
+          const segs = explodeEntity(store, cadEntity.id);
+          app?.toast(`${segs.length} çizgiye patlatıldı`);
+        });
+      }
+      addItem('⚙ AutoCAD 2D Stüdyosu…', () => openAutoCadDialog(app, store));
+      addItem('✕ Sil', () => {
+        store.select('cad', cadEntity.id);
+        store.deleteSelected();
+        app?.toast('Silindi');
+      }, true);
+    } else {
+      const hdr = document.createElement('div');
+      hdr.textContent = 'Hızlı AutoCAD 2D Çizim';
+      hdr.style.cssText = 'padding:4px 10px 6px;font-size:11px;font-weight:700;color:#64748b;border-bottom:1px solid #e2e8f0;margin-bottom:4px;';
+      menu.appendChild(hdr);
+
+      addItem('╱ Çizgi Çiz (L)', () => app?.setActiveTool('line'));
+      addItem('▭ Dikdörtgen (REC)', () => app?.setActiveTool('rect'));
+      addItem('◯ Daire (C)', () => app?.setActiveTool('circle'));
+      addItem('⟋ Çoklu Çizgi (PL)', () => app?.setActiveTool('polyline'));
+      addItem('📏 Ölçü Çizgisi (DI)', () => app?.setActiveTool('measure'));
+      addItem('⚙ AutoCAD 2D & NKBA Denetim…', () => openAutoCadDialog(app, store));
+    }
+
+    document.body.appendChild(menu);
+    const dismiss = (ev) => {
+      if (!menu.contains(ev.target)) {
+        closeContextMenu();
+        window.removeEventListener('mousedown', dismiss, true);
+      }
+    };
+    setTimeout(() => window.addEventListener('mousedown', dismiss, true), 0);
+  }
+
   global.BudekaAutoCAD = {
     AIA_KB_LAYERS,
     COMMAND_ALIASES,
@@ -850,6 +935,8 @@
     collectCadSnapCandidates,
     ensureArchitecturalLayers,
     auditTurnkeyNKBA,
-    openAutoCadDialog
+    openAutoCadDialog,
+    openContextMenu,
+    closeContextMenu
   };
 })(window);
