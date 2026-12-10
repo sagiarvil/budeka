@@ -587,6 +587,35 @@
       // Seçili modül veya duvar varken klavyeden doğrudan sayısal ölçü / kaydırma girişi
       const selType = this.store.ui.selectedType;
       const selId = this.store.ui.selectedId;
+      // AutoCAD F3 (OSNAP), F7 (Grid), F8 (Ortho) & Space/Enter Repeat Last Command
+      if (e.key === 'F8') {
+        e.preventDefault();
+        this.store.setUI({ orthoEnabled: !this.store.ui.orthoEnabled });
+        global.BUDEKAAppInstance?.toast(this.store.ui.orthoEnabled ? 'Ortho: AÇIK (F8)' : 'Ortho: KAPALI (F8)');
+        this.requestDraw();
+        return true;
+      }
+      if (e.key === 'F3') {
+        e.preventDefault();
+        this.store.setUI({ snapEnabled: !this.store.ui.snapEnabled });
+        global.BUDEKAAppInstance?.toast(this.store.ui.snapEnabled ? 'OSNAP: AÇIK (F3)' : 'OSNAP: KAPALI (F3)');
+        this.requestDraw();
+        return true;
+      }
+      if (e.key === 'F7') {
+        e.preventDefault();
+        this.store.setUI({ showGrid: !this.store.ui.showGrid });
+        global.BUDEKAAppInstance?.toast(this.store.ui.showGrid ? 'Izgara: AÇIK (F7)' : 'Izgara: KAPALI (F7)');
+        this.requestDraw();
+        return true;
+      }
+      if ((e.key === ' ' || e.key === 'Enter') && !draft && !this.cadDraft && this.mode === 'plan' && this.store.ui.activeTool === 'select' && this._lastCadTool) {
+        e.preventDefault();
+        this.store.setUI({ activeTool: this._lastCadTool });
+        global.BUDEKAAppInstance?.toast(`Son komut tekrarlandı: ${this._lastCadTool}`);
+        this.requestDraw();
+        return true;
+      }
       if (this.mode === 'plan' && selId && (selType === 'module' || selType === 'wall')) {
         if (/^[0-9wW+\-]$/.test(e.key)) {
           this.modNumericDraft = (this.modNumericDraft || '') + e.key.toLowerCase();
@@ -904,6 +933,9 @@
           this.requestDraw();return;
         }
 
+        if (['line', 'polyline', 'rect', 'circle', 'arc', 'measure', 'trim', 'extend'].includes(tool)) {
+          this._lastCadTool = tool;
+        }
         if (tool === 'line' || tool === 'polyline' || tool === 'rect' || tool === 'circle' || tool === 'arc') {
           const anchor = this.cadDraft ? { x: this.cadDraft.x1, y: this.cadDraft.y1 } : null;
           const sp = this._snapPoint(wp.x, wp.y, anchor);
@@ -1120,9 +1152,10 @@
       if (!this.dragState) {
         if (this.mode === 'plan') {
           this.hoverHit = this._hitTestPlan(wp.x, wp.y);
-          this.canvas.style.cursor = this.store.ui.activeTool !== 'select'
-            ? 'crosshair'
-            : (this.hoverHit ? 'move' : 'default');
+          this.canvas.style.cursor = this.store.ui.autocadMode
+            ? 'none'
+            : (this.store.ui.activeTool !== 'select' ? 'crosshair' : (this.hoverHit ? 'move' : 'default'));
+          if (this.store.ui.autocadMode) this.requestDraw();
         }
         if (this.store.ui.activeTool === 'door' || this.store.ui.activeTool === 'window' || this.store.ui.activeTool === 'column') {
           this.requestDraw();
@@ -1526,7 +1559,8 @@
       this._labelBounds=[];
       ctx.save();
       ctx.scale(dpr, dpr);
-      ctx.fillStyle = '#FFFFFF';
+      const isAcad = !!this.store.ui.autocadMode && this.mode === 'plan';
+      ctx.fillStyle = isAcad ? '#212830' : '#FFFFFF';
       ctx.fillRect(0, 0, w, h);
 
       ctx.translate(w / 2, h / 2);
@@ -1542,6 +1576,49 @@
         this._drawPlan(ctx);
       }
       ctx.restore();
+
+      if (isAcad) {
+        this._drawAutocadOverlay(ctx, dpr, w, h);
+      }
+    }
+
+    _drawAutocadOverlay(ctx, dpr, w, h) {
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      // 1. Sol Alt AutoCAD UCS İkonu (X Kırmızı / Y Yeşil)
+      const ux = 26, uy = h - 26, uLen = 30;
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = '#E5484D';
+      ctx.beginPath(); ctx.moveTo(ux, uy); ctx.lineTo(ux + uLen, uy); ctx.stroke();
+      ctx.strokeStyle = '#30A46C';
+      ctx.beginPath(); ctx.moveTo(ux, uy); ctx.lineTo(ux, uy - uLen); ctx.stroke();
+      ctx.strokeStyle = '#94A3B8';
+      ctx.strokeRect(ux - 3, uy - 3, 6, 6);
+      ctx.font = '700 10px sans-serif';
+      ctx.fillStyle = '#E5484D';
+      ctx.fillText('X', ux + uLen + 4, uy + 3);
+      ctx.fillStyle = '#30A46C';
+      ctx.fillText('Y', ux - 3, uy - uLen - 6);
+
+      // 2. Sonsuz AutoCAD Artı İmleci (Crosshair) + Pickbox
+      if (this.hoverWorld) {
+        const sp = this.worldToScreen(this.hoverWorld.x, this.hoverWorld.y);
+        if (sp.x >= 0 && sp.x <= w && sp.y >= 0 && sp.y <= h) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, Math.round(sp.y) + 0.5);
+          ctx.lineTo(w, Math.round(sp.y) + 0.5);
+          ctx.moveTo(Math.round(sp.x) + 0.5, 0);
+          ctx.lineTo(Math.round(sp.x) + 0.5, h);
+          ctx.stroke();
+          if (this.store.ui.activeTool === 'select') {
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.strokeRect(Math.round(sp.x) - 5, Math.round(sp.y) - 5, 10, 10);
+          }
+        }
+      }
+      ctx.restore();
     }
 
     _drawGrid(ctx, cw, ch) {
@@ -1551,6 +1628,27 @@
       const x1 = Math.ceil((this.cam.x + halfW) / 500) * 500;
       const y0 = Math.floor((this.cam.y - halfH) / 500) * 500;
       const y1 = Math.ceil((this.cam.y + halfH) / 500) * 500;
+
+      const isAcad = !!this.store.ui.autocadMode && this.mode === 'plan';
+      if (isAcad) {
+        const step = this.cam.scale > 0.11 ? 250 : 500;
+        const major = 1000;
+        ctx.lineWidth = 1 / this.cam.scale;
+        for (let x = x0; x <= x1; x += step) {
+          ctx.strokeStyle = (x % major === 0) ? '#364250' : '#2A333E';
+          ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke();
+        }
+        for (let y = y0; y <= y1; y += step) {
+          ctx.strokeStyle = (y % major === 0) ? '#364250' : '#2A333E';
+          ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+        }
+        // Orijin X (Kırmızı) & Y (Yeşil) Eksenleri
+        ctx.strokeStyle = 'rgba(229, 72, 77, 0.55)';
+        ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x1, 0); ctx.stroke();
+        ctx.strokeStyle = 'rgba(48, 164, 108, 0.55)';
+        ctx.beginPath(); ctx.moveTo(0, y0); ctx.lineTo(0, y1); ctx.stroke();
+        return;
+      }
 
       // ADeko 17 Pro Noktalı CAD Izgarası (Dot Grid)
       const step = this.cam.scale > 0.11 ? 250 : 500;
@@ -1583,7 +1681,7 @@
         for (const room of rooms) {
           if (!room.polygon || room.polygon.length < 3) continue;
           ctx.save();
-          ctx.fillStyle = '#FAFAF8';
+          ctx.fillStyle = ui.autocadMode ? 'rgba(255, 255, 255, 0.03)' : '#FAFAF8';
           ctx.beginPath();
           ctx.moveTo(room.polygon[0].x, room.polygon[0].y);
           for (let i = 1; i < room.polygon.length; i++) {
@@ -1594,7 +1692,7 @@
           const cfg=proj.roomMeta?.[room.id]?.tile;
           if(cfg&&room.netPolygon&&global.BudekaTiles){try{const plan=global.BudekaTiles.layout(room.netPolygon,cfg);ctx.fillStyle=cfg.groutColor;ctx.fill();ctx.fillStyle=cfg.color;for(const cell of plan.cells){const p=cell.polygon;ctx.beginPath();ctx.moveTo(p[0].x,p[0].y);for(const q of p.slice(1))ctx.lineTo(q.x,q.y);ctx.closePath();ctx.fill();}}catch(_e){/* invalid geometry: leave uncoated */}}
           if (layerVis('dimensions')) {
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+            ctx.fillStyle = ui.autocadMode ? 'rgba(203, 213, 225, 0.82)' : 'rgba(15, 23, 42, 0.72)';
             ctx.font = `700 ${11 * px}px sans-serif`;
             ctx.textAlign = 'center';
             ctx.fillText(`${room.name} (${room.netAreaM2==null?'net alan belirsiz':room.netAreaM2.toFixed(2)+' m² net'})`, room.centroid.x, room.centroid.y);
@@ -2084,8 +2182,9 @@
       if (this.activeSnapMarker) {
         const sm = this.activeSnapMarker;
         const r = 9 * px;
+        const isAcad = !!this.store.ui.autocadMode;
         ctx.save();
-        ctx.fillStyle = 'rgba(234, 88, 12, 0.18)';
+        ctx.fillStyle = isAcad ? 'rgba(0, 255, 0, 0.14)' : 'rgba(234, 88, 12, 0.18)';
         ctx.beginPath();
         ctx.arc(sm.x, sm.y, r * 1.45, 0, Math.PI * 2);
         ctx.fill();
@@ -2096,10 +2195,10 @@
           : (sm.kind === 'center' ? 'MERKEZ'
           : (sm.kind === 'quadrant' ? 'ÇEYREK' : 'KESİŞİM'))));
         if (sm.kind === 'endpoint' || sm.kind === 'corner_inner') {
-          ctx.strokeStyle = sm.kind === 'corner_inner' ? '#059669' : '#EA580C';
+          ctx.strokeStyle = isAcad ? '#00FF00' : (sm.kind === 'corner_inner' ? '#059669' : '#EA580C');
           ctx.strokeRect(sm.x - r, sm.y - r, r * 2, r * 2);
         } else if (sm.kind === 'midpoint') {
-          ctx.strokeStyle = '#0891B2';
+          ctx.strokeStyle = isAcad ? '#00FF00' : '#0891B2';
           ctx.beginPath();
           ctx.moveTo(sm.x, sm.y - r);
           ctx.lineTo(sm.x - r, sm.y + r);
@@ -2107,12 +2206,12 @@
           ctx.closePath();
           ctx.stroke();
         } else if (sm.kind === 'center') {
-          ctx.strokeStyle = '#7C3AED';
+          ctx.strokeStyle = isAcad ? '#00FF00' : '#7C3AED';
           ctx.beginPath();
           ctx.arc(sm.x, sm.y, r, 0, Math.PI * 2);
           ctx.stroke();
         } else if (sm.kind === 'quadrant') {
-          ctx.strokeStyle = '#0D9488';
+          ctx.strokeStyle = isAcad ? '#00FF00' : '#0D9488';
           ctx.beginPath();
           ctx.moveTo(sm.x, sm.y - r);
           ctx.lineTo(sm.x + r, sm.y);
@@ -2121,7 +2220,7 @@
           ctx.closePath();
           ctx.stroke();
         } else {
-          ctx.strokeStyle = '#DC2626';
+          ctx.strokeStyle = isAcad ? '#00FF00' : '#DC2626';
           ctx.beginPath();
           ctx.moveTo(sm.x - r, sm.y - r);
           ctx.lineTo(sm.x + r, sm.y + r);
@@ -2518,9 +2617,12 @@
 
     _drawCadEntity(ctx, ent, px, isSel) {
       const lyr = (this.store.project.layers || []).find((l) => l.id === (ent.layer || 'cad2d'));
+      const isAcad = !!this.store.ui.autocadMode;
+      const baseColor = ent.color || (lyr && lyr.color) || '#1D4ED8';
+      const darkSafeColor = (isAcad && (baseColor === '#1D4ED8' || baseColor === '#0F172A' || baseColor === '#334155')) ? '#FFFFFF' : baseColor;
       ctx.save();
-      ctx.strokeStyle = isSel ? '#2563EB' : (ent.color || (lyr && lyr.color) || '#1D4ED8');
-      ctx.fillStyle = isSel ? '#2563EB' : (ent.color || (lyr && lyr.color) || '#0F172A');
+      ctx.strokeStyle = isSel ? '#38BDF8' : darkSafeColor;
+      ctx.fillStyle = isSel ? '#38BDF8' : darkSafeColor;
       ctx.lineWidth = (isSel ? 2.6 : 1.8) * px;
       if (lyr && lyr.lineType === 'dashed') ctx.setLineDash([8 * px, 5 * px]);
       if (ent.type === 'line') {
@@ -2552,6 +2654,22 @@
         ctx.font = `700 ${Math.max(11, 13 * px)}px sans-serif`;
         ctx.textAlign = 'left';
         ctx.fillText(ent.text || '', ent.x, ent.y);
+      }
+      if (isSel) {
+        const grips = [];
+        if (ent.type === 'line') grips.push({ x: ent.x1, y: ent.y1 }, { x: (ent.x1 + ent.x2) / 2, y: (ent.y1 + ent.y2) / 2 }, { x: ent.x2, y: ent.y2 });
+        else if (ent.type === 'rect') grips.push({ x: ent.x1, y: ent.y1 }, { x: ent.x2, y: ent.y1 }, { x: ent.x2, y: ent.y2 }, { x: ent.x1, y: ent.y2 });
+        else if (ent.type === 'circle') grips.push({ x: ent.cx, y: ent.cy }, { x: ent.cx + ent.r, y: ent.cy }, { x: ent.cx - ent.r, y: ent.cy }, { x: ent.cx, y: ent.cy + ent.r }, { x: ent.cx, y: ent.cy - ent.r });
+        else if (ent.type === 'polyline' && Array.isArray(ent.points)) grips.push(...ent.points);
+        const gs = 5 * px;
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#0078D7';
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1 * px;
+        for (const gp of grips) {
+          ctx.fillRect(gp.x - gs, gp.y - gs, gs * 2, gs * 2);
+          ctx.strokeRect(gp.x - gs, gp.y - gs, gs * 2, gs * 2);
+        }
       }
       ctx.restore();
     }

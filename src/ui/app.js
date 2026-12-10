@@ -616,9 +616,16 @@
             this.canvas2d.requestDraw();
             this.toast(`AutoCAD koordinat: (${Math.round(pt.x)}, ${Math.round(pt.y)}) mm`);
           }
+        } else if (cmd === 'acadmode' || cmd === 'modelspace') {
+          const next = !this.store.ui.autocadMode;
+          this.store.setUI({ autocadMode: next });
+          this.setViewMode('2d');
+          this.toast(next ? 'AutoCAD Model Space (#212830) aktif' : 'Klasik Beyaz Pafta aktif');
         } else if (global.BudekaAutoCAD?.resolveCommand(cmd)) {
           const resolved = global.BudekaAutoCAD.resolveCommand(cmd);
           if (resolved === 'autocad_hub' || resolved.startsWith('cad_')) {
+            this.store.setUI({ autocadMode: true });
+            this.setViewMode('2d');
             global.BudekaAutoCAD.openAutoCadDialog(this, this.store);
           } else if (resolved === 'layers') {
             this.openLayersModal();

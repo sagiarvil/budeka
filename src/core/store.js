@@ -35,6 +35,7 @@
         elevationWallId: 'w_d1',
         snapEnabled: true,
         orthoEnabled: true,
+        autocadMode: false,
         showDimensions: true,
         showGrid: true,
         doorsOpenGlobal: false,
