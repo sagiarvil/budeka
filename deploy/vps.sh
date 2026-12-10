@@ -14,5 +14,9 @@ domain="${BUDEKA_DOMAIN:-budeka.77.216.202.133.sslip.io}"
 docker compose config --quiet
 docker compose build studio
 docker compose run --rm --no-deps studio python3 studio_assets.py --install all --workers 4 --require-full
-docker compose up -d --wait --wait-timeout 120
+if ss -tln 2>/dev/null | grep -qE ':(80|443)\b'; then
+    docker compose up -d --wait --wait-timeout 120 studio
+else
+    docker compose up -d --wait --wait-timeout 120
+fi
 printf 'BUDEKA %s\nHTTPS adresi https://%s/\n' "$BUDEKA_BUILD_SHA" "$domain"

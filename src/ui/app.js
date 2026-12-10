@@ -104,6 +104,8 @@
       const m3d = document.getElementById('scene-3d-mount');
       this.canvas2d = new global.ADekoCanvas2D(c2d, this.store, 'plan');
       this.canvas2d.setContextMenuHandler((x, y, mod) => this._showContextMenu(x, y, mod));
+      global.BudekaCadPro?.loadCustomBlocks?.();
+      global.BudekaCadPro?.initAutoBackup?.(this.store);
       try {
         this.scene3d = new global.ADekoScene3D(m3d, this.store);
       } catch (err) {
@@ -623,14 +625,20 @@
           this.toast(next ? 'AutoCAD Model Space (#212830) aktif' : 'Klasik Beyaz Pafta aktif');
         } else if (global.BudekaAutoCAD?.resolveCommand(cmd)) {
           const resolved = global.BudekaAutoCAD.resolveCommand(cmd);
-          if (resolved === 'autocad_hub' || resolved.startsWith('cad_')) {
-            if (resolved === 'cad_blocks') {
-              global.BudekaCadBlocks?.openBlockLibraryDialog?.(this, this.store);
-            } else {
-              this.store.setUI({ autocadMode: true });
-              this.setViewMode('2d');
-              global.BudekaAutoCAD.openAutoCadDialog(this, this.store);
-            }
+          if (resolved === 'autocad_hub') {
+            this.store.setUI({ autocadMode: true });
+            this.setViewMode('2d');
+            global.BudekaAutoCAD.openAutoCadDialog(this, this.store);
+          } else if (resolved === 'cad_blocks') {
+            global.BudekaCadBlocks?.openBlockLibraryDialog?.(this, this.store);
+          } else if (['cad_move', 'cad_copy', 'cad_rotate', 'cad_mirror'].includes(resolved)) {
+            this.setViewMode('2d');
+            this.setActiveTool(resolved);
+            this.toast(`Tuvalde 1. noktayı tıklayın (${resolved.replace('cad_', '').toUpperCase()})`);
+          } else if (resolved.startsWith('cad_')) {
+            this.store.setUI({ autocadMode: true });
+            this.setViewMode('2d');
+            global.BudekaAutoCAD.openAutoCadDialog(this, this.store);
           } else if (resolved === 'layers') {
             this.openLayersModal();
           } else if (resolved === 'offset') {

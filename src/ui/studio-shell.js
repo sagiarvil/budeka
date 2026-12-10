@@ -668,6 +668,7 @@ function presentation(){
     section('Foto-Render',grid(
       tileBtn('cam','Cycles Render',showCycles,{cls:'studio-primary studio-icon-tile',aria:'Profesyonel render · Cycles'}),
       tileBtn('sun','GPU Render',showPhysical,{aria:'GPU path tracing'}),
+      tileBtn('eye','360° Tur & QR',()=>g.BudekaShowroom360?.openShowroom360Dialog?.(app,store),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Showroom 360° Sanal Tur & QR Paylaşım'}),
       tileBtn('cam','3D Görüntü',showRender,{aria:'3D ekran görüntüsü'}),
       tileBtn('cut','Kesit & Gölge',()=>app.toggleRightPanel('tray',true),{aria:'3D Kesit ve Gölge'})
     ))
@@ -783,6 +784,7 @@ function delivery(){
       tileBtn('panels','4-Kenar KB',()=>proUI?.openAdekoCamStudio('parca'),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Parça & Hafızalı 4-Kenar KB'}),
       tileBtn('barcode','Barkod / CNC',()=>proUI?.openAdekoCamStudio('kesim_etiket'),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Barkod Etiket & G-Code'}),
       tileBtn('pdf','A3 Plan PDF',()=>app.exportLayoutPDF(),{aria:'A3 plan PDF'}),
+      tileBtn('pdf','MEP Usta PDF',()=>{try{const cnt=g.BudekaCadPro.generateMepElevationPDF(store.project);app.toast(cnt+' duvarlı MEP Cephe Paftası indirildi');}catch(e){app.toast(e.message);}},{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Usta İçin MEP Kotlu Cephe Paftası PDF'}),
       tileBtn('velev','Cephe PDF',()=>wallFinishUI.open(),{aria:'Ölçekli duvar cephesi'}),
       tileBtn('cut','Kesit PDF',()=>sectionUI.open(),{aria:'Düşey kesit PDF'}),
       tileBtn('v2d','AutoCAD DXF',()=>app.exportDXF(),{aria:'DXF'})

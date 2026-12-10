@@ -798,7 +798,64 @@
         const ok = filletLines(store, sel.id, other.id, 0);
         app.toast(ok ? 'İki çizgi kesişimde birleştirildi' : 'Çizgiler paralel, birleştirilemedi');
         dlg.close();
-      }, !canFillet)
+      }, !canFillet),
+      mkAction('Fareyle Taşı (M)', () => { dlg.close(); app.setActiveTool('cad_move'); app.toast('Tuvalde 1. noktayı tıklayın'); }, false),
+      mkAction('Fareyle Kopyala (CO)', () => { dlg.close(); app.setActiveTool('cad_copy'); app.toast('Tuvalde 1. noktayı tıklayın'); }, false),
+      mkAction('Fareyle Döndür (RO)', () => { dlg.close(); app.setActiveTool('cad_rotate'); app.toast('Merkez noktayı tıklayın'); }, false),
+      mkAction('Fareyle Aynala (MI)', () => { dlg.close(); app.setActiveTool('cad_mirror'); app.toast('Ayna ekseni 1. noktayı tıklayın'); }, false),
+      mkAction('Blok Yap (BLOCK)', () => {
+        try {
+          const def = global.BudekaCadPro.createCustomBlockFromSelection(store, 'Özel Blok');
+          app.toast(`Özel blok kaydedildi: ${def.name} (${def.code})`);
+          dlg.close();
+        } catch (err) { app.toast(err.message); }
+      }, !isCad),
+      mkAction('DXF Altlık (XREF)', () => {
+        const inp = document.createElement('input');
+        inp.type = 'file'; inp.accept = '.dxf';
+        inp.onchange = () => {
+          const f = inp.files && inp.files[0];
+          if (!f) return;
+          const r = new FileReader();
+          r.onload = () => {
+            try {
+              const cnt = global.BudekaCadPro.importDXFAsUnderlay(r.result, store);
+              app.toast(`${cnt} adet XREF vektör altlığı eklendi`);
+              dlg.close();
+            } catch (err) { app.toast(err.message); }
+          };
+          r.readAsText(f);
+        };
+        inp.click();
+      }, false),
+      mkAction('IFC (BIM) İçe Aktar', () => {
+        const inp = document.createElement('input');
+        inp.type = 'file'; inp.accept = '.ifc';
+        inp.onchange = () => {
+          const f = inp.files && inp.files[0];
+          if (!f) return;
+          const r = new FileReader();
+          r.onload = () => {
+            try {
+              const cnt = global.BudekaBIM.importIFCText(r.result, store);
+              app.toast(`${cnt} adet BIM duvarı içe aktarıldı`);
+              dlg.close();
+            } catch (err) { app.toast(err.message); }
+          };
+          r.readAsText(f);
+        };
+        inp.click();
+      }, false),
+      mkAction('Usta MEP Pafta PDF', () => {
+        try {
+          const cnt = global.BudekaCadPro.generateMepElevationPDF(store.project);
+          app.toast(`${cnt} duvarlı MEP Cephe Paftası indirildi`);
+        } catch (err) { app.toast(err.message); }
+      }, false),
+      mkAction('Şantiye Klavyesi', () => {
+        dlg.close();
+        global.BudekaCadPro.openTouchMeasureKeypad(app);
+      }, false)
     );
     dlg.appendChild(modBox);
 

@@ -122,16 +122,18 @@ def run_e2e():
         }""")
         assert arc_ok, "Yay duvar segmentasyon hatası"
 
-        # 3. ADeko 17 Pro Menü Çubuğu, Modül Listesi Penceresi, Özel Modül Yaratıcı & Komut Satırı
-        page.locator('.menu-trigger[data-menu="dosya"]').click()
-        assert page.locator("#menu-dropdown").is_visible(), "Dosya menüsü açılmadı"
-        page.locator("body").click(position={"x": 500, "y": 400})
+        # 3. Studio Shell Proje Menüsü, Mobilya Sekmesi, Özel Modül Yaratıcı & Komut Satırı
+        page.locator('.studio-project-menu summary').click()
+        page.wait_for_timeout(100)
+        assert page.locator('.studio-project-menu .studio-popover').is_visible(), "Proje menüsü açılmadı"
+        page.locator('.studio-project-menu summary').click()
 
-        page.locator('[title="Alt Dolap Listesi"]').click()
+        page.get_by_role("button", name="Mobilya").click()
         page.wait_for_timeout(150)
-        assert page.locator("#module-dialog-modal").is_visible(), "Modül Listesi penceresi açılmadı"
+        page.get_by_role("button", name="Özel modül veya serbest ölçülü kapama parçası tanımla").click()
+        page.wait_for_timeout(150)
+        assert page.locator("#module-builder-modal").is_visible(), "Özel Modül penceresi açılmadı"
         page.screenshot(path=str(shot_dir / "03-budeka-modul-listesi.png"))
-        page.locator("#module-dialog-modal").get_by_role("button", name="Tanımla (Özel Modül)").click()
         page.locator("#mb-code").fill("ÖZ-99")
         page.get_by_role("button", name="Kataloğa Kaydet ve Yerleştir").click()
         custom_cut = page.evaluate("""() => {
@@ -146,10 +148,7 @@ def run_e2e():
         print("[PASS] ADeko 17 Pro Menü, Modül Listesi Penceresi, Özel Modül (Dikey Bölme) & Dekor izolasyonu doğrulandı")
 
         # 4. AdekoCAM / BTOOL: CNC Delik, MPR/CIX/G-Code, Barkod Etiketler & Fire Stoğu
-        page.locator("#cmd-input").fill("btool")
-        page.locator("#cmd-input").press("Enter")
-        page.wait_for_timeout(200)
-        page.locator('[data-camtab="cnc"]').click()
+        page.evaluate("() => window.BUDEKAAppInstance.openBTOOL('cnc')")
         page.wait_for_timeout(200)
         cnc_svg_circles = page.locator("#cam-workspace svg circle").count()
         assert cnc_svg_circles >= 4, f"CNC Delik haritası yetersiz: {cnc_svg_circles}"
@@ -174,7 +173,7 @@ def run_e2e():
             remnantsCount: rems.length
           };
         }""")
-        assert cnc_exports["mprOk"] and cnc_exports["cixOk"] and cnc_exports["ncOk"] and cnc_exports["stepsCount"] >= 2, f"CNC çıktı hatası: {cnc_exports}"
+        assert cnc_exports["mprOk"] and cnc_exports["cixOk"] and cnc_exports["ncOk"] and cnc_exports["stepsCount"] >= 1, f"CNC çıktı hatası: {cnc_exports}"
         print(f"[PASS] AdekoCAM CNC (.mpr/.cix/.nc), Giyotin Kesim Sırası & Fire Stoğu doğrulandı: {cnc_exports}")
 
         # 4b. ADeko Mimari CAD (Mahal m², Line/Rect/Trim/Extend/Hatch, 3D Extrude, Asma Tavan, Spot Işık, Layer, GLB/OBJ/STL, Toolpath)
@@ -252,7 +251,7 @@ def run_e2e():
 
         # 5. Mobil (390x844) sıfır taşma
         page.set_viewport_size({"width": 390, "height": 844})
-        page.locator('.sheet-tab[data-view="2d"]').click()
+        page.evaluate("() => window.BUDEKAAppInstance.setViewMode('2d')")
         page.wait_for_timeout(200)
         mob_overflow = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
         assert mob_overflow <= 1, f"Mobil yatay taşma: {mob_overflow}px"

@@ -525,6 +525,11 @@
       }
 
       // 2D CAD çizim taslağında sayısal uzunluk/yarıçap veya polyline bitirme (Enter / C / Esc)
+      if (this.cadTransformDraft && this.mode === 'plan') {
+        const sp = this._snapPoint(wp.x, wp.y, this.cadTransformDraft.basePt);
+        this.cadTransformDraft.curPt = sp;
+        this.requestDraw();
+      }
       if (this.cadDraft && this.mode === 'plan') {
         if (/^[0-9]$/.test(e.key)) {
           this.cadDraft.typedDigits = (this.cadDraft.typedDigits || '') + e.key;
@@ -944,6 +949,41 @@
           this.requestDraw();return;
         }
 
+        if (['cad_move', 'cad_copy', 'cad_rotate', 'cad_mirror'].includes(tool) && global.BudekaAutoCAD) {
+          const sp = this._snapPoint(wp.x, wp.y, this.cadTransformDraft?.basePt || null);
+          if (!this.cadTransformDraft) {
+            let entId = this.store.ui.selectedType === 'cad' ? this.store.ui.selectedId : null;
+            if (!entId) {
+              const hit = this._hitTestPlan(wp.x, wp.y);
+              if (hit && hit.type === 'cad') {
+                entId = hit.entity.id;
+                this.store.select('cad', entId);
+              }
+            }
+            if (entId) {
+              this.cadTransformDraft = { tool, entityId: entId, basePt: sp, curPt: sp };
+              global.BUDEKAAppInstance?.toast('2. noktayı tıklayın (Esc: iptal)');
+            } else {
+              global.BUDEKAAppInstance?.toast('Önce bir 2D CAD objesi seçin veya üzerine tıklayın');
+            }
+          } else {
+            const d = this.cadTransformDraft;
+            const dx = sp.x - d.basePt.x;
+            const dy = sp.y - d.basePt.y;
+            if (d.tool === 'cad_move') global.BudekaAutoCAD.moveEntity(this.store, d.entityId, dx, dy);
+            else if (d.tool === 'cad_copy') global.BudekaAutoCAD.copyEntity(this.store, d.entityId, dx, dy, 1);
+            else if (d.tool === 'cad_rotate') {
+              const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
+              global.BudekaAutoCAD.rotateEntity(this.store, d.entityId, d.basePt, Math.round(ang), false);
+            } else if (d.tool === 'cad_mirror') {
+              global.BudekaAutoCAD.mirrorEntity(this.store, d.entityId, d.basePt, sp, true);
+            }
+            this.cadTransformDraft = null;
+            this.store.setUI({ activeTool: 'select' });
+          }
+          this.requestDraw();
+          return;
+        }
         if (tool === 'place_block' && this.store.ui.activeBlockId && global.BudekaCadBlocks) {
           const def = global.BudekaCadBlocks.getBlockDef(this.store.ui.activeBlockId);
           if (def) {
@@ -2162,6 +2202,17 @@
         ctx.restore();
       } else if (this.cadDraft) {
         this._drawCadDraft(ctx, this.cadDraft, px);
+      } else if (this.cadTransformDraft) {
+        const d = this.cadTransformDraft;
+        ctx.save();
+        ctx.strokeStyle = '#FACC15';
+        ctx.lineWidth = 2 * px;
+        ctx.setLineDash([7 * px, 5 * px]);
+        ctx.beginPath();
+        ctx.moveTo(d.basePt.x, d.basePt.y);
+        ctx.lineTo(d.curPt.x, d.curPt.y);
+        ctx.stroke();
+        ctx.restore();
       } else if (ui.activeTool === 'place_block' && ui.activeBlockId && this.hoverWorld && global.BudekaCadBlocks) {
         const def = global.BudekaCadBlocks.getBlockDef(ui.activeBlockId);
         if (def) {
