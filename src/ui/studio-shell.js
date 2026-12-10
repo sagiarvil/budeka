@@ -122,7 +122,9 @@ const barTool=(iconName,shortLabel,id,aria)=>{
   return b;
 };
 const barView=(iconName,shortLabel,id,aria)=>{
-  const b=iconAction(iconName,aria||shortLabel,()=>{if(stage==='work')activate('space');app.setViewMode(id);},'studio-btn studio-bar-view',shortLabel);
+  const b=iconAction(iconName,aria||shortLabel,()=>{if(stage==='work')activate('space');
+q('.budeka-icon-17')?.addEventListener('click',()=>g.BudekaWelcome?.openWelcomeHub?.(app,store,{force:true}));
+g.BudekaWelcome?.openWelcomeHub?.(app,store);app.setViewMode(id);},'studio-btn studio-bar-view',shortLabel);
   b.dataset.view=id;
   return b;
 };
@@ -150,7 +152,9 @@ function newProject(){
   const p=g.ADekoWizards.buildHomeDemo();
   for(const k of ['walls','openings','columns','mepPoints','modules','dimensions','cadEntities','solids','lights','workItems'])p[k]=[];
   p.roomMeta={};delete p.commercial;delete p.operations;delete p.detachedRoomMeta;p.meta.name='Yeni proje';
-  store.loadProjectObject(p);activate('space');app.canvas2d.fitView();
+  store.loadProjectObject(p);activate('space');
+q('.budeka-icon-17')?.addEventListener('click',()=>g.BudekaWelcome?.openWelcomeHub?.(app,store,{force:true}));
+g.BudekaWelcome?.openWelcomeHub?.(app,store);app.canvas2d.fitView();
 }
 const proUI=g.BudekaProUI?g.BudekaProUI(app,store):null;
 app.proUI=proUI;
@@ -160,13 +164,16 @@ app.teamUI=teamUI;
 if(preset)preset.addEventListener('change',()=>{projectMenu.open=false;});
 
 pop.append(
+  button('Başlangıç ekranı',()=>{projectMenu.open=false;g.BudekaWelcome?.openWelcomeHub?.(app,store,{force:true});},'studio-btn studio-btn-featured'),
   button('Yeni boş sayfa & ölçü',openEasyBlank,'studio-btn studio-btn-featured'),
   button('L-Tipi / nişli oda kur',()=>{projectMenu.open=false;proUI?.openQuickBlankPage('l_room');}),
   button('Antetli mimari pafta',()=>{projectMenu.open=false;proUI?.openArchitecturalSheetModal?.();}),
   button('Merkezi proje arşivi',()=>{projectMenu.open=false;teamUI.open();}),
   button('Proje arşivi',()=>{projectMenu.open=false;showArchive();}),
   button('Arşive anlık yedek',async()=>{projectMenu.open=false;try{await g.BudekaArchive.save(store.project);app.toast('Arşiv yedeği kaydedildi');}catch(e){app.toast('Arşiv hatası: '+e.message);}}),
-  button('Örnek daire',()=>{projectMenu.open=false;app.openHomeDemo();activate('space');}),
+  button('Örnek daire',()=>{projectMenu.open=false;app.openHomeDemo();activate('space');
+q('.budeka-icon-17')?.addEventListener('click',()=>g.BudekaWelcome?.openWelcomeHub?.(app,store,{force:true}));
+g.BudekaWelcome?.openWelcomeHub?.(app,store);}),
   button('Dosya aç',()=>{projectMenu.open=false;q('#open-project-input').click();}),
   button('DWG / DXF içe aktar',()=>{projectMenu.open=false;q('#import-dxf-input').click();}),
   preset
@@ -485,6 +492,7 @@ function space(){
     tileTool('offset','Uzat (Extend)','extend','Çizgi Uzat (EX)'),
     tileTool('guide','Rehber','tape_guide','Şerit metre (Rehber)'),
     tileTool('gas','Doğalgaz','mep_gas'),
+    tileBtn('kbd','Röleve Klavyesi',()=>g.BudekaCadPro?.openTouchMeasureKeypad?.(app),{aria:'Şantiye dokunmatik ölçü klavyesi'}),
     tileBtn('extrude','3D Katı',()=>app.openExtrudeModal(),{aria:'3D yükselt'})
   ));
   advCad.classList.add('studio-group-detail','studio-adv-only');
@@ -916,7 +924,9 @@ const keys=[
 async function showArchive(){
   let d=q('#studio-archive');if(!d){d=el('dialog','studio-help');d.id='studio-archive';D.body.append(d);}
   d.replaceChildren(el('h2','','Yerel proje arşivi'),button('Kapat',()=>d.close(),'studio-primary'));if(!d.open)d.showModal();
-  try{const rows=await g.BudekaArchive.list();if(!rows.length)d.append(note('Henüz arşiv yedeği yok.'));for(const row of rows){const line=el('div','studio-room-row');line.append(el('span','',row.name+' · '+new Date(row.created).toLocaleString('tr-TR')),button('Aç',async()=>{if(!g.confirm('Arşiv kopyası açılsın mı?'))return;try{const doc=await g.BudekaArchive.get(row.id);store.loadProjectObject(doc);d.close();activate('space');app.canvas2d.fitView();}catch(e){app.toast(e.message);}}),button('JSON',async()=>{try{const doc=await g.BudekaArchive.get(row.id);const a=el('a'),url=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)],{type:'application/json'}));a.href=url;a.download='budeka-arsiv-'+row.id+'.bdk.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){app.toast(e.message);}}));d.append(line);}}catch(e){d.append(note('Arşiv okunamadı: '+e.message));}
+  try{const rows=await g.BudekaArchive.list();if(!rows.length)d.append(note('Henüz arşiv yedeği yok.'));for(const row of rows){const line=el('div','studio-room-row');line.append(el('span','',row.name+' · '+new Date(row.created).toLocaleString('tr-TR')),button('Aç',async()=>{if(!g.confirm('Arşiv kopyası açılsın mı?'))return;try{const doc=await g.BudekaArchive.get(row.id);store.loadProjectObject(doc);d.close();activate('space');
+q('.budeka-icon-17')?.addEventListener('click',()=>g.BudekaWelcome?.openWelcomeHub?.(app,store,{force:true}));
+g.BudekaWelcome?.openWelcomeHub?.(app,store);app.canvas2d.fitView();}catch(e){app.toast(e.message);}}),button('JSON',async()=>{try{const doc=await g.BudekaArchive.get(row.id);const a=el('a'),url=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)],{type:'application/json'}));a.href=url;a.download='budeka-arsiv-'+row.id+'.bdk.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){app.toast(e.message);}}));d.append(line);}}catch(e){d.append(note('Arşiv okunamadı: '+e.message));}
 }
 
 function showHelp(){
@@ -950,7 +960,9 @@ g.addEventListener('keydown',e=>{
   if(app.canvas2d.wallDraft||app.canvas2d.measureDraft||app.canvas2d.cadDraft)return;
   const scMap=g.BudekaProSuite?g.BudekaProSuite.loadShortcuts():{select:'v',wall:'w',measure:'m',pushpull:'p',tape_guide:'t',line:'l',rect:'k',circle:'c'};
   const toolEntry=Object.entries(scMap).find(([act,keyCh])=>keyCh===k&&['select','wall','measure','pushpull','tape_guide','line','rect','circle'].includes(act));
-  if(toolEntry){e.preventDefault();e.stopImmediatePropagation();if(!['space','furniture','materials'].includes(stage))activate('space');app.setActiveTool(toolEntry[0]);}
+  if(toolEntry){e.preventDefault();e.stopImmediatePropagation();if(!['space','furniture','materials'].includes(stage))activate('space');
+q('.budeka-icon-17')?.addEventListener('click',()=>g.BudekaWelcome?.openWelcomeHub?.(app,store,{force:true}));
+g.BudekaWelcome?.openWelcomeHub?.(app,store);app.setActiveTool(toolEntry[0]);}
 },true);
 
 store.subscribe((_s,reason)=>{
@@ -969,5 +981,7 @@ D.body.classList.add('studio-modern');
 refreshRooms();
 syncQuickBar();
 activate('space');
+q('.budeka-icon-17')?.addEventListener('click',()=>g.BudekaWelcome?.openWelcomeHub?.(app,store,{force:true}));
+g.BudekaWelcome?.openWelcomeHub?.(app,store);
 });
 })(window);
