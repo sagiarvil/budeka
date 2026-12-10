@@ -58,7 +58,7 @@
 
     const badge = document.createElement('span');
     badge.className = 'bw-badge';
-    badge.textContent = 'Enterprise CAD/CAM v3';
+    badge.textContent = 'BUDEKA NX · CAD/CAM ENTERPRISE';
     head.append(brand, badge);
     wrap.appendChild(head);
 
@@ -74,7 +74,7 @@
         title: 'Yeni Mimari / Tadilat Projesi',
         desc: '4 Duvar, L-Oda veya Boş Tuval ile hızlı röleve ve mutfak/banyo yerleşimi başlatın.',
         icon: 'M3 7l9-4 9 4v10l-9 4-9-4V7z M12 3v18',
-        color: '#0f766e',
+        color: '#2dd4bf',
         onClick: () => {
           dlg.close();
           app.setViewMode('2d');
@@ -85,7 +85,7 @@
         title: 'AutoCAD 2D & Model Space',
         desc: 'Orijinal koyu (#212830) AutoCAD çalışma alanı, 32 Teknik Blok ve NKBA denetimi.',
         icon: 'M4 20h16 M4 20V4 M8 16l8-8 M13 8h3v3',
-        color: '#2563eb',
+        color: '#38bdf8',
         onClick: () => {
           store.setUI({ autocadMode: true });
           app.setViewMode('2d');
@@ -97,7 +97,7 @@
         title: 'DXF / DWG / IFC (BIM) İçe Aktar',
         desc: 'Dışarıdan gelen AutoCAD (.dxf/.dwg) altlığını veya Revit/ArchiCAD (.ifc) modelini yükleyin.',
         icon: 'M12 3v12 M7 10l5 5 5-5 M4 20h16',
-        color: '#7c3aed',
+        color: '#a78bfa',
         onClick: () => {
           dlg.close();
           document.getElementById('import-dxf-input')?.click();
@@ -107,7 +107,7 @@
         title: 'Merkezi Arşiv & Ekip Çalışması',
         desc: 'Bulut proje revizyonlarını açın, müşteri teklifi ve usta MEP paftalarını yönetin.',
         icon: 'M3 7h6l2 2h10v10H3V7z',
-        color: '#b45309',
+        color: '#f59e0b',
         onClick: () => {
           dlg.close();
           document.querySelector('.studio-project-menu summary')?.click();

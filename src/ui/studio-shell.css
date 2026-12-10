@@ -6,128 +6,94 @@ body.studio-modern{--cad-blue:#0f766e;--cad-blue-soft:#e6f3ee;--cad-blue-border:
 .studio-svg-ico{flex:0 0 auto;display:block}
 .studio-modern .status-coords-box,.studio-modern .studio-qb-input{font-family:'JetBrains Mono','SF Mono',ui-monospace,monospace}
 
-/* 1. Brand Obsidian Header (48px) */
-.studio-modern .win-titlebar{height:auto;min-height:48px;padding:6px 14px;background:linear-gradient(90deg,#0b1c17 0%,#123028 58%,#0e2620 100%);border-bottom:1px solid #1e4237;display:flex;align-items:center;justify-content:space-between;flex-wrap:nowrap;gap:10px;color:#f8fafc}
-.studio-modern .win-title-left{flex:1 1 200px;min-width:0;display:flex;align-items:center;gap:10px;font-size:13px;color:#f8fafc}
-.studio-modern .budeka-icon-17{background:linear-gradient(135deg,#d97706,#b45309);border:1px solid rgba(255,255,255,.22);border-radius:9px;width:32px;height:32px;font-size:16px;font-weight:800;flex:0 0 32px;cursor:pointer;box-shadow:0 2px 8px rgba(217,119,6,.35)}
-.studio-modern .project-title-input{font-size:12.5px;font-weight:600;color:#f8fafc;min-width:90px;flex:1 1 130px;max-width:300px;height:32px;padding:0 10px;border:1px solid rgba(255,255,255,.16);border-radius:7px;background:rgba(255,255,255,.08)}
-.studio-modern .project-title-input::placeholder{color:#94a3b8}
-.studio-modern .project-title-input:focus{background:rgba(255,255,255,.14);border-color:#f59e0b;outline:none}
-.studio-modern .win-title-right{flex:0 0 auto;max-width:100%;display:flex;align-items:center;flex-wrap:nowrap;justify-content:flex-end;gap:6px}
-.studio-modern .win-title-right .studio-btn,.studio-modern .win-title-right .studio-primary,.studio-modern .win-title-right .studio-project-menu summary{flex:0 0 auto;white-space:nowrap;min-height:32px;height:32px;padding:0 11px;font-size:12px}
-.studio-modern .win-titlebar .studio-btn{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.18);color:#f1f5f9}
-.studio-modern .win-titlebar .studio-btn:hover{background:rgba(255,255,255,.17);border-color:rgba(255,255,255,.32);color:#fff}
-.studio-modern .win-titlebar .studio-primary{background:linear-gradient(135deg,#d97706,#b45309);border-color:#f59e0b;color:#fff}
-.studio-modern .win-titlebar .studio-primary:hover{background:linear-gradient(135deg,#b45309,#92400e)}
-.studio-modern .win-titlebar .studio-btn-newblank{background:linear-gradient(135deg,#0f766e,#0d9488);border-color:#2dd4bf;color:#fff}
-.studio-modern #studio-save-state{font-size:11px;font-weight:650;color:#a7f3d0;background:rgba(16,185,129,.14);border:1px solid rgba(52,211,153,.32);padding:3px 9px;border-radius:999px;white-space:nowrap}
+/* 1. Gunmetal Graphite Precision Header (Siemens NX / AutoCAD Standard) */
+.studio-modern .win-titlebar{height:auto;min-height:46px;padding:5px 14px;background:linear-gradient(180deg,#1d242e 0%,#131820 100%);border-top:2px solid #0078d4;border-bottom:1px solid #0b0e13;display:flex;align-items:center;justify-content:space-between;flex-wrap:nowrap;gap:10px;color:#e2e8f0}
+.studio-modern .win-title-left{flex:1 1 200px;min-width:0;display:flex;align-items:center;gap:10px;font-size:13px;color:#f1f5f9;font-weight:600}
+.studio-modern .budeka-icon-17{background:linear-gradient(180deg,#0086f0 0%,#006cbe 100%);border:1px solid #38bdf8;border-radius:4px;width:30px;height:30px;font-size:15px;font-weight:800;flex:0 0 30px;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 2px 6px rgba(0,120,212,.4)}
+.studio-modern .project-title-input{font-size:12px;font-weight:600;color:#f8fafc;min-width:90px;flex:1 1 130px;max-width:300px;height:30px;padding:0 9px;border:1px solid #334155;border-radius:4px;background:#0f141b}
+.studio-modern .project-title-input::placeholder{color:#64748b}
+.studio-modern .project-title-input:focus{background:#18202c;border-color:#0078d4;outline:none}
+.studio-modern .win-title-right{flex:0 0 auto;max-width:100%;display:flex;align-items:center;flex-wrap:nowrap;justify-content:flex-end;gap:5px}
+.studio-modern .win-title-right .studio-btn,.studio-modern .win-title-right .studio-primary,.studio-modern .win-title-right .studio-project-menu summary{flex:0 0 auto;white-space:nowrap;min-height:30px;height:30px;padding:0 10px;font-size:11.5px;border-radius:4px}
+.studio-modern .win-titlebar .studio-btn{background:linear-gradient(180deg,#2b3544 0%,#1f2733 100%);border-color:#3b4759;color:#e2e8f0;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.studio-modern .win-titlebar .studio-btn:hover{background:linear-gradient(180deg,#364254 0%,#283240 100%);border-color:#0078d4;color:#ffffff}
+.studio-modern .win-titlebar .studio-primary{background:linear-gradient(180deg,#0084ea 0%,#0067b8 100%);border-color:#38a1f3;color:#ffffff;box-shadow:inset 0 1px 0 rgba(255,255,255,.28)}
+.studio-modern .win-titlebar .studio-primary:hover{background:linear-gradient(180deg,#0f94fa 0%,#0078d4 100%)}
+.studio-modern .win-titlebar .studio-btn-newblank{background:linear-gradient(180deg,#0d9488 0%,#0f766e 100%);border-color:#2dd4bf;color:#fff}
+.studio-modern #studio-save-state{font-size:10.5px;font-weight:700;color:#4ade80;background:rgba(34,197,94,.12);border:1px solid rgba(74,222,128,.3);padding:3px 8px;border-radius:3px;white-space:nowrap;letter-spacing:.02em}
 
-/* Shared Buttons */
-.studio-stage,.studio-advanced-btn,.studio-btn,.studio-primary,.studio-project-menu summary{font:inherit;border:1px solid #d5e0db;border-radius:7px;padding:6px 10px;background:#fff;color:#2f443b;cursor:pointer;white-space:nowrap;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background-color .14s,border-color .14s,color .14s,box-shadow .14s}
-.studio-btn:hover{background:#edf4f0;border-color:#9fc2b4}
-.studio-btn.active{background:#186a54;color:#fff;border-color:#115240;box-shadow:0 2px 6px rgba(24,106,84,.22)}
-.studio-primary{background:#1f6b5c;color:#fff;border-color:#19594c;font-weight:650}
-.studio-primary:hover{background:#18574a;border-color:#13473c}
-.studio-ico-only{width:32px!important;min-width:32px!important;padding:0!important}
-.studio-vsep{width:1px;height:20px;background:#dce5e0;margin:0 2px;flex:0 0 1px}
-.studio-btn:focus-visible,.studio-stage:focus-visible,.studio-advanced-btn:focus-visible,.studio-primary:focus-visible,.studio-product:focus-visible,.status-pill:focus-visible{outline:2px solid #1f6b5c;outline-offset:2px}
+/* Shared Machined CAD/CAM Buttons (Precision 4px Bevel) */
+.studio-stage,.studio-advanced-btn,.studio-btn,.studio-primary,.studio-project-menu summary{font:inherit;border:1px solid #bcc6d1;border-radius:4px;padding:5px 9px;background:linear-gradient(180deg,#ffffff 0%,#e9eef3 100%);color:#1e293b;cursor:pointer;white-space:nowrap;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:5px;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 2px rgba(15,23,42,.06);transition:background .12s,border-color .12s,color .12s,box-shadow .12s}
+.studio-btn:hover{background:linear-gradient(180deg,#f0f7ff 0%,#dce9f8 100%);border-color:#0078d4;color:#0f172a}
+.studio-btn.active{background:linear-gradient(180deg,#0078d4 0%,#005fa8 100%);color:#fff;border-color:#004e8c;box-shadow:inset 0 1px 2px rgba(0,0,0,.22)}
+.studio-primary{background:linear-gradient(180deg,#0084ea 0%,#0067b8 100%);color:#fff;border-color:#005396;font-weight:650;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 1px 2px rgba(0,0,0,.15)}
+.studio-primary:hover{background:linear-gradient(180deg,#0f94fa 0%,#0078d4 100%);border-color:#005a9e}
+.studio-ico-only{width:30px!important;min-width:30px!important;padding:0!important}
+.studio-vsep{width:1px;height:20px;background:#c4cdd7;margin:0 3px;flex:0 0 1px}
+.studio-btn:focus-visible,.studio-stage:focus-visible,.studio-advanced-btn:focus-visible,.studio-primary:focus-visible,.studio-product:focus-visible,.status-pill:focus-visible{outline:2px solid #0078d4;outline-offset:1px}
 .studio-full{width:100%;grid-column:1/-1}
-.studio-primary:disabled,.studio-btn:disabled{opacity:.5;cursor:not-allowed}
+.studio-primary:disabled,.studio-btn:disabled{opacity:.42;cursor:not-allowed;filter:grayscale(.4)}
 
-/* Project Menu Popover — Strictly Contained, Zero Overflow */
+/* Project Menu Popover */
 .studio-project-menu{position:relative;flex:0 0 auto}
-.studio-project-menu summary{list-style:none;background:#eff6ff;border-color:#bfdbfe;color:#1d4ed8}
+.studio-project-menu summary{list-style:none;background:linear-gradient(180deg,#2b3544 0%,#1f2733 100%);border-color:#3b4759;color:#e2e8f0}
 .studio-project-menu summary::-webkit-details-marker{display:none}
 .studio-project-menu summary::after{content:"▾";font-size:10px;margin-left:2px}
-.studio-project-menu[open] summary{background:#2563eb;border-color:#1d4ed8;color:#fff}
-.studio-popover{position:absolute;right:0;left:auto;top:calc(100% + 6px);width:264px!important;min-width:264px;max-width:calc(100vw - 24px)!important;max-height:calc(100dvh - 76px);overflow-y:auto;overflow-x:hidden;padding:9px;background:#fff;box-shadow:0 16px 38px rgba(15,43,33,.18);border:1px solid #c9dad2;border-radius:11px;z-index:180;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;box-sizing:border-box}
-.studio-popover .studio-btn,.studio-popover select{width:100%!important;min-width:0!important;max-width:100%!important;height:34px;justify-content:flex-start;text-align:left;padding:0 10px;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis}
+.studio-project-menu[open] summary{background:#0078d4;border-color:#38a1f3;color:#fff}
+.studio-popover{position:absolute;right:0;left:auto;top:calc(100% + 6px);width:264px!important;min-width:264px;max-width:calc(100vw - 24px)!important;max-height:calc(100dvh - 76px);overflow-y:auto;overflow-x:hidden;padding:8px;background:#f8fafc;box-shadow:0 16px 38px rgba(15,23,42,.28);border:1px solid #94a3b8;border-radius:6px;z-index:180;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;box-sizing:border-box}
+.studio-popover .studio-btn,.studio-popover select{width:100%!important;min-width:0!important;max-width:100%!important;height:32px;justify-content:flex-start;text-align:left;padding:0 10px;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis}
 
-/* 2. Slim Single-Row Stage Navigation (Warm Stone Bar) */
-.studio-modern .studio-nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;padding:6px 14px;background:#e6ece9;border-bottom:1px solid #cfd9d4;align-items:stretch;flex-shrink:0;overflow:visible}
-.studio-modern .studio-stage{--stage:#1f6b5c;--tint:#e6f3ee;min-height:34px;display:flex;align-items:center;justify-content:center;gap:6px;padding:4px 6px;border:1px solid color-mix(in srgb,var(--stage) 28%,#dce5e1);border-radius:8px;color:var(--stage);background:color-mix(in srgb,var(--tint) 62%,#fff);font-size:12px;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.studio-stage[data-stage=space]{--stage:#0f766e;--tint:#e6f7f3}
-.studio-stage[data-stage=furniture]{--stage:#9a581c;--tint:#fdf2e4}
-.studio-stage[data-stage=materials]{--stage:#734987;--tint:#f4ecf9}
-.studio-stage[data-stage=presentation]{--stage:#2557a7;--tint:#eaf0fc}
-.studio-stage[data-stage=delivery]{--stage:#0369a1;--tint:#e8f4fb}
-.studio-stage[data-stage=work]{--stage:#b45309;--tint:#fef3e2}
-.studio-modern .studio-stage[data-stage]:hover{background:var(--tint);border-color:var(--stage)}
-.studio-modern .studio-stage[data-stage].active{background:var(--stage);color:#fff;border-color:var(--stage);box-shadow:0 2px 7px color-mix(in srgb,var(--stage) 28%,transparent)}
-.studio-modern .stage-symbol{width:15px;height:15px;flex:0 0 15px}
-.studio-modern .studio-advanced-btn{margin:0;min-height:34px;padding:4px 6px;font-size:11.5px;background:#eef2f7;color:#334155;border-color:#cbd5e1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.studio-modern .studio-advanced-btn:hover{background:#e2e8f0;border-color:#64748b;color:#0f172a}
-.studio-modern .studio-advanced-btn[aria-pressed="true"]{background:#334155;color:#fff;border-color:#1e293b}
+/* 2. CAD Ribbon Tab Strip (Siemens NX / AutoCAD Ribbon Tabs) */
+.studio-modern .studio-nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:5px 12px 0;background:#dfe5ec;border-bottom:1px solid #b8c2ce;align-items:stretch;flex-shrink:0;overflow:visible}
+.studio-modern .studio-stage{--stage:#0078d4;--tint:#ffffff;min-height:32px;display:flex;align-items:center;justify-content:center;gap:6px;padding:4px 6px;border:1px solid #c3ccd6;border-bottom:0;border-radius:4px 4px 0 0;color:#334155;background:linear-gradient(180deg,#eef2f6 0%,#e2e8ef 100%);font-size:11.5px;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;box-shadow:none}
+.studio-stage[data-stage=space]{--stage:#0078d4}
+.studio-stage[data-stage=furniture]{--stage:#b45309}
+.studio-stage[data-stage=materials]{--stage:#6d28d9}
+.studio-stage[data-stage=presentation]{--stage:#0284c7}
+.studio-stage[data-stage=delivery]{--stage:#0f766e}
+.studio-stage[data-stage=work]{--stage:#c2410c}
+.studio-modern .studio-stage[data-stage]:hover{background:#f5f8fb;color:#0f172a;border-color:#94a3b8}
+.studio-modern .studio-stage[data-stage].active{background:linear-gradient(180deg,#ffffff 0%,#f4f7fa 100%);color:var(--stage);border-color:#b8c2ce;border-top:2.5px solid var(--stage);margin-bottom:-1px;padding-bottom:5px;z-index:2;box-shadow:0 -1px 4px rgba(15,23,42,.06)}
+.studio-modern .stage-symbol{width:14px;height:14px;flex:0 0 14px}
+.studio-modern .studio-advanced-btn{margin:0 0 4px;min-height:28px;padding:3px 6px;font-size:11px;border-radius:4px;background:linear-gradient(180deg,#2b3544 0%,#1f2733 100%);color:#e2e8f0;border-color:#3b4759;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.studio-modern .studio-advanced-btn:hover{background:#334155;border-color:#0078d4;color:#fff}
+.studio-modern .studio-advanced-btn[aria-pressed="true"]{background:#0078d4;color:#fff;border-color:#38a1f3}
 
-/* 3. Unified Architectural Action Ribbon */
-.studio-modern .studio-actionbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px 7px;padding:5px 12px;background:#f7f9f8;border-bottom:1px solid #d3ded9;flex-shrink:0;overflow:visible}
+/* 3. Precision Machined Action Ribbon */
+.studio-modern .studio-actionbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 6px;padding:5px 12px;background:linear-gradient(180deg,#f8fafc 0%,#eaeff5 100%);border-bottom:1px solid #b8c2ce;flex-shrink:0;overflow:visible}
 .studio-modern .studio-inline{display:flex;align-items:center;flex-wrap:wrap;gap:3px;flex:0 1 auto;min-width:0}
-.studio-modern .studio-actionbar .studio-btn{flex:0 0 auto;min-width:max-content;white-space:nowrap;height:29px;min-height:29px;padding:0 7px;font-size:11px;font-weight:650;border-radius:7px;gap:4px}
+.studio-modern .studio-actionbar .studio-btn{flex:0 0 auto;min-width:max-content;white-space:nowrap;height:28px;min-height:28px;padding:0 8px;font-size:11px;font-weight:650;border-radius:4px;gap:4px}
 .studio-modern .studio-actionbar .studio-ico-only{width:28px!important;min-width:28px!important;padding:0!important}
-.studio-modern .studio-actionbar .studio-room-select,.studio-modern .studio-actionbar .tool-select{width:auto!important;min-width:108px;max-width:138px;height:29px;padding:0 6px;font-size:11px;font-weight:600;flex:0 0 auto;border:1px solid #c7d5cf;border-radius:7px;background:#f8faf9;color:#1f332c}
+.studio-modern .studio-actionbar .studio-room-select,.studio-modern .studio-actionbar .tool-select{width:auto!important;min-width:108px;max-width:138px;height:28px;padding:0 6px;font-size:11px;font-weight:600;flex:0 0 auto;border:1px solid #b8c2ce;border-radius:4px;background:#ffffff;color:#0f172a}
 
-/* Compact Inline Dimension Capsule inside Actionbar */
-.studio-dim-capsule{display:inline-flex;align-items:center;gap:3px;padding:2px 4px;background:#f1f7f5;border:1px solid #cde0d8;border-radius:8px;flex:0 0 auto}
-.studio-unit-pills{display:inline-flex;border:1px solid #bfd3ca;border-radius:6px;overflow:hidden;background:#fff}
-.studio-unit-pill{border:0;border-right:1px solid #e2ece7;border-radius:0;padding:0 5px;height:24px;min-height:24px;font-size:10px;font-weight:750;background:#fff;color:#335247;cursor:pointer}
-.studio-unit-pill:last-child{border-right:0}
-.studio-unit-pill.active{background:#0f766e;color:#fff}
-.studio-qb-badge{font-size:10px;font-weight:750;color:#0f766e;background:#dcfce7;padding:2px 5px;border-radius:5px;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.studio-qb-badge.is-sel{background:#dbeafe;color:#1d4ed8}
-.studio-qb-input{width:44px;height:24px;padding:1px 3px;border:1px solid #bfd3ca;border-radius:5px;background:#fff;color:#0f172a;font-size:11px;font-weight:700;text-align:center}
-.studio-qb-input:focus{border-color:#0f766e;outline:none}
-.studio-qb-x{font-size:11px;color:#64748b;font-weight:700}
-.studio-dim-capsule .studio-ico-only{width:26px!important;min-width:26px!important;height:25px!important;min-height:25px!important}
-
-/* Colorized Toolbar Selection Buttons */
-.studio-modern #studio-fullscreen{background:#eef2ff;border-color:#c7d2fe;color:#3730a3}
-.studio-modern #studio-fullscreen[aria-pressed="true"]{background:#4338ca;border-color:#3730a3;color:#fff}
-.studio-modern .studio-actionbar [data-tool="select"],.studio-modern .studio-actionbar [data-tool="wall"]{background:#ebf7f3;border-color:#a7d7c5;color:#0f5c4a}
-.studio-modern .studio-actionbar [data-tool="select"].active,.studio-modern .studio-actionbar [data-tool="wall"].active{background:#0f766e;border-color:#0d5f58;color:#fff}
-.studio-modern .studio-actionbar [data-tool="measure"]{background:#edf6fc;border-color:#add4ee;color:#0e5888}
-.studio-modern .studio-actionbar [data-tool="measure"].active{background:#0284c7;border-color:#0369a1;color:#fff}
-.studio-modern .studio-actionbar [data-tool="pushpull"]{background:#f5f0ff;border-color:#d8b4fe;color:#6b21a8}
-.studio-modern .studio-actionbar [data-tool="pushpull"].active{background:#7c3aed;border-color:#6d28d9;color:#fff}
-.studio-modern .studio-actionbar [data-tool="tape_guide"]{background:#fffbeb;border-color:#fde68a;color:#92400e}
-.studio-modern .studio-actionbar [data-tool="tape_guide"].active{background:#d97706;border-color:#b45309;color:#fff}
-.studio-modern .studio-actionbar .studio-btn-danger{background:#fef2f2;border-color:#fecaca;color:#dc2626}
-.studio-modern .studio-actionbar .studio-btn-danger:hover{background:#fee2e2;border-color:#ef4444}
-.studio-modern .studio-actionbar [data-view]{background:#eef4fd;border-color:#bfd4f2;color:#1e4682}
-.studio-modern .studio-actionbar [data-view]:hover{background:#dfebfc;border-color:#78a5e8}
-.studio-modern .studio-actionbar [data-view].active{background:#2563eb;border-color:#1d4ed8;color:#fff;box-shadow:0 2px 6px rgba(37,99,235,.25)}
-.studio-modern .studio-actionbar .studio-btn-accent{background:#ecfdf5;border-color:#a7f3d0;color:#065f46}
-.studio-modern .studio-btn-newblank{background:linear-gradient(135deg,#0d9488,#0f766e);border-color:#0f766e;color:#fff;font-weight:700;box-shadow:0 2px 6px rgba(13,148,136,.22)}
-.studio-modern .studio-btn-newblank:hover{background:linear-gradient(135deg,#0f766e,#115e59);color:#fff}
-
-/* 4. Slim Left Visual Icon-Tile Dock ("SketchUp Large Tool Set / ADeko Kule" — 226px) */
-.studio-modern .workspace-body{min-width:0;min-height:0;isolation:isolate}
-.studio-modern .studio-sidebar{width:clamp(216px,16.5vw,240px);flex:0 0 clamp(216px,16.5vw,240px);min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:10px 10px 14px;background:#f1f5f3;border-right:1px solid #d3ded9;display:flex;flex-direction:column;gap:8px}
-.studio-modern .studio-sidebar h2,.studio-work-head h2{font-size:15.5px;margin:0;font-weight:750;color:#1f332c}
-.studio-note{font-size:11.5px;line-height:1.4;color:#5b6d64;margin:0}
-.studio-group{flex-shrink:0;min-width:0;border-top:1px solid #e6ece9;padding:8px 0 2px}
+/* 4. Industrial Engineering Left Tool Dock */
+.studio-modern .workspace-body{min-width:0;min-height:0;isolation:isolate;background:#e5eaef}
+.studio-modern .studio-sidebar{width:clamp(218px,16.5vw,242px);flex:0 0 clamp(218px,16.5vw,242px);min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:8px 9px 14px;background:#eef2f6;border-right:1px solid #b8c2ce;display:flex;flex-direction:column;gap:7px}
+.studio-modern .studio-sidebar h2,.studio-work-head h2{font-size:14px;margin:0;font-weight:750;color:#0f172a;letter-spacing:-.01em}
+.studio-note{font-size:11px;line-height:1.4;color:#475569;margin:0}
+.studio-group{flex-shrink:0;min-width:0;border-top:1px solid #cfd8e2;padding:7px 0 2px}
 .studio-sidebar>.studio-group:first-child{border-top:0;padding-top:0}
-.studio-group h3{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:#64748b;margin:0 0 6px;font-weight:750}
-.studio-tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;align-items:stretch}
+.studio-group h3{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#334155;margin:0 0 6px;padding-left:6px;border-left:2.5px solid #0078d4;font-weight:800}
+.studio-tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;align-items:stretch}
 .studio-tool-grid>button:last-child:nth-child(odd){grid-column:1/-1}
 .studio-modern .studio-btn,.studio-modern .studio-primary,.studio-modern .studio-product,.studio-modern .prop-field,.studio-modern .prop-field input,.studio-modern .prop-field select,.studio-modern .studio-search{min-width:0;max-width:100%;box-sizing:border-box}
 
-/* Visual Icon Tiles inside Left Sidebar */
-.studio-modern .studio-sidebar .studio-icon-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:50px;padding:6px 4px;border-radius:8px;text-align:center;white-space:normal}
-.studio-tile-lbl{font-size:11px;font-weight:650;line-height:1.15;display:block}
+/* Precision Machined Icon Tiles */
+.studio-modern .studio-sidebar .studio-icon-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:48px;padding:6px 4px;border-radius:4px;text-align:center;white-space:normal}
+.studio-tile-lbl{font-size:10.5px;font-weight:650;line-height:1.15;display:block}
 .studio-group>.studio-btn,.studio-group>.studio-primary{margin-top:5px;width:100%}
 
-/* Colorized Visual Tile Groups */
-.studio-modern .studio-sidebar .studio-btn{background:#f3f7f5;border-color:#cfded7;color:#234036}
-.studio-modern .studio-sidebar .studio-btn:hover{background:#e3efe9;border-color:#7fb5a0}
-.studio-modern .studio-sidebar .studio-btn-featured{background:#e6f6f0;border-color:#88cbb5;color:#0f5c4a;font-weight:700}
-.studio-modern .studio-sidebar .studio-btn-newblank{background:linear-gradient(135deg,#0284c7,#0369a1);border-color:#0369a1;color:#fff}
-.studio-modern .studio-sidebar .studio-group-mep .studio-btn{background:#eef7fd;border-color:#bcdcf2;color:#0c4a6e}
-.studio-modern .studio-sidebar .studio-group-mep .studio-btn:hover{background:#dff0fb;border-color:#68b3e3}
-.studio-modern .studio-sidebar .studio-group-detail .studio-btn{background:#f5f2fd;border-color:#d7cbf0;color:#4c1d95}
-.studio-modern .studio-sidebar .studio-group-detail .studio-btn:hover{background:#ebe4fa;border-color:#a78bfa}
-.studio-modern .studio-sidebar .studio-btn.active{background:#0f766e;border-color:#0d5f58;color:#fff;box-shadow:0 2px 7px rgba(15,118,110,.26)}
-.studio-modern .studio-sidebar .studio-group-mep .studio-btn.active{background:#0284c7;border-color:#0369a1;color:#fff}
-.studio-modern .studio-sidebar .studio-group-detail .studio-btn.active{background:#6d28d9;border-color:#5b21b6;color:#fff}
+.studio-modern .studio-sidebar .studio-btn{background:linear-gradient(180deg,#ffffff 0%,#eaf0f5 100%);border-color:#bec8d4;color:#1e293b}
+.studio-modern .studio-sidebar .studio-btn:hover{background:linear-gradient(180deg,#f0f7ff 0%,#d9ebfc 100%);border-color:#0078d4;color:#0f172a}
+.studio-modern .studio-sidebar .studio-btn-featured{background:linear-gradient(180deg,#eff8ff 0%,#dbeafe 100%);border-color:#7cb8eb;color:#005396;font-weight:750}
+.studio-modern .studio-sidebar .studio-btn-newblank{background:linear-gradient(180deg,#0084ea 0%,#0067b8 100%);border-color:#005396;color:#fff}
+.studio-modern .studio-sidebar .studio-group-mep .studio-btn{background:linear-gradient(180deg,#f5fafe 0%,#e3f1fc 100%);border-color:#a8cde8;color:#0c4a6e}
+.studio-modern .studio-sidebar .studio-group-mep .studio-btn:hover{border-color:#0284c7}
+.studio-modern .studio-sidebar .studio-group-detail .studio-btn{background:linear-gradient(180deg,#faf7ff 0%,#ece6f9 100%);border-color:#c6b8e8;color:#4c1d95}
+.studio-modern .studio-sidebar .studio-group-detail .studio-btn:hover{border-color:#7c3aed}
+.studio-modern .studio-sidebar .studio-btn.active{background:linear-gradient(180deg,#0078d4 0%,#005fa8 100%);border-color:#004578;color:#fff;box-shadow:inset 0 1px 2px rgba(0,0,0,.25)}
+.studio-modern .studio-sidebar .studio-group-mep .studio-btn.active{background:linear-gradient(180deg,#0284c7 0%,#0369a1 100%);border-color:#075985;color:#fff}
+.studio-modern .studio-sidebar .studio-group-detail .studio-btn.active{background:linear-gradient(180deg,#7c3aed 0%,#6d28d9 100%);border-color:#5b21b6;color:#fff}
 
 /* Catalog & Product Cards */
 .studio-search{border:1px solid #d5e0db;border-radius:7px;padding:7px 9px;width:100%;font-size:12px;background:#fff;color:#1f332c}
@@ -156,18 +122,18 @@ body.studio-modern{--cad-blue:#0f766e;--cad-blue-soft:#e6f3ee;--cad-blue-border:
 .studio-modern .swatch-btn{border-radius:8px}
 .studio-modern .swatch-btn.active{border-color:#0f766e;background:#e6f3ee;color:#165a49}
 
-/* Compact Status Bar + SketchUp VCB */
-.studio-modern .status-bar{height:28px;padding:0 12px;background:#fff;border-top:1px solid #dfe6e2}
+/* Dark AutoCAD / Siemens Telemetry Status Strip */
+.studio-modern .status-bar{height:28px;padding:0 12px;background:#161c24;border-top:1px solid #0b0e13;color:#cbd5e1}
 .studio-modern .status-group:first-child{flex:1 1 auto;min-width:0;overflow:hidden}
-.studio-modern #status-hint{max-width:none;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.studio-modern #status-counts{flex:0 0 auto}
-.studio-modern .status-coords-box{min-width:72px;padding:1px 6px;font-weight:600;color:#334155}
-.studio-modern .status-pill{padding:2px 7px;border-radius:5px;font-size:10px;font-weight:750;border:1px solid #d1d5db;background:#f3f4f6;color:#6b7280}
-.studio-modern .status-pill.on{background:#0f766e;border-color:#0d5f58;color:#fff}
-.studio-modern .status-pill.status-mode-badge{background:#e2e8f0;border-color:#cbd5e1;color:#334155;cursor:default}
-.vcb-box{display:inline-flex;align-items:center;gap:5px;background:#eff6ff;border:1px solid #93c5fd;border-radius:5px;padding:1px 6px;height:22px}
-.vcb-label{font-size:10px;font-weight:800;color:#1d4ed8;white-space:nowrap}
-.vcb-input{width:88px;border:0;background:transparent;font:700 11px/1.2 ui-monospace,SFMono-Regular,monospace;color:#0f172a;outline:none}
+.studio-modern #status-hint{max-width:none;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#94a3b8;font-size:11px}
+.studio-modern #status-counts{flex:0 0 auto;color:#cbd5e1;font-size:11px}
+.studio-modern .status-coords-box{min-width:86px;padding:2px 8px;font-weight:700;color:#38bdf8;background:#0e1319;border:1px solid #2b3544;border-radius:3px}
+.studio-modern .status-pill{padding:2px 8px;border-radius:3px;font-size:10px;font-weight:750;border:1px solid #334155;background:#1f2733;color:#94a3b8;letter-spacing:.03em}
+.studio-modern .status-pill.on{background:#0078d4;border-color:#38bdf8;color:#ffffff;box-shadow:0 0 8px rgba(0,120,212,.45)}
+.studio-modern .status-pill.status-mode-badge{background:#0f141b;border-color:#334155;color:#cbd5e1;cursor:default}
+.vcb-box{display:inline-flex;align-items:center;gap:5px;background:#0e1319;border:1px solid #0078d4;border-radius:3px;padding:1px 7px;height:21px}
+.vcb-label{font-size:10px;font-weight:800;color:#38bdf8;white-space:nowrap}
+.vcb-input{width:88px;border:0;background:transparent;font:700 11px/1.2 'JetBrains Mono',monospace;color:#f8fafc;outline:none}
 
 /* Work & Operations Workspace */
 .studio-modern[data-studio-stage=work] #split-container,.studio-modern[data-studio-stage=work] #cam-workspace,.studio-modern[data-studio-stage=work] .sheet-tab-strip{display:none!important}
@@ -385,32 +351,74 @@ body:not(.studio-advanced) .studio-adv-only{display:none!important}
 .pro-reno-card span{font-size:11px;color:#0f766e;font-weight:600}
 @media(max-width:720px){.pro-reno-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
-/* Corporate & Symmetric Welcome Hub (Obsidian Forest & Warm Alabaster Brand Standard) */
-.budeka-welcome-dlg{border:1px solid #1e4237;border-radius:18px;padding:0;width:min(860px,95vw);max-width:95vw;background:#f4f7f5;color:#162923;box-shadow:0 32px 72px rgba(9,24,20,.38);overflow:hidden}
-.budeka-welcome-dlg::backdrop{background:rgba(8,20,17,.64);backdrop-filter:blur(6px)}
+/* Siemens NX / Autodesk AutoCAD Industrial Graphite & Machined Steel Workstation */
+body.studio-modern{--cad-blue:#0ea5e9;--cad-border:#323b49;--cad-chrome:#181d25;--cad-ink:#e2e8f0;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:12.5px;background:#14181f}
+body.studio-modern .adeko-shell{background:#181d25}
+body.studio-modern .win-titlebar{background:linear-gradient(180deg,#1f2530 0%,#14181f 100%);border-bottom:1px solid #2e3746;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+body.studio-modern .budeka-icon-17{background:linear-gradient(180deg,#f59e0b 0%,#d97706 100%);border:1px solid #fbbf24;border-radius:6px;color:#0f172a;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 8px rgba(245,158,11,.3)}
+body.studio-modern .win-titlebar .studio-btn,body.studio-modern .win-titlebar .studio-project-menu summary{background:linear-gradient(180deg,#2e3644 0%,#222833 100%);border-color:#3f495b;color:#e2e8f0;border-radius:5px;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 1px 2px rgba(0,0,0,.35)}
+body.studio-modern .win-titlebar .studio-btn:hover{background:linear-gradient(180deg,#394354 0%,#2b3341 100%);border-color:#38bdf8;color:#fff}
+body.studio-modern .win-titlebar .studio-primary{background:linear-gradient(180deg,#0ea5e9 0%,#0284c7 100%);border-color:#38bdf8;color:#fff;border-radius:5px;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 2px 8px rgba(14,165,233,.3)}
+body.studio-modern .studio-nav{background:#1a1f27;border-bottom:1px solid #2d3644;padding:5px 14px;gap:5px}
+body.studio-modern .studio-stage{border-radius:5px;background:linear-gradient(180deg,#282f3c 0%,#1f252f 100%);border-color:#343e4f;color:#cbd5e1;font-size:11.5px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+body.studio-modern .studio-stage[data-stage]:hover{background:#313948;border-color:#38bdf8;color:#fff}
+body.studio-modern .studio-stage[data-stage].active{background:linear-gradient(180deg,#0e3a54 0%,#142638 100%);border-color:#38bdf8;color:#fff;box-shadow:inset 0 -2px 0 #38bdf8,0 2px 8px rgba(0,0,0,.35)}
+body.studio-modern .studio-advanced-btn{border-radius:5px;background:linear-gradient(180deg,#2c3442 0%,#212732 100%);border-color:#3d4759;color:#94a3b8}
+body.studio-modern .studio-advanced-btn[aria-pressed="true"]{background:linear-gradient(180deg,#0284c7 0%,#0369a1 100%);border-color:#38bdf8;color:#fff}
+body.studio-modern .studio-actionbar{background:#222832;border-bottom:1px solid #323b49;padding:5px 12px}
+body.studio-modern .studio-actionbar .studio-btn{border-radius:4px;background:linear-gradient(180deg,#313947 0%,#252c37 100%);border-color:#414b5e;color:#e2e8f0;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 1px 2px rgba(0,0,0,.28)}
+body.studio-modern .studio-actionbar .studio-btn:hover:not(:disabled){background:linear-gradient(180deg,#3c4657 0%,#2e3644 100%);border-color:#38bdf8;color:#fff}
+body.studio-modern .studio-actionbar .studio-btn.active,body.studio-modern .studio-actionbar [data-view].active{background:linear-gradient(180deg,#0ea5e9 0%,#0284c7 100%);border-color:#38bdf8;color:#fff;box-shadow:0 0 8px rgba(14,165,233,.35)}
+body.studio-modern .studio-actionbar .studio-room-select,body.studio-modern .studio-actionbar .tool-select{background:#14181f;border-color:#3c4657;color:#e2e8f0;border-radius:4px}
+body.studio-modern .studio-dim-capsule{background:#161b22;border-color:#354050;border-radius:5px}
+body.studio-modern .studio-unit-pill{background:#1a2029;color:#94a3b8;border-color:#2d3644}
+body.studio-modern .studio-unit-pill.active{background:#0284c7;color:#fff}
+body.studio-modern .studio-qb-input{background:#0e1217;border-color:#3c4657;color:#f8fafc;border-radius:4px}
+body.studio-modern .studio-sidebar{background:#191e26;border-right:1px solid #2d3644;color:#e2e8f0}
+body.studio-modern .studio-sidebar h2,body.studio-modern .studio-sidebar h3{color:#cbd5e1}
+body.studio-modern .studio-group{border-top-color:#2b3340}
+body.studio-modern .studio-sidebar .studio-btn{border-radius:5px;background:linear-gradient(180deg,#2a313e 0%,#202631 100%);border-color:#3b4556;color:#cbd5e1;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 1px 2px rgba(0,0,0,.3)}
+body.studio-modern .studio-sidebar .studio-btn:hover{background:linear-gradient(180deg,#353e4e 0%,#28303d 100%);border-color:#38bdf8;color:#fff}
+body.studio-modern .studio-sidebar .studio-btn-featured{background:linear-gradient(180deg,#1a3b36 0%,#142d29 100%);border-color:#2b6b5f;color:#5eead4}
+body.studio-modern .studio-sidebar .studio-btn-newblank{background:linear-gradient(180deg,#0ea5e9 0%,#0284c7 100%);border-color:#38bdf8;color:#fff}
+body.studio-modern .studio-sidebar .studio-group-mep .studio-btn{background:linear-gradient(180deg,#1a3147 0%,#132536 100%);border-color:#2c5478;color:#7dd3fc}
+body.studio-modern .studio-sidebar .studio-group-detail .studio-btn{background:linear-gradient(180deg,#2b2542 0%,#201b33 100%);border-color:#4c3f78;color:#d8b4fe}
+body.studio-modern .studio-sidebar .studio-btn.active{background:linear-gradient(180deg,#0ea5e9 0%,#0284c7 100%);border-color:#7dd3fc;color:#fff;box-shadow:0 0 10px rgba(14,165,233,.35)}
+body.studio-modern .studio-sidebar .studio-search{background:#12161d;border-color:#354052;color:#f1f5f9;border-radius:5px}
+body.studio-modern .studio-product{background:#222833;border-color:#354052;color:#e2e8f0;border-radius:6px}
+body.studio-modern .studio-product:hover{border-color:#f59e0b;background:#2a3240}
+body.studio-modern .studio-product strong{color:#f8fafc}
+body.studio-modern .studio-product small{color:#94a3b8}
+body.studio-modern .studio-popover{background:#1c222b;border-color:#3b4656;border-radius:7px;box-shadow:0 18px 42px rgba(0,0,0,.5)}
+body.studio-modern .studio-popover .studio-btn,body.studio-modern .studio-popover select{background:#262e3b;border-color:#3b4656;color:#e2e8f0}
+body.studio-modern .studio-popover .studio-btn:hover{background:#313b4b;border-color:#38bdf8;color:#fff}
+
+/* Siemens NX / AutoCAD Industrial Welcome Workstation */
+.budeka-welcome-dlg{border:1px solid #354052;border-radius:10px;padding:0;width:min(880px,95vw);max-width:95vw;background:#191e26;color:#e2e8f0;box-shadow:0 32px 80px rgba(0,0,0,.62);overflow:hidden}
+.budeka-welcome-dlg::backdrop{background:rgba(10,13,18,.74);backdrop-filter:blur(6px)}
 .bw-shell{display:flex;flex-direction:column;gap:0}
-.bw-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:22px 26px;background:linear-gradient(135deg,#0b1d18 0%,#13382e 55%,#18483b 100%);background-image:linear-gradient(135deg,rgba(11,29,24,.96) 0%,rgba(19,56,46,.95) 60%,rgba(24,72,59,.94) 100%),radial-gradient(circle at 85% 20%,rgba(217,119,6,.22),transparent 45%);border-bottom:1px solid rgba(255,255,255,.12);color:#f8fafc}
+.bw-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 26px;background:linear-gradient(180deg,#222833 0%,#161b22 100%);border-bottom:1px solid #323b49;color:#f8fafc;box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
 .bw-brand{display:flex;align-items:center;gap:14px}
-.bw-logo{width:46px;height:46px;border-radius:12px;background:linear-gradient(135deg,#d97706,#b45309);border:1px solid rgba(255,255,255,.28);color:#fff;font-size:22px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(217,119,6,.36)}
-.bw-brand h1{margin:0;font-size:20px;font-weight:800;color:#ffffff;letter-spacing:-.015em}
-.bw-brand p{margin:3px 0 0;font-size:12px;color:#cbd5e1;font-weight:500}
-.bw-badge{font-size:11px;font-weight:750;color:#fde68a;background:rgba(217,119,6,.18);border:1px solid rgba(245,158,11,.45);padding:5px 12px;border-radius:999px;white-space:nowrap}
-.bw-body{display:flex;flex-direction:column;gap:16px;padding:20px 26px 22px}
+.bw-logo{width:44px;height:44px;border-radius:8px;background:linear-gradient(180deg,#f59e0b 0%,#d97706 100%);border:1px solid #fbbf24;color:#0f172a;font-size:22px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 4px 14px rgba(245,158,11,.3)}
+.bw-brand h1{margin:0;font-size:19px;font-weight:800;color:#ffffff;letter-spacing:-.015em}
+.bw-brand p{margin:3px 0 0;font-size:12px;color:#94a3b8;font-weight:500}
+.bw-badge{font-size:11px;font-weight:750;color:#38bdf8;background:rgba(14,165,233,.12);border:1px solid rgba(56,189,248,.4);padding:5px 12px;border-radius:4px;white-space:nowrap;letter-spacing:.02em}
+.bw-body{display:flex;flex-direction:column;gap:16px;padding:20px 26px 22px;background:#191e26}
 .bw-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.bw-card{display:flex;align-items:flex-start;gap:12px;padding:15px 16px;border-radius:12px;border:1.5px solid #d3ded9;background:#ffffff;text-align:left;cursor:pointer;transition:transform .12s,border-color .14s,box-shadow .14s}
-.bw-card:hover{border-color:#0f766e;transform:translateY(-1px);box-shadow:0 10px 24px rgba(15,118,110,.11)}
-.bw-card-ico{width:42px;height:42px;border-radius:10px;background:#f4f7f5;border:1px solid #d3ded9;display:flex;align-items:center;justify-content:center;flex:0 0 42px}
+.bw-card{display:flex;align-items:flex-start;gap:12px;padding:15px 16px;border-radius:6px;border:1px solid #354052;background:linear-gradient(180deg,#252c38 0%,#1e242e 100%);text-align:left;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 2px 6px rgba(0,0,0,.28);transition:transform .12s,border-color .14s,box-shadow .14s}
+.bw-card:hover{border-color:#0ea5e9;transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 8px 22px rgba(14,165,233,.18)}
+.bw-card-ico{width:42px;height:42px;border-radius:6px;background:#14181f;border:1px solid #354052;display:flex;align-items:center;justify-content:center;flex:0 0 42px}
 .bw-card-body{display:flex;flex-direction:column;gap:4px;min-width:0}
-.bw-card-body strong{font-size:13.5px;font-weight:750;color:#0f172a}
-.bw-card-body span{font-size:11.5px;line-height:1.4;color:#475569}
-.bw-presets{display:flex;flex-direction:column;gap:8px;padding:12px 14px;background:#eaf0ed;border:1px solid #d3ded9;border-radius:11px}
-.bw-sec-label{font-size:10.5px;font-weight:750;text-transform:uppercase;letter-spacing:.06em;color:#475569}
+.bw-card-body strong{font-size:13.5px;font-weight:750;color:#f8fafc}
+.bw-card-body span{font-size:11.5px;line-height:1.4;color:#94a3b8}
+.bw-presets{display:flex;flex-direction:column;gap:8px;padding:12px 14px;background:#14181f;border:1px solid #2d3644;border-radius:6px}
+.bw-sec-label{font-size:10.5px;font-weight:750;text-transform:uppercase;letter-spacing:.07em;color:#94a3b8}
 .bw-preset-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-.bw-preset-pill{border:1px solid #c4d2cc;background:#ffffff;color:#162923;border-radius:8px;padding:7px 10px;font-size:11.5px;font-weight:650;cursor:pointer;text-align:center;transition:border-color .14s,background-color .14s,color .14s}
-.bw-preset-pill:hover{border-color:#0f766e;background:#0f766e;color:#ffffff}
-.bw-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding-top:12px;border-top:1px solid #d3ded9}
+.bw-preset-pill{border:1px solid #354052;background:linear-gradient(180deg,#262d38 0%,#1f252f 100%);color:#e2e8f0;border-radius:4px;padding:7px 10px;font-size:11.5px;font-weight:650;cursor:pointer;text-align:center;transition:border-color .14s,background .14s,color .14s}
+.bw-preset-pill:hover{border-color:#38bdf8;background:#0284c7;color:#ffffff}
+.bw-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding-top:12px;border-top:1px solid #2d3644}
 .bw-foot-left{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.bw-chk{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#475569;cursor:pointer}
+.bw-chk{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#94a3b8;cursor:pointer}
 .bw-enter-btn{padding:8px 18px;font-size:12.5px}
 @media(max-width:680px){.bw-grid,.bw-preset-row{grid-template-columns:minmax(0,1fr)}}
 
