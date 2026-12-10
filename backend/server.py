@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Same-origin team project service. Bind loopback behind an HTTPS reverse proxy."""
-import argparse, getpass, hashlib, hmac, json, os, re, secrets, sqlite3, time
+import argparse, getpass, hashlib, hmac, json, os, re, secrets, sqlite3, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from contextlib import contextmanager
@@ -33,6 +33,9 @@ def init_db():
         columns={r['name'] for r in c.execute('PRAGMA table_info(projects)')}
         if 'owner' not in columns:c.execute('ALTER TABLE projects ADD COLUMN owner TEXT')
         if 'revision' not in columns:c.execute('ALTER TABLE projects ADD COLUMN revision INTEGER NOT NULL DEFAULT 1')
+        if 'archived' not in columns:c.execute('ALTER TABLE projects ADD COLUMN archived INTEGER NOT NULL DEFAULT 0')
+_LOGIN_LOCK=threading.Lock()
+_LOGIN_FAILS={}
 def password_hash(password,salt):
     return hashlib.pbkdf2_hmac('sha256',password.encode(),bytes.fromhex(salt),600000).hex()
 def add_user(name,password,role):
@@ -76,10 +79,19 @@ class BudekaHandler(BaseHTTPRequestHandler):
                 if path=='/api/login' and method=='POST':
                     p=self.body();name=p.get('username');pw=p.get('password')
                     if not isinstance(name,str) or not isinstance(pw,str) or len(pw)>256:raise APIError(401,'Giriş başarısız')
+                    ip=self.headers.get('X-Forwarded-For','').split(',')[0].strip() or self.client_address[0]
+                    rk=f'{ip}:{name}';now=int(time.time())
+                    with _LOGIN_LOCK:
+                        fails=[t for t in _LOGIN_FAILS.get(rk,()) if now-t<900]
+                        _LOGIN_FAILS[rk]=fails
+                        if len(fails)>=8:raise APIError(429,'Çok fazla hatalı deneme; lütfen 15 dakika bekleyin')
                     u=c.execute('SELECT * FROM users WHERE name=?',(name,)).fetchone()
                     digest=password_hash(pw,u['salt'] if u else '0'*32)
-                    if not u or not hmac.compare_digest(digest,u['password']):raise APIError(401,'Giriş başarısız')
-                    token=secrets.token_urlsafe(32);now=int(time.time());c.execute('DELETE FROM sessions WHERE expires<=?',(now,));c.execute('INSERT INTO sessions VALUES(?,?,?)',(token_hash(token),name,now+28800));c.commit()
+                    if not u or not hmac.compare_digest(digest,u['password']):
+                        with _LOGIN_LOCK:_LOGIN_FAILS.setdefault(rk,[]).append(now)
+                        raise APIError(401,'Giriş başarısız')
+                    with _LOGIN_LOCK:_LOGIN_FAILS.pop(rk,None)
+                    token=secrets.token_urlsafe(32);c.execute('DELETE FROM sessions WHERE expires<=?',(now,));c.execute('INSERT INTO sessions VALUES(?,?,?)',(token_hash(token),name,now+28800));c.commit()
                     return self.send_json(200,{'ok':True,'token':token,'username':name,'role':u['role']})
                 u=self.user(c)
                 if path=='/api/me' and method=='GET':return self.send_json(200,{'ok':True,**dict(u)})
@@ -87,7 +99,7 @@ class BudekaHandler(BaseHTTPRequestHandler):
                     c.execute('DELETE FROM sessions WHERE token=?',(token_hash(self.headers['Authorization'][7:]),));c.commit();return self.send_json(200,{'ok':True})
                 if path=='/api/projects' and method=='GET':
                     results=[]
-                    for p in c.execute('SELECT id,name,customer,modules_count,updated_at,owner,revision FROM projects ORDER BY updated_at DESC'):
+                    for p in c.execute('SELECT id,name,customer,modules_count,updated_at,owner,revision FROM projects WHERE COALESCE(archived,0)=0 ORDER BY updated_at DESC'):
                         role=role_for(c,u,p)
                         if role:results.append({**dict(p),'access':role})
                     return self.send_json(200,{'ok':True,'projects':results})
@@ -122,6 +134,11 @@ class BudekaHandler(BaseHTTPRequestHandler):
                         if access=='remove':c.execute('DELETE FROM members WHERE project_id=? AND username=?',(pid,name))
                         else:c.execute('INSERT INTO members VALUES(?,?,?) ON CONFLICT(project_id,username) DO UPDATE SET role=excluded.role',(pid,name,access))
                         c.commit();return self.send_json(200,{'ok':True})
+                    if len(bits)==5 and bits[4]=='archive' and method=='POST':
+                        if u['role']!='admin' and p['owner']!=u['name']:raise APIError(403,'Arşivleme yetkisi yok')
+                        v=self.body();arch=0 if v.get('archived') is False else 1
+                        c.execute('UPDATE projects SET archived=? WHERE id=?',(arch,pid));c.commit()
+                        return self.send_json(200,{'ok':True,'archived':bool(arch)})
                 raise APIError(404,'İşlem bulunamadı')
         except APIError as e:self.send_json(e.code,{'ok':False,'error':e.message})
         except (sqlite3.Error,ValueError,TypeError,OverflowError,RecursionError):self.send_json(500,{'ok':False,'error':'Sunucu işlemi tamamlanamadı'})

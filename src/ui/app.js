@@ -70,16 +70,6 @@
   class BUDEKAApp {
     constructor() {
       this.store = new global.ADekoStore();
-      if (global.BudekaCore) {
-        global.BudekaCore.syncFromStoreProject(this.store.project);
-      }
-      if (global.BudekaStudio) {
-        global.BudekaStudio.syncFromStoreProject(this.store.project, this.store.ui);
-      }
-      this.store.subscribe(() => {
-        global.BudekaCore && global.BudekaCore.syncFromStoreProject(this.store.project);
-        global.BudekaStudio && global.BudekaStudio.syncFromStoreProject(this.store.project, this.store.ui);
-      });
       this.catalogFilter = { category: 'all', query: '' };
       this.camTab = 'cutlist'; // 'cutlist' | 'plates' | 'cnc' | 'labels' | 'hardware' | 'quote'
       this.selectedCncPartIdx = 0;
@@ -1611,10 +1601,10 @@
       const proj = this.store.project;
       let parts;try{parts=global.ADekoCAM.generateCutlist(proj);}catch(e){el.textContent='Kesim listesi engellendi: '+e.message;return;}
       const hardware = global.ADekoCAM.generateHardwareList(proj);
-      let plates;try{plates=global.ADekoCAM.optimizePlates(parts,proj.meta.plateW||2100,proj.meta.plateH||2800,proj.meta.kerfMm??4);}catch(e){el.replaceChildren();const msg=document.createElement('p');msg.textContent='Üretim planı engellendi: '+e.message;msg.style.padding='24px';el.append(msg);return;}
+      const savedRemnants = global.BUDEKA_CNC.loadSavedRemnants();
+      let plates;try{plates=global.ADekoCAM.optimizePlates(parts,proj.meta.plateW||2100,proj.meta.plateH||2800,proj.meta.kerfMm??4,{remnants:this.useSavedRemnants?savedRemnants:[]});}catch(e){el.replaceChildren();const msg=document.createElement('p');msg.textContent='Üretim planı engellendi: '+e.message;msg.style.padding='24px';el.append(msg);return;}
       let quote;try{quote=global.ADekoCAM.calculateQuote(proj,parts,hardware,plates,this.store.assemblies);}catch(e){el.textContent='Maliyet hesaplanamadı: '+e.message;return;}
       const remnants = global.BUDEKA_CNC.extractRemnantsFromPlates(plates);
-      const savedRemnants = global.BUDEKA_CNC.loadSavedRemnants();
 
       const totalPartsQty = parts.reduce((s, p) => s + p.qty, 0);
       const avgWaste = plates.length ? (plates.reduce((s, p) => s + p.wastePct, 0) / plates.length).toFixed(1) : '0.0';
@@ -1628,7 +1618,8 @@
           <div class="no-print" style="display:flex;gap:6px;flex-wrap:wrap">
             <button class="btn-sec" id="cam-csv-btn">CSV Kesim Listesi</button>
             <button class="btn-sec" id="cam-dxf-btn">DXF İndir</button>
-            <button class="btn-sec" id="cam-print-btn">Yazdır / PDF</button>
+            <button class="btn-sec" id="cam-pdf-btn">Vektör PDF İndir</button>
+            <button class="btn-sec" id="cam-print-btn">Yazdır</button>
           </div>
         </div>
         <div class="kpi-grid">
@@ -1725,7 +1716,7 @@
             const col = h.d >= 30 ? '#DC2626' : (h.d >= 12 ? '#2563EB' : '#059669');
             return `<circle cx="${h.x}" cy="${h.y}" r="${Math.max(4, h.d / 2)}" fill="none" stroke="${col}" stroke-width="2.5" /><circle cx="${h.x}" cy="${h.y}" r="1.8" fill="${col}" />`;
           }).join('');
-          const groovesSvg = cnc.grooves.map((g) => `<rect x="${g.x1}" y="${g.y1 - g.width / 2}" width="${g.x2 - g.x1}" height="${g.width}" fill="rgba(245, 158, 11, 0.38)" stroke="#D97706" stroke-width="2" />`).join('');
+          const groovesSvg = cnc.grooves.map((g) => `<line x1="${g.x1}" y1="${g.y1}" x2="${g.x2}" y2="${g.y2}" stroke="rgba(245, 158, 11, 0.72)" stroke-width="${g.width}" stroke-linecap="butt" />`).join('');
           html += `
             <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;background:#F8FAFC;padding:10px;border:1px solid #CBD5E1;border-radius:8px">
               <div style="display:flex;gap:8px;align-items:center">
@@ -1736,6 +1727,10 @@
                 </label>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="btn-sec" id="cnc-dl-mpr" type="button">.mpr (Homag)</button>
+                <button class="btn-sec" id="cnc-dl-cix" type="button">.cix (Biesse)</button>
+                <button class="btn-sec" id="cnc-dl-xxl" type="button">.xxl (SCM)</button>
+                <button class="btn-sec" id="cnc-dl-nc" type="button">.nc (G-Code)</button>
                 <button class="tool-btn accent" id="cnc-inspection" type="button">Operasyon kontrol raporu (.json)</button>
                 <button class="btn-sec" id="cnc-inspection-batch" type="button">Tüm parçaların kontrol raporu</button>
               </div>
@@ -1770,7 +1765,10 @@
         html += `
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;background:#F8FAFC;padding:10px;border:1px solid #E2E8F0;border-radius:8px">
             <span>Plakalardan çıkan <b>${remnants.length}</b> adet kullanılabilir fire/artık parça (≥300×300 mm) tespit edildi. Kayıtlı Atölye Stoğu: <b>${savedRemnants.length}</b> adet.</span>
-            <button class="tool-btn accent no-print" id="save-remnants-btn" type="button">Artık Parçaları Fire Stoğuna Kaydet</button>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap" class="no-print">
+              <label style="font-size:12px;font-weight:600;display:flex;gap:4px;align-items:center"><input type="checkbox" id="cam-use-remnants" ${this.useSavedRemnants ? 'checked' : ''} /> Önce Fire Stoğunu Kullan</label>
+              <button class="tool-btn accent" id="save-remnants-btn" type="button">Artık Parçaları Fire Stoğuna Kaydet</button>
+            </div>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px">
             ${parts.slice(0, 24).map((p, i) => `
@@ -1863,6 +1861,15 @@
       });
       document.getElementById('cnc-inspection')?.addEventListener('click',()=>{const pt=parts[this.selectedCncPartIdx||0];if(pt)downloadFile('budeka-operasyon-kontrol.json',JSON.stringify(global.BUDEKA_CNC.inspection(pt),null,2),'application/json');});
       document.getElementById('cnc-inspection-batch')?.addEventListener('click',()=>downloadFile('budeka-uretim-kontrol.json',JSON.stringify(parts.map(global.BUDEKA_CNC.inspection),null,2),'application/json'));
+      const curPt=parts[Math.max(0,Math.min(parts.length-1,this.selectedCncPartIdx||0))];
+      if(curPt){
+        const slug=(curPt.moduleCode||'parca').replace(/[^a-z0-9_-]+/gi,'_');
+        document.getElementById('cnc-dl-mpr')?.addEventListener('click',()=>downloadFile(`${slug}.mpr`,global.BUDEKA_CNC.exportHomagMPR(curPt),'text/plain;charset=utf-8'));
+        document.getElementById('cnc-dl-cix')?.addEventListener('click',()=>downloadFile(`${slug}.cix`,global.BUDEKA_CNC.exportBiesseCIX(curPt),'text/plain;charset=utf-8'));
+        document.getElementById('cnc-dl-xxl')?.addEventListener('click',()=>downloadFile(`${slug}.xxl`,global.BUDEKA_CNC.exportSCMXXL(curPt),'text/plain;charset=utf-8'));
+        document.getElementById('cnc-dl-nc')?.addEventListener('click',()=>downloadFile(`${slug}.nc`,global.BUDEKA_CNC.exportISOGCode(curPt),'text/plain;charset=utf-8'));
+      }
+      document.getElementById('cam-use-remnants')?.addEventListener('change',(e)=>{this.useSavedRemnants=e.target.checked;this._renderCAMWorkspace();});
       document.getElementById('save-remnants-btn')?.addEventListener('click', () => {
         global.BUDEKA_CNC.saveRemnantsToStock(remnants);
         this.toast(`${remnants.length} artık parça fire stoğuna kaydedildi`);
@@ -1870,6 +1877,7 @@
       });
       document.getElementById('cam-csv-btn')?.addEventListener('click', () => this.exportCutlistCSV());
       document.getElementById('cam-dxf-btn')?.addEventListener('click', () => this.exportDXF());
+      document.getElementById('cam-pdf-btn')?.addEventListener('click', () => this.exportCamReportPDF(parts, plates, hardware, quote));
       document.getElementById('cam-print-btn')?.addEventListener('click', () => window.print());
       document.getElementById('q-margin')?.addEventListener('change', (e) => {
         this.store.mutate((p) => { p.meta.profitMargin = Number(e.target.value) || 0; });
@@ -2203,6 +2211,24 @@
       for(const r of this.store.rooms||[]){doc.setFontSize(8);doc.text(clean(r.name)+(r.netAreaM2==null?'':(' '+r.netAreaM2+' m2')),x(r.centroid.x),y(r.centroid.y),{align:'center'});}
       doc.setDrawColor(15,23,42);doc.setLineWidth(.3);doc.line(16,261,16+1000/scale,261);doc.text('1000 mm',16,258);doc.setFontSize(8);doc.text('Plan: duvar, aciklik, kolon, mobilya sinirlari. Uretim ve tesisat paftasi degildir.',16,275);
       doc.save((clean(p.meta?.name||'budeka').replace(/[^a-z0-9]+/gi,'-')||'budeka')+'-plan.pdf');this.toast('Olcekli vektor plan indirildi');
+    }
+
+    exportCamReportPDF(parts, plates, hardware, quote) {
+      if(typeof global.jsPDF!=='function'){this.toast('PDF motoru yok');return;}
+      const p=this.store.project;
+      const clean=s=>String(s??'').replace(/[ıİğĞüÜşŞöÖçÇ]/g,k=>({'ı':'i','İ':'I','ğ':'g','Ğ':'G','ü':'u','Ü':'U','ş':'s','Ş':'S','ö':'o','Ö':'O','ç':'c','Ç':'C'}[k])).replace(/[^\x20-\x7E]/g,' ');
+      const doc=new global.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+      let y=18;
+      doc.setFontSize(14);doc.text('BUDEKA CAM | KESIM & TEKLIF RAPORU',14,y);y+=7;
+      doc.setFontSize(9);doc.text('Proje: '+clean(p.meta?.name||'Proje')+' | Plaka: '+plates.length+' Adet | Parca: '+parts.reduce((s,x)=>s+x.qty,0)+' Adet',14,y);y+=8;
+      doc.setFontSize(11);doc.text('Musteri Teklif Ozeti',14,y);y+=6;doc.setFontSize(8.5);
+      const mf=1+(quote?.marginRate||0);
+      for(const l of (quote?.lines||[])){if(y>272){doc.addPage();y=18;}doc.text(clean(l.item).slice(0,55),14,y);doc.text(clean(l.qty),125,y);doc.text(clean(fmtTL(l.cost*mf)),195,y,{align:'right'});y+=5;}
+      y+=3;doc.setFontSize(10);doc.text('GENEL TOPLAM (KDV DAHIL): '+clean(fmtTL(quote?.grandTotal||0)),14,y);y+=10;
+      doc.setFontSize(11);doc.text('Kesim Listesi ('+parts.length+' Kalem)',14,y);y+=6;doc.setFontSize(8);
+      for(const pt of parts){if(y>276){doc.addPage();y=18;}doc.text(clean(`${pt.moduleCode} | ${pt.partName}`).slice(0,50),14,y);doc.text(`${pt.lengthMm}x${pt.widthMm}x${pt.thickness} (${pt.qty} Ad.)`,120,y);doc.text(clean(pt.edgeLabel),195,y,{align:'right'});y+=4.8;}
+      doc.save((clean(p.meta?.name||'budeka').replace(/[^a-z0-9]+/gi,'-')||'budeka')+'-kesim-teklif.pdf');
+      this.toast('Kesim & teklif PDF raporu indirildi');
     }
 
     openCloudProjects() {

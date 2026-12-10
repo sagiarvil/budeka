@@ -401,7 +401,8 @@
           dishwasher: 'Tam Ankastre Bulaşık Makinesi',
           built_hood: 'Gömme Aspiratör / Davlumbaz',
           tall_oven_mw: 'Ankastre Fırın + Mikrodalga Fırın',
-          fridge_cabinet: 'Ankastre / Solo Buzdolabı'
+          fridge_cabinet: 'Ankastre / Solo Buzdolabı',
+          washer: 'Çamaşır / Kurutma Makinesi'
         };
         H.appliances.push({ code: mod.code, name: labels[mod.appliance] || mod.appliance, type: mod.appliance });
       }
@@ -467,8 +468,48 @@
     const plates = [];
     for (const [materialKey, rawItems] of groups.entries()) {
       const materialName=rawItems[0].material, thickness=rawItems[0].thickness;
-      const items = [...rawItems].sort((a, b) => Math.max(b.h, b.w) - Math.max(a.h, a.w));
+      let items = [...rawItems].sort((a, b) => Math.max(b.h, b.w) - Math.max(a.h, a.w));
       const matPlates = [];
+      if (Array.isArray(o.remnants) && o.remnants.length) {
+        const usableRemnants = o.remnants.filter((rm) => rm.materialName === materialName && rm.widthMm >= 300 && rm.heightMm >= 300);
+        for (const rm of usableRemnants) {
+          if (!items.length) break;
+          const rp = { plateNo: plates.length + matPlates.length + 1, materialName, thickness, width: rm.widthMm, height: rm.heightMm, isRemnant: true, remnantId: rm.id, shelves: [], rects: [], usedAreaMm2: 0 };
+          const remKeep = [];
+          for (const item of items) {
+            let ok = false;
+            for (const sh of rp.shelves) {
+              if (item.w <= sh.remW && item.h <= sh.height) {
+                rp.rects.push({ x: sh.cursorX, y: sh.y, w: item.w, h: item.h, rotated: false, label: item.label, code: item.code });
+                sh.cursorX += item.w + kerf; sh.remW -= (item.w + kerf); rp.usedAreaMm2 += item.w * item.h; ok = true; break;
+              }
+              if (!item.grainLock && item.h <= sh.remW && item.w <= sh.height) {
+                rp.rects.push({ x: sh.cursorX, y: sh.y, w: item.h, h: item.w, rotated: true, label: item.label, code: item.code });
+                sh.cursorX += item.h + kerf; sh.remW -= (item.h + kerf); rp.usedAreaMm2 += item.w * item.h; ok = true; break;
+              }
+            }
+            if (!ok) {
+              const usedH = rp.shelves.reduce((s, sh) => s + sh.height + kerf, 0);
+              const remH = rm.heightMm - usedH;
+              let pw = item.w, ph = item.h, rot = false;
+              if (!item.grainLock && ((pw > rm.widthMm && ph <= rm.widthMm) || (ph > remH && pw <= remH))) { pw = item.h; ph = item.w; rot = true; }
+              if (pw <= rm.widthMm && ph <= remH) {
+                const sh = { y: usedH, height: ph, cursorX: pw + kerf, remW: Math.max(0, rm.widthMm - pw - kerf) };
+                rp.shelves.push(sh); rp.rects.push({ x: 0, y: sh.y, w: pw, h: ph, rotated: rot, label: item.label, code: item.code });
+                rp.usedAreaMm2 += item.w * item.h; ok = true;
+              }
+            }
+            if (!ok) remKeep.push(item);
+          }
+          if (rp.rects.length) {
+            const rt = rm.widthMm * rm.heightMm;
+            rp.wastePct = Math.max(0, Math.round(((rt - rp.usedAreaMm2) / rt) * 1000) / 10);
+            matPlates.push(rp);
+            items = remKeep;
+          }
+        }
+        if (!items.length) { plates.push(...matPlates); continue; }
+      }
 
       if (typeof global.MaxRectsPacker === 'function') {
         const lockedItems = items.filter((it) => it.grainLock);
@@ -737,10 +778,14 @@
         dxf.setUnits(Units.Millimeters);
         dxf.addLayer('DUVARLAR', Colors.White, 'Continuous');
         dxf.addLayer('KOLONLAR', Colors.Yellow, 'Continuous');
+        dxf.addLayer('ACIKLIKLAR', Colors.Green, 'Continuous');
+        dxf.addLayer('KIRISLER', Colors.Yellow, 'Dashed');
         dxf.addLayer('ALT_MODULLER', Colors.Blue, 'Continuous');
         dxf.addLayer('UST_MODULLER', Colors.Cyan, 'Dashed');
         dxf.addLayer('TEZGAH', Colors.Green, 'Continuous');
         dxf.addLayer('TESISAT', Colors.Magenta, 'Continuous');
+        dxf.addLayer('MAHAL_ETIKET', Colors.White, 'Continuous');
+        dxf.addLayer('OLCULER', Colors.Red, 'Continuous');
 
         const addClosedPoly = (layer, pts) => {
           dxf.setCurrentLayerName(layer);
@@ -777,6 +822,34 @@
           const si = Math.sin(rad);
           const tr = (u, v) => ({ x: ct.x + u * co - v * si, y: ct.y + u * si + v * co });
           addClosedPoly('TEZGAH', [tr(-hw, 0), tr(hw, 0), tr(hw, ct.d), tr(-hw, ct.d)]);
+          for (const cu of ct.cutouts || []) {
+            const cw = (cu.cutW || 560) / 2, cd = (cu.cutD || 430) / 2, u0 = cu.uCenter || 0, v0 = cu.vCenter || ct.d / 2;
+            addClosedPoly('TEZGAH', [tr(u0 - cw, v0 - cd), tr(u0 + cw, v0 - cd), tr(u0 + cw, v0 + cd), tr(u0 - cw, v0 + cd)]);
+          }
+        }
+        for (const op of project.openings || []) {
+          const wall = (project.walls || []).find((w) => w.id === op.wallId);
+          if (!wall) continue;
+          const wm = global.ADekoGeometry.wallMetrics(wall), ht = (wall.thickness || 150) / 2;
+          const s = op.offsetMm || 0, e = s + (op.widthMm || 0);
+          const pt = (a, nOff) => ({ x: wall.x1 + wm.tx * a + wm.nx * nOff, y: wall.y1 + wm.ty * a + wm.ny * nOff });
+          addClosedPoly('ACIKLIKLAR', [pt(s, ht), pt(e, ht), pt(e, -ht), pt(s, -ht)]);
+          dxf.addText(point3d(pt((s + e) / 2, 0).x, -pt((s + e) / 2, 0).y, 0), 40, op.type === 'door' ? 'KAPI' : 'PEN');
+        }
+        for (const sd of project.solids || []) {
+          if (Array.isArray(sd.profile) && sd.profile.length >= 3) addClosedPoly('KIRISLER', sd.profile);
+          else if (sd.w > 0 && sd.d > 0) addClosedPoly('KIRISLER', [{ x: sd.x, y: sd.y }, { x: sd.x + sd.w, y: sd.y }, { x: sd.x + sd.w, y: sd.y + sd.d }, { x: sd.x, y: sd.y + sd.d }]);
+        }
+        for (const r of project.rooms || []) {
+          if (!r.centroid) continue;
+          dxf.setCurrentLayerName('MAHAL_ETIKET');
+          dxf.addText(point3d(r.centroid.x, -r.centroid.y, 0), 75, `${r.name || 'Mahal'}${r.netAreaM2 != null ? ` (${r.netAreaM2} m2)` : ''}`);
+        }
+        for (const dm of project.dimensions || []) {
+          dxf.setCurrentLayerName('OLCULER');
+          dxf.addLine(point3d(dm.x1, -dm.y1, 0), point3d(dm.x2, -dm.y2, 0));
+          const dist = Math.round(Math.hypot(dm.x2 - dm.x1, dm.y2 - dm.y1));
+          dxf.addText(point3d((dm.x1 + dm.x2) / 2, -((dm.y1 + dm.y2) / 2), 0), 45, String(dist));
         }
         for (const mp of project.mepPoints || []) {
           const wall = (project.walls || []).find((w) => w.id === mp.wallId);
@@ -847,6 +920,29 @@
       const s = Math.sin(rad);
       const tr = (u, v) => ({ x: ct.x + u * c - v * s, y: ct.y + u * s + v * c });
       addPoly('TEZGAH', [tr(-hw, 0), tr(hw, 0), tr(hw, ct.d), tr(-hw, ct.d)]);
+      for (const cu of ct.cutouts || []) {
+        const cw = (cu.cutW || 560) / 2, cd = (cu.cutD || 430) / 2, u0 = cu.uCenter || 0, v0 = cu.vCenter || ct.d / 2;
+        addPoly('TEZGAH', [tr(u0 - cw, v0 - cd), tr(u0 + cw, v0 - cd), tr(u0 + cw, v0 + cd), tr(u0 - cw, v0 + cd)]);
+      }
+    }
+    for (const op of project.openings || []) {
+      const wall = (project.walls || []).find((w) => w.id === op.wallId);
+      if (!wall) continue;
+      const wm = global.ADekoGeometry.wallMetrics(wall), ht = (wall.thickness || 150) / 2;
+      const s = op.offsetMm || 0, e = s + (op.widthMm || 0);
+      const pt = (a, nOff) => ({ x: wall.x1 + wm.tx * a + wm.nx * nOff, y: wall.y1 + wm.ty * a + wm.ny * nOff });
+      addPoly('ACIKLIKLAR', [pt(s, ht), pt(e, ht), pt(e, -ht), pt(s, -ht)]);
+    }
+    for (const sd of project.solids || []) {
+      if (Array.isArray(sd.profile) && sd.profile.length >= 3) addPoly('KIRISLER', sd.profile);
+      else if (sd.w > 0 && sd.d > 0) addPoly('KIRISLER', [{ x: sd.x, y: sd.y }, { x: sd.x + sd.w, y: sd.y }, { x: sd.x + sd.w, y: sd.y + sd.d }, { x: sd.x, y: sd.y + sd.d }]);
+    }
+    for (const r of project.rooms || []) {
+      if (r.centroid) addText('MAHAL_ETIKET', r.centroid.x, r.centroid.y, `${r.name || 'Mahal'}${r.netAreaM2 != null ? ` (${r.netAreaM2} m2)` : ''}`, 75);
+    }
+    for (const dm of project.dimensions || []) {
+      addLine('OLCULER', dm.x1, dm.y1, dm.x2, dm.y2);
+      addText('OLCULER', (dm.x1 + dm.x2) / 2, (dm.y1 + dm.y2) / 2, String(Math.round(Math.hypot(dm.x2 - dm.x1, dm.y2 - dm.y1))), 45);
     }
 
     out.push('0', 'ENDSEC', '0', 'EOF');

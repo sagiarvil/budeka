@@ -190,28 +190,28 @@ class HostedStudioHandler(StudioHandler, team.BudekaHandler):
                 self.login_slots.release()
         if path in self.shared_routes or path.startswith('/api/projects/'):
             return self.dispatch('POST')
-        if path == '/api/cad/convert-dwg':
-            if not self.dwg_slots.acquire(blocking=False):
-                return self._asset_json(429, {'error':'Başka bir DWG dönüşümü sürüyor'})
+        if path in ('/api/cad/convert-dwg', '/api/render/cycles', '/api/assets/install', '/api/assets/catalog'):
+            try:
+                with team.db() as connection:
+                    self.user(connection)
+            except team.APIError as exc:
+                return self._asset_json(exc.code, {'error':'Projeler menüsünden merkezi oturum açın.'})
+            if path == '/api/cad/convert-dwg':
+                if not self.dwg_slots.acquire(blocking=False):
+                    return self._asset_json(429, {'error':'Başka bir DWG dönüşümü sürüyor'})
+                try:
+                    return super().do_POST()
+                finally:
+                    self.dwg_slots.release()
+            if path != '/api/render/cycles':
+                return super().do_POST()
+            if not self.render_slots.acquire(blocking=False):
+                return self._asset_json(429, {'error':'Başka bir Cycles render işlemi sürüyor'})
             try:
                 return super().do_POST()
             finally:
-                self.dwg_slots.release()
-        if path not in ('/api/render/cycles', '/api/assets/install', '/api/assets/catalog'):
-            return self._asset_json(404, {'error':'İşlem yok'})
-        try:
-            with team.db() as connection:
-                self.user(connection)
-        except team.APIError as exc:
-            return self._asset_json(exc.code, {'error':'Projeler menüsünden merkezi oturum açın.'})
-        if path != '/api/render/cycles':
-            return super().do_POST()
-        if not self.render_slots.acquire(blocking=False):
-            return self._asset_json(429, {'error':'Başka bir Cycles render işlemi sürüyor'})
-        try:
-            return super().do_POST()
-        finally:
-            self.render_slots.release()
+                self.render_slots.release()
+        return self._asset_json(404, {'error':'İşlem yok'})
 
 
 class LocalServer(socketserver.ThreadingTCPServer):

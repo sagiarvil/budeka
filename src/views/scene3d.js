@@ -1420,7 +1420,25 @@
             const exact=!isCurved&&Math.abs(hStartM-hEndM)<1e-7&&global.BudekaWallFinish&&ops.every(o=>[o.offsetMm,o.widthMm,o.heightMm,o.sillMm??0].every(Number.isFinite)&&o.offsetMm>=0&&o.widthMm>0&&o.heightMm>0&&(o.sillMm??0)>=0&&o.offsetMm+o.widthMm<=wm.len+1e-6&&(o.sillMm??0)+o.heightMm<=hStartM/S+1e-6);
             if(exact){
               const face={width:wm.len,height:hStartM/S,openings:ops.map(o=>({x0:o.offsetMm,x1:o.offsetMm+o.widthMm,z0:o.sillMm??0,z1:(o.sillMm??0)+o.heightMm}))};
-              for(const r of global.BudekaWallFinish.solidRects(face)){this._addBox(wallGroup,(r.x1-r.x0)*S,(r.z1-r.z0)*S,tM,(r.x0+r.x1)*S/2,(r.z0+r.z1)*S/2,0,faceBaseMat,isWire);}
+              const mp=global.ADekoGeometry.computeWallPolygon?global.ADekoGeometry.computeWallPolygon(baseWall,proj.walls||[]):null;
+              const toU=pt=>((pt.x-wall.x1)*wm.tx+(pt.y-wall.y1)*wm.ty);
+              const toV=pt=>-((pt.x-wall.x1)*wm.nx+(pt.y-wall.y1)*wm.ny);
+              const oStart=mp?toU(mp.out1):0,oEnd=mp?toU(mp.out2):wm.len,iStart=mp?toU(mp.in1):0,iEnd=mp?toU(mp.in2):wm.len;
+              const oV1=mp?toV(mp.out1)*S:tM/2,oV2=mp?toV(mp.out2)*S:tM/2,iV1=mp?toV(mp.in1)*S:-tM/2,iV2=mp?toV(mp.in2)*S:-tM/2;
+              for(const r of global.BudekaWallFinish.solidRects(face)){
+                const atStart=r.x0<=0.5,atEnd=r.x1>=wm.len-0.5;
+                if(mp&&(atStart||atEnd)){
+                  const uo0=(atStart?oStart:Math.max(r.x0,oStart))*S,uo1=(atEnd?oEnd:Math.min(r.x1,oEnd))*S;
+                  const ui0=(atStart?iStart:Math.max(r.x0,iStart))*S,ui1=(atEnd?iEnd:Math.min(r.x1,iEnd))*S;
+                  if(Math.max(uo1-uo0,ui1-ui0)>1e-4&&(r.z1-r.z0)*S>1e-4){
+                    const sp=new THREE.Shape();sp.moveTo(uo0,oV1);sp.lineTo(uo1,oV2);sp.lineTo(ui1,iV2);sp.lineTo(ui0,iV1);sp.closePath();
+                    const g=new THREE.ExtrudeGeometry(sp,{depth:(r.z1-r.z0)*S,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,r.z0*S,0);
+                    const msh=new THREE.Mesh(g,faceBaseMat);msh.castShadow=true;msh.receiveShadow=true;wallGroup.add(msh);
+                  }
+                }else{
+                  this._addBox(wallGroup,(r.x1-r.x0)*S,(r.z1-r.z0)*S,tM,(r.x0+r.x1)*S/2,(r.z0+r.z1)*S/2,0,faceBaseMat,isWire);
+                }
+              }
             }else{
               const extrudeGeo=new THREE.ExtrudeGeometry(shape,{depth:tM,bevelEnabled:false});extrudeGeo.translate(0,0,-tM/2);const wallMesh=new THREE.Mesh(extrudeGeo,faceBaseMat);wallMesh.castShadow=true;wallMesh.receiveShadow=true;wallGroup.add(wallMesh);
             }
@@ -1734,6 +1752,36 @@
       } else if (mod.appliance === 'fridge_cabinet') {
         // Buzdolabı kabini içinde inox buzdolabı + sadece üst dolap kapakları
         this._addBox(grp, W - 0.045, 1.72, D - 0.08, 0, 0.88, (D - 0.08) / 2, mats.inoxMat, isWire);
+      } else if (mod.appliance === 'built_hood') {
+        // Gömme aspiratör inox alt panel + emiş ızgarası + LED şerit
+        this._addBox(grp, W - 0.04, 0.032, bodyD * 0.72, 0, 0.016, bodyD * 0.48, mats.inoxMat, isWire);
+        this._addBox(grp, Math.max(0.18, W - 0.14), 0.008, bodyD * 0.42, 0, -0.002, bodyD * 0.48, mats.handleMat, isWire);
+        this._addBox(grp, 0.18, H * 0.72, 0.18, 0, H * 0.48, bodyD * 0.35, mats.inoxMat, isWire);
+      } else if (mod.appliance === 'dishwasher') {
+        // Ankastre bulaşık makinesi üst kumanda bandı ve iç hazne kontrastı
+        this._addBox(grp, W - 0.01, 0.09, 0.012, 0, H - 0.048, bodyD + doorT + 0.004, mats.inoxMat, isWire);
+        this._addBox(grp, W * 0.36, 0.014, 0.018, 0, H - 0.048, bodyD + doorT + 0.014, mats.handleMat, isWire);
+      } else if (mod.appliance === 'washer') {
+        // Çamaşır + kurutma kulesi tambur halkaları
+        for (const wz of [0.46, 1.32]) {
+          this._addBox(grp, W - 0.07, 0.78, D - 0.09, 0, wz, (D - 0.09) / 2, mats.inoxMat, isWire);
+          const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.025, 20), mats.darkGlassMat);
+          drum.rotation.x = Math.PI / 2;
+          drum.position.set(0, wz, D - 0.085);
+          grp.add(drum);
+        }
+      }
+      if (mod.pullOut) {
+        // Çekilir tel kiler rafları
+        const pullZ = ((mod.openAngle || 0) / 65) * Math.min(0.42, bodyD * 0.75);
+        for (let r = 0; r < Math.min(5, mod.shelfCount || 4); r++) {
+          const ry = 0.18 + r * ((H - 0.32) / Math.max(1, Math.min(5, mod.shelfCount || 4) - 1));
+          this._addBox(grp, W - 0.07, 0.024, bodyD * 0.8, 0, ry, bodyD * 0.5 + pullZ, mats.inoxMat, isWire);
+        }
+      }
+      if (mod.blindCorner) {
+        // Kör köşe sabit ön kapama paneli (1/2 bölme)
+        this._addBox(grp, W * 0.44, H - 0.004, doorT, -W * 0.27, H / 2, bodyD + doorT / 2, mats.doorMat, isWire);
       }
 
       // 4. Evye ve Ocak Tezgah Üstü Detayları (modül h üstüne oturur)
@@ -1826,6 +1874,15 @@
             this._buildStyledDoorLeaf(pivot, W - gap * 2, halfH, doorT, 0, -halfH / 2, 0, styleId, doorMat, mats, isWire, 'horizontal');
             grp.add(pivot);
           }
+        } else if (mod.blindCorner) {
+          const dw = Math.max(0.32, W * 0.54 - gap * 2);
+          const isLeftHinge = mod.hingeSide !== 'R';
+          const hingeX = W / 2 - dw - gap + (isLeftHinge ? 0 : dw);
+          const pivot = new THREE.Group();
+          pivot.position.set(hingeX, doorY0 + doorH / 2, bodyD + doorT / 2);
+          pivot.rotation.y = isLeftHinge ? -openRad : openRad;
+          this._buildStyledDoorLeaf(pivot, dw, doorH - gap * 2, doorT, isLeftHinge ? dw / 2 : -dw / 2, 0, 0, styleId, doorMat, mats, isWire, isLeftHinge ? 'right' : 'left', mod.z >= 1000);
+          grp.add(pivot);
         } else {
           const dw = (W - gap * (dc + 1)) / dc;
           for (let i = 0; i < dc; i++) {

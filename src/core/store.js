@@ -280,7 +280,12 @@
       if(mod.category==='base'&&cs.baseDepthMm)mod.d=cs.baseDepthMm;
       if(mod.category==='base'&&typeof cs.plinthHeightMm==='number')mod.plinthH=cs.plinthHeightMm;
       if(worldX==null&&worldY==null){
-        const room=this.rooms.find(r=>r.boundaryKey===this.ui.activeRoomKey);const place=global.BudekaPlacement?.find(mod,room?{...this.project,rooms:[room]}:this.project);
+        const room=this.rooms.find(r=>r.boundaryKey===this.ui.activeRoomKey);
+        let place=global.BudekaPlacement?.find(mod,room?{...this.project,rooms:[room]}:this.project);
+        if(!place&&!this.rooms.length&&!(this.project.walls&&this.project.walls.length)){
+          const off=(this.project.modules||[]).length*120;
+          place={x:1200+off,y:1200,rotDeg:0,wallId:null};
+        }
         if(!place)return null;
         Object.assign(mod,place);
       }else{

@@ -2250,6 +2250,72 @@
           ctx.arc(bx, by, 72, 0, Math.PI * 2);
           ctx.stroke();
         }
+      } else if (m.appliance === 'bath_sink') {
+        ctx.strokeStyle = '#0369A1';
+        ctx.lineWidth = 1.3 * px;
+        const bw = Math.min(m.w * 0.56, 560), bx0 = m.w > 1050 ? -hw + 90 : -bw / 2;
+        ctx.strokeRect(bx0, 75, bw, m.d - 165);
+        ctx.beginPath(); ctx.arc(bx0 + bw / 2, (m.d - 165) * 0.45 + 75, 16, 0, Math.PI * 2); ctx.stroke();
+      } else if (m.appliance === 'dishwasher' || m.appliance === 'washer') {
+        ctx.strokeStyle = m.appliance === 'washer' ? '#0F766E' : '#1E40AF';
+        ctx.lineWidth = 1.2 * px;
+        ctx.beginPath();
+        ctx.moveTo(-hw + 35, 35); ctx.lineTo(hw - 35, m.d - 35);
+        ctx.moveTo(hw - 35, 35); ctx.lineTo(-hw + 35, m.d - 35);
+        ctx.stroke();
+        if (m.appliance === 'washer') {
+          ctx.beginPath(); ctx.arc(0, m.d * 0.5, Math.min(m.w, m.d) * 0.27, 0, Math.PI * 2); ctx.stroke();
+        }
+      } else if (m.appliance === 'built_hood') {
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.1 * px;
+        ctx.strokeRect(-hw + 35, 35, m.w - 70, m.d - 70);
+        ctx.beginPath(); ctx.arc(0, m.d * 0.48, Math.min(90, (m.d - 90) * 0.38), 0, Math.PI * 2); ctx.stroke();
+      } else if (m.pullOut) {
+        ctx.strokeStyle = '#0284C7';
+        ctx.lineWidth = 1.1 * px;
+        for (const u of [-m.w * 0.2, m.w * 0.2]) {
+          ctx.beginPath(); ctx.moveTo(u, 30); ctx.lineTo(u, m.d - 30); ctx.stroke();
+        }
+      } else if (m.blindCorner) {
+        ctx.strokeStyle = '#64748B';
+        ctx.lineWidth = 1.1 * px;
+        const bw = Math.min(480, m.w * 0.45);
+        ctx.beginPath();
+        ctx.moveTo(-hw + bw, 0); ctx.lineTo(-hw + bw, m.d);
+        ctx.moveTo(-hw, 0); ctx.lineTo(-hw + bw, m.d);
+        ctx.stroke();
+      } else if (m.appliance === 'fixture_wc' || m.appliance === 'fixture_wc_wall') {
+        ctx.strokeStyle = '#0369A1';
+        ctx.lineWidth = 1.4 * px;
+        if (m.appliance === 'fixture_wc') ctx.strokeRect(-hw + 15, 10, m.w - 30, 145);
+        const by = m.appliance === 'fixture_wc' ? 165 : 20;
+        const bh = m.d - by - 25;
+        ctx.beginPath(); ctx.ellipse(0, by + bh / 2, (m.w - 40) * 0.45, bh * 0.48, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(0, by + bh * 0.56, (m.w - 40) * 0.28, bh * 0.30, 0, 0, Math.PI * 2); ctx.stroke();
+      } else if (m.appliance === 'fixture_vessel') {
+        ctx.strokeStyle = '#0369A1';
+        ctx.lineWidth = 1.3 * px;
+        ctx.beginPath(); ctx.ellipse(0, m.d * 0.52, (m.w - 40) * 0.45, (m.d - 40) * 0.42, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, m.d * 0.52, 16, 0, Math.PI * 2); ctx.stroke();
+      } else if (m.appliance === 'fixture_bath') {
+        ctx.strokeStyle = '#0369A1';
+        ctx.lineWidth = 1.3 * px;
+        ctx.strokeRect(-hw + 55, 55, m.w - 110, m.d - 110);
+        ctx.beginPath(); ctx.arc(hw - 160, m.d * 0.5, 22, 0, Math.PI * 2); ctx.stroke();
+      } else if (m.appliance === 'fixture_shower') {
+        ctx.strokeStyle = '#0284C7';
+        ctx.lineWidth = 1.3 * px;
+        ctx.strokeRect(-hw + 30, 30, m.w - 60, m.d - 60);
+        ctx.beginPath();
+        ctx.moveTo(-hw + 30, 30); ctx.lineTo(hw - 30, m.d - 30);
+        ctx.moveTo(hw - 30, 30); ctx.lineTo(-hw + 30, m.d - 30);
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, m.d * 0.5, 24, 0, Math.PI * 2); ctx.stroke();
+      } else if (m.appliance === 'fixture_towel') {
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.6 * px;
+        ctx.beginPath(); ctx.moveTo(-hw + 20, m.d * 0.5); ctx.lineTo(hw - 20, m.d * 0.5); ctx.stroke();
       }
 
       // Kolon Kertmesi Vurgusu

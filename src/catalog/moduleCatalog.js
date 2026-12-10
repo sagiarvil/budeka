@@ -211,7 +211,7 @@
       id: 'bath_washer_65', code: 'ÇM-K68', category: 'bath', name: 'Çamaşır + Kurutma Kulesi Kabini (68)',
       w: 680, d: 650, h: 2150, z: 0, minW: 640, maxW: 850, minD: 600, maxD: 750, minH: 1950, maxH: 2550,
       doorCount: 2, drawerCount: 0, shelfCount: 2, dividerCount: 0, hasPlinth: false, countertopEligible: false,
-      appliance: null, desc: 'Çamaşır ve kurutma makinesi gizli boy kabini + deterjan rafı'
+      appliance: 'washer', desc: 'Çamaşır ve kurutma makinesi gizli boy kabini + deterjan rafı'
     },
     {
       id: 'bath_laundry_140', code: 'BN-ÇM140', category: 'bath', name: 'Çamaşır Makineli Hilton Lavabo Seti (140)',

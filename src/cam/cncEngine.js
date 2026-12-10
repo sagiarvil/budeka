@@ -184,6 +184,10 @@
     cnc.holes.filter((h) => h.face === 'TOP').forEach((h, i) => {
       out.push(`BEGIN MACRO`, `  NAME=BG`, `  PARAM,NAME=ID,VALUE="H${i + 1}"`, `  PARAM,NAME=SIDE,VALUE=0`, `  PARAM,NAME=X,VALUE=${h.x.toFixed(2)}`, `  PARAM,NAME=Y,VALUE=${h.y.toFixed(2)}`, `  PARAM,NAME=DP,VALUE=${h.depth.toFixed(2)}`, `  PARAM,NAME=DIA,VALUE=${h.d.toFixed(2)}`, `END MACRO`, '');
     });
+    cnc.holes.filter((h) => h.face !== 'TOP').forEach((h, i) => {
+      const side = h.face === 'EDGE_L' ? 3 : 4;
+      out.push(`BEGIN MACRO`, `  NAME=BH`, `  PARAM,NAME=ID,VALUE="EH${i + 1}"`, `  PARAM,NAME=SIDE,VALUE=${side}`, `  PARAM,NAME=X,VALUE=${h.x.toFixed(2)}`, `  PARAM,NAME=Y,VALUE=${h.y.toFixed(2)}`, `  PARAM,NAME=Z,VALUE=${(h.z || 9).toFixed(2)}`, `  PARAM,NAME=DP,VALUE=${h.depth.toFixed(2)}`, `  PARAM,NAME=DIA,VALUE=${h.d.toFixed(2)}`, `END MACRO`, '');
+    });
     cnc.grooves.forEach((g, i) => {
       out.push(`BEGIN MACRO`, `  NAME=CUT_G`, `  PARAM,NAME=ID,VALUE="G${i + 1}"`, `  PARAM,NAME=X,VALUE=${g.x1}`, `  PARAM,NAME=Y,VALUE=${g.y1}`, `  PARAM,NAME=XE,VALUE=${g.x2}`, `  PARAM,NAME=YE,VALUE=${g.y2}`, `  PARAM,NAME=DP,VALUE=${g.depth}`, `  PARAM,NAME=T,VALUE=${g.width}`, `END MACRO`, '');
     });
@@ -209,6 +213,9 @@
       out.push(`G00 X${h.x.toFixed(2)} Y${h.y.toFixed(2)}`);
       out.push(`G01 Z-${h.depth.toFixed(2)} F${cfg.feedPlunge}`);
       out.push(`G00 Z15.0`);
+    }
+    for (const h of cnc.holes.filter((x) => x.face !== 'TOP')) {
+      out.push(`(YATAY KENAR DELIK [AGREGA/YAN DELME GEREKLI]: ${h.kind} Yuz=${h.face} X=${h.x.toFixed(1)} Y=${h.y.toFixed(1)} Z=${(h.z || 9).toFixed(1)} D=${h.d} Der=${h.depth})`);
     }
     for (const g of cnc.grooves) {
       out.push(`( ${g.kind} )`);
@@ -345,6 +352,7 @@
     const c = generateBoardCNC(part);
     const issues = [];
     if (part.customPanel) issues.push('Özel panel bağlantı delikleri doğrulanmadı');
+    if (part.note && /Kertme|Eğim/i.test(part.note)) issues.push('Dikdörtgen dışı kesim geometrisi doğrulanmadı');
     if (c.lengthMm > prof.maxX || c.widthMm > prof.maxY || c.thickness > prof.maxZ) {
       issues.push(`Parça ebadı (${c.lengthMm}×${c.widthMm}) makine tablasını (${prof.maxX}×${prof.maxY}) aşıyor`);
     }

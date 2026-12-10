@@ -189,6 +189,22 @@
           along = otherAlong - targetDist;
         }
       }
+      // Dik/komşu duvar modüllerine köşe hizalaması ve çakışma koruması
+      for (const other of project.modules || []) {
+        if (other.id === mod.id || other.wallId === wall.id || other.isDecor) continue;
+        if (!tiersOverlap(tier, getModuleTier(other))) continue;
+        const pts = getModuleFootprintPoly(other);
+        const us = pts.map((p) => (p.x - ix1) * m.tx + (p.y - iy1) * m.ty);
+        const vs = pts.map((p) => (p.x - ix1) * m.nx + (p.y - iy1) * m.ny);
+        const oMinU = Math.min(...us), oMaxU = Math.max(...us);
+        const oMinV = Math.min(...vs), oMaxV = Math.max(...vs);
+        if (oMinV >= mod.d - 10 || oMaxV <= 10) continue;
+        if (oMinU < 120 && oMaxU > 0 && oMaxU < m.len - hw) {
+          if (Math.abs((along - hw) - oMaxU) < opts.moduleThreshold || (along - hw) < oMaxU - 8) along = oMaxU + hw;
+        } else if (oMaxU > m.len - 120 && oMinU < m.len && oMinU > hw) {
+          if (Math.abs((along + hw) - oMinU) < opts.moduleThreshold || (along + hw) > oMinU + 8) along = oMinU - hw;
+        }
+      }
 
       // Ölçü çizgisi başlangıç ve bitiş noktalarına (dim.x1,y1 / dim.x2,y2) hizala
       for (const dim of project.dimensions || []) {
@@ -381,7 +397,7 @@
     }
 
     for (const m of mods) {
-      const notches = computeModuleNotches(m, cols);
+      const notches = computeModuleNotches(m, cols, project.solids);
       for (const n of notches) {
         issues.push({
           type: 'column_notch',
