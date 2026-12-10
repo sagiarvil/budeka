@@ -40,6 +40,7 @@
     sc: 'cad_scale', scale: 'cad_scale', olcekle: 'cad_scale', 'ölçekle': 'cad_scale',
     ar: 'cad_array', array: 'cad_array', cogalt: 'cad_array', 'çoğalt': 'cad_array',
     x: 'cad_explode', explode: 'cad_explode', patlat: 'cad_explode',
+    i: 'cad_blocks', insert: 'cad_blocks', blok: 'cad_blocks', block: 'cad_blocks', sembol: 'cad_blocks',
     acad: 'autocad_hub', autocad: 'autocad_hub', cad: 'autocad_hub', nkba: 'autocad_hub'
   };
 
@@ -108,7 +109,7 @@
     if (ent.type === 'circle' || ent.type === 'arc') {
       return { x: ent.cx, y: ent.cy };
     }
-    if (ent.type === 'text') {
+    if (ent.type === 'text' || ent.type === 'block') {
       return { x: ent.x, y: ent.y };
     }
     const pts = ent.points || ent.polygon;
@@ -152,7 +153,7 @@
     } else if (copy.type === 'circle' || copy.type === 'arc') {
       const c = transformPoint({ x: copy.cx, y: copy.cy }, fn);
       copy.cx = c.x; copy.cy = c.y;
-    } else if (copy.type === 'text') {
+    } else if (copy.type === 'text' || copy.type === 'block') {
       const p = transformPoint({ x: copy.x, y: copy.y }, fn);
       copy.x = p.x; copy.y = p.y;
     } else if (copy.type === 'polyline' && Array.isArray(copy.points)) {
@@ -256,6 +257,8 @@
       if (out.type === 'arc') {
         out.startAngle += rad;
         out.endAngle += rad;
+      } else if (out.type === 'block') {
+        out.rotDeg = ((out.rotDeg || 0) + (Number(angleDeg) || 0)) % 360;
       }
       if (keepSource) {
         out.id = global.ADekoWizards.uid('cad');
@@ -284,6 +287,8 @@
         out.r = Math.max(5, Math.round(out.r * k));
       } else if (out.type === 'text') {
         out.sizeMm = Math.max(40, Math.round((out.sizeMm || 140) * k));
+      } else if (out.type === 'block') {
+        out.scale = Math.max(0.1, Math.round(((out.scale || 1) * k) * 100) / 100);
       }
       proj.cadEntities[idx] = out;
       result = out;
@@ -345,6 +350,21 @@
       const idx = list.findIndex((e) => e.id === entId);
       if (idx < 0) return;
       const ent = list[idx];
+      if (ent.type === 'block' && global.BudekaCadBlocks?.getWorldPrimitives) {
+        const prims = global.BudekaCadBlocks.getWorldPrimitives(ent);
+        if (!prims.length) return;
+        list.splice(idx, 1);
+        for (const p of prims) {
+          const item = Object.assign({
+            id: global.ADekoWizards.uid('cad'),
+            layer: ent.layer || 'cad2d',
+            color: ent.color || '#FFFFFF'
+          }, p);
+          list.push(item);
+          created.push(item);
+        }
+        return;
+      }
       let pts = null;
       let closed = false;
       if (ent.type === 'rect') {
@@ -486,6 +506,10 @@
           out.push({ x: ent.cx - ent.r, y: ent.cy, kind: 'quadrant', prio: 2 });
           out.push({ x: ent.cx, y: ent.cy + ent.r, kind: 'quadrant', prio: 2 });
           out.push({ x: ent.cx, y: ent.cy - ent.r, kind: 'quadrant', prio: 2 });
+        }
+      } else if (ent.type === 'block') {
+        if (flags.endpoint || flags.center) {
+          out.push({ x: ent.x, y: ent.y, kind: 'center', prio: 1 });
         }
       }
     }
@@ -882,7 +906,7 @@
         copyEntity(store, cadEntity.id, 500, 0, 1);
         app?.toast('Kopyalandı');
       });
-      if (cadEntity.type === 'rect' || cadEntity.type === 'polyline') {
+      if (cadEntity.type === 'rect' || cadEntity.type === 'polyline' || cadEntity.type === 'block') {
         addItem('✦ Çizgilere Patlat (Explode)', () => {
           const segs = explodeEntity(store, cadEntity.id);
           app?.toast(`${segs.length} çizgiye patlatıldı`);

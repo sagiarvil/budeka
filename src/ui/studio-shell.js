@@ -466,6 +466,7 @@ function space(){
 
   const cadQuick=section('AutoCAD 2D & Çizim',grid(
     tileBtn('sliders','AutoCAD 2D',()=>{store.setUI({autocadMode:true});app.setViewMode('2d');g.BudekaAutoCAD?.openAutoCadDialog?.(app,store);},{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'AutoCAD 2D Stüdyosu, Model Space ve NKBA Denetimi'}),
+    tileBtn('library','2D Bloklar',()=>{app.setViewMode('2d');g.BudekaCadBlocks?.openBlockLibraryDialog?.(app,store);},{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'2D Teknik Blok & Sembol Kütüphanesi (32 Blok)'}),
     tileBtn('v2d','Model Space',()=>{const next=!store.ui.autocadMode;store.setUI({autocadMode:next});app.setViewMode('2d');app.toast(next?'AutoCAD Model Space (#212830) aktif':'Klasik Beyaz Pafta aktif');},{aria:'AutoCAD Koyu Model Space / Beyaz Pafta Geçişi'}),
     tileTool('line','Çizgi','line','2D Çizgi (L)'),
     tileTool('rect','Dikdörtgen','rect','Dikdörtgen (REC)'),

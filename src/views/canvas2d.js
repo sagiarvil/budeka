@@ -280,11 +280,15 @@
           return { type: 'solid', selectType: 'solid', entity: s };
         }
       }
-      // 1.7 2D CAD Çizim Elemanları
+      // 1.7 2D CAD Çizim Elemanları (Bloklar dahil)
       const cadHitR = Math.max(85, 14 / Math.max(0.05, this.cam.scale));
-      if (vis('cad2d')) {
-        for (const ent of [...(proj.cadEntities || [])].reverse()) {
-          if (ent.type === 'line') {
+      for (const ent of [...(proj.cadEntities || [])].reverse()) {
+        if (!vis(ent.layer || 'cad2d')) continue;
+        if (ent.type === 'block') {
+          if (Math.hypot(wx - ent.x, wy - ent.y) <= Math.max(240, cadHitR)) {
+            return { type: 'cad', selectType: 'cad', entity: ent };
+          }
+        } else if (ent.type === 'line') {
             if (global.ADekoGeometry.pointToSegmentDist(wx, wy, ent.x1, ent.y1, ent.x2, ent.y2).dist <= cadHitR) {
               return { type: 'cad', selectType: 'cad', entity: ent };
             }
@@ -329,7 +333,6 @@
               return { type: 'cad', selectType: 'cad', entity: ent };
             }
           }
-        }
       }
       // 2. Kolonlar
       for (const c of proj.columns || []) {
@@ -606,6 +609,14 @@
         e.preventDefault();
         this.store.setUI({ showGrid: !this.store.ui.showGrid });
         global.BUDEKAAppInstance?.toast(this.store.ui.showGrid ? 'Izgara: AÇIK (F7)' : 'Izgara: KAPALI (F7)');
+        this.requestDraw();
+        return true;
+      }
+      if ((e.key === 'r' || e.key === 'R') && this.mode === 'plan' && this.store.ui.activeTool === 'place_block') {
+        e.preventDefault();
+        const nextRot = ((this.store.ui.activeBlockRotDeg || 0) + 90) % 360;
+        this.store.setUI({ activeBlockRotDeg: nextRot });
+        global.BUDEKAAppInstance?.toast(`Blok açısı: ${nextRot}°`);
         this.requestDraw();
         return true;
       }
@@ -933,6 +944,26 @@
           this.requestDraw();return;
         }
 
+        if (tool === 'place_block' && this.store.ui.activeBlockId && global.BudekaCadBlocks) {
+          const def = global.BudekaCadBlocks.getBlockDef(this.store.ui.activeBlockId);
+          if (def) {
+            const sp = this._snapPoint(wp.x, wp.y, null);
+            this.store.addCadEntity({
+              type: 'block',
+              blockId: def.id,
+              name: def.name,
+              code: def.code,
+              layer: def.layer || 'cad2d',
+              color: def.color || '#FFFFFF',
+              x: sp.x,
+              y: sp.y,
+              rotDeg: this.store.ui.activeBlockRotDeg || 0,
+              scale: 1
+            });
+            this.requestDraw();
+            return;
+          }
+        }
         if (['line', 'polyline', 'rect', 'circle', 'arc', 'measure', 'trim', 'extend'].includes(tool)) {
           this._lastCadTool = tool;
         }
@@ -1155,7 +1186,7 @@
           this.canvas.style.cursor = this.store.ui.autocadMode
             ? 'none'
             : (this.store.ui.activeTool !== 'select' ? 'crosshair' : (this.hoverHit ? 'move' : 'default'));
-          if (this.store.ui.autocadMode) this.requestDraw();
+          if (this.store.ui.autocadMode || this.store.ui.activeTool === 'place_block') this.requestDraw();
         }
         if (this.store.ui.activeTool === 'door' || this.store.ui.activeTool === 'window' || this.store.ui.activeTool === 'column') {
           this.requestDraw();
@@ -1363,7 +1394,7 @@
             ent.x2 = oc.x2 + sx; ent.y2 = oc.y2 + sy;
           } else if (ent.type === 'circle' || ent.type === 'arc') {
             ent.cx = oc.cx + sx; ent.cy = oc.cy + sy;
-          } else if (ent.type === 'text') {
+          } else if (ent.type === 'text' || ent.type === 'block') {
             ent.x = oc.x + sx; ent.y = oc.y + sy;
           } else if (ent.type === 'polyline' && Array.isArray(oc.points)) {
             ent.points = oc.points.map((p) => ({ x: p.x + sx, y: p.y + sy }));
@@ -2131,6 +2162,21 @@
         ctx.restore();
       } else if (this.cadDraft) {
         this._drawCadDraft(ctx, this.cadDraft, px);
+      } else if (ui.activeTool === 'place_block' && ui.activeBlockId && this.hoverWorld && global.BudekaCadBlocks) {
+        const def = global.BudekaCadBlocks.getBlockDef(ui.activeBlockId);
+        if (def) {
+          const sp = this._snapPoint(this.hoverWorld.x, this.hoverWorld.y, null);
+          this._drawCadEntity(ctx, {
+            type: 'block',
+            blockId: def.id,
+            layer: def.layer,
+            color: def.color,
+            x: sp.x,
+            y: sp.y,
+            rotDeg: ui.activeBlockRotDeg || 0,
+            scale: 1
+          }, px, false);
+        }
       } else if ((ui.activeTool === 'door' || ui.activeTool === 'window') && this.hoverWorld) {
         const snapW = this._findClosestWallPoint(this.hoverWorld.x, this.hoverWorld.y);
         if (snapW) {
@@ -2654,6 +2700,27 @@
         ctx.font = `700 ${Math.max(11, 13 * px)}px sans-serif`;
         ctx.textAlign = 'left';
         ctx.fillText(ent.text || '', ent.x, ent.y);
+      } else if (ent.type === 'block' && global.BudekaCadBlocks?.getWorldPrimitives) {
+        const prims = global.BudekaCadBlocks.getWorldPrimitives(ent);
+        for (const p of prims) {
+          if (p.type === 'line') {
+            ctx.beginPath(); ctx.moveTo(p.x1, p.y1); ctx.lineTo(p.x2, p.y2); ctx.stroke();
+          } else if (p.type === 'circle') {
+            ctx.beginPath(); ctx.arc(p.cx, p.cy, p.r, 0, Math.PI * 2); ctx.stroke();
+          } else if (p.type === 'arc') {
+            ctx.beginPath(); ctx.arc(p.cx, p.cy, p.r, p.startAngle, p.endAngle); ctx.stroke();
+          } else if (p.type === 'polyline' && Array.isArray(p.points) && p.points.length >= 2) {
+            ctx.beginPath();
+            ctx.moveTo(p.points[0].x, p.points[0].y);
+            for (let i = 1; i < p.points.length; i++) ctx.lineTo(p.points[i].x, p.points[i].y);
+            if (p.closed) ctx.closePath();
+            ctx.stroke();
+          } else if (p.type === 'text') {
+            ctx.font = `700 ${Math.max(10, (p.sizeMm || 80) * 0.14 * px)}px sans-serif`;
+            ctx.textAlign = 'left';
+            ctx.fillText(p.text || '', p.x, p.y);
+          }
+        }
       }
       if (isSel) {
         const grips = [];
@@ -2661,6 +2728,7 @@
         else if (ent.type === 'rect') grips.push({ x: ent.x1, y: ent.y1 }, { x: ent.x2, y: ent.y1 }, { x: ent.x2, y: ent.y2 }, { x: ent.x1, y: ent.y2 });
         else if (ent.type === 'circle') grips.push({ x: ent.cx, y: ent.cy }, { x: ent.cx + ent.r, y: ent.cy }, { x: ent.cx - ent.r, y: ent.cy }, { x: ent.cx, y: ent.cy + ent.r }, { x: ent.cx, y: ent.cy - ent.r });
         else if (ent.type === 'polyline' && Array.isArray(ent.points)) grips.push(...ent.points);
+        else if (ent.type === 'block') grips.push({ x: ent.x, y: ent.y });
         const gs = 5 * px;
         ctx.setLineDash([]);
         ctx.fillStyle = '#0078D7';

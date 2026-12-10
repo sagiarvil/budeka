@@ -624,9 +624,13 @@
         } else if (global.BudekaAutoCAD?.resolveCommand(cmd)) {
           const resolved = global.BudekaAutoCAD.resolveCommand(cmd);
           if (resolved === 'autocad_hub' || resolved.startsWith('cad_')) {
-            this.store.setUI({ autocadMode: true });
-            this.setViewMode('2d');
-            global.BudekaAutoCAD.openAutoCadDialog(this, this.store);
+            if (resolved === 'cad_blocks') {
+              global.BudekaCadBlocks?.openBlockLibraryDialog?.(this, this.store);
+            } else {
+              this.store.setUI({ autocadMode: true });
+              this.setViewMode('2d');
+              global.BudekaAutoCAD.openAutoCadDialog(this, this.store);
+            }
           } else if (resolved === 'layers') {
             this.openLayersModal();
           } else if (resolved === 'offset') {

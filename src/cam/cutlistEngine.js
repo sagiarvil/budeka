@@ -878,6 +878,16 @@
             dxf.addLWPolyline(ent.points.map((p) => ({ point: point2d(p.x, -p.y) })), { flags: ent.closed ? LWPolylineFlags.Closed : 0 });
           } else if (ent.type === 'text') {
             dxf.addText(point3d(ent.x, -ent.y, 0), ent.sizeMm || 120, ent.text || '');
+          } else if (ent.type === 'block' && global.BudekaCadBlocks?.getWorldPrimitives) {
+            for (const p of global.BudekaCadBlocks.getWorldPrimitives(ent)) {
+              if (p.type === 'line') dxf.addLine(point3d(p.x1, -p.y1, 0), point3d(p.x2, -p.y2, 0));
+              else if (p.type === 'circle') dxf.addCircle(point3d(p.cx, -p.cy, 0), p.r);
+              else if (p.type === 'polyline' && Array.isArray(p.points) && p.points.length >= 2) {
+                dxf.addLWPolyline(p.points.map((q) => ({ point: point2d(q.x, -q.y) })), { flags: p.closed ? LWPolylineFlags.Closed : 0 });
+              } else if (p.type === 'text') {
+                dxf.addText(point3d(p.x, -p.y, 0), p.sizeMm || 80, p.text || '');
+              }
+            }
           }
         }
         return dxf.stringify();
