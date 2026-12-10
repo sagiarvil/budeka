@@ -124,123 +124,106 @@
       this.activeSnapMarker = null;
       this.trackingGuides = [];
       if (ui.snapEnabled) {
-        const snapR = Math.max(120, 14 / Math.max(0.05, this.cam.scale));
-        const trackTol = Math.max(45, 7 / Math.max(0.05, this.cam.scale));
+        const sc = Math.max(0.05, this.cam?.scale || 0.2);
+        const snapR = Math.max(75, 13 / sc);
+        const trackTol = Math.max(40, 7 / sc);
         const walls = this.store.project.walls || [];
         const allPts = [];
-        // 1. Duvar uç noktaları & iç/dış köşe noktaları (Corner/Endpoint □)
+        const candidates = [];
+        const pushCand = (cx, cy, kind, prio) => {
+          if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
+          const pt = { x: Math.round(cx * 10) / 10, y: Math.round(cy * 10) / 10, kind, prio };
+          candidates.push(pt);
+          allPts.push(pt);
+        };
+
+        // 1. Duvar gönyeli iç/dış köşeleri (İÇ KÖŞE en yüksek öncelikli), duvar uçları & orta noktaları
         for (const w of walls) {
           const wm = global.ADekoGeometry.wallMetrics(w);
           const ht = (w.thickness || 150) / 2;
-          const pts = [
-            { x: w.x1, y: w.y1, kind: 'endpoint' },
-            { x: w.x2, y: w.y2, kind: 'endpoint' },
-            { x: Math.round(w.x1 + wm.nx * ht), y: Math.round(w.y1 + wm.ny * ht), kind: 'endpoint' },
-            { x: Math.round(w.x1 - wm.nx * ht), y: Math.round(w.y1 - wm.ny * ht), kind: 'endpoint' },
-            { x: Math.round(w.x2 + wm.nx * ht), y: Math.round(w.y2 + wm.ny * ht), kind: 'endpoint' },
-            { x: Math.round(w.x2 - wm.nx * ht), y: Math.round(w.y2 - wm.ny * ht), kind: 'endpoint' }
-          ];
-          for (const pt of pts) {
-            allPts.push(pt);
-            if (Math.hypot(x - pt.x, y - pt.y) < snapR) {
-              this.activeSnapMarker = pt;
-              this.trackingGuides.push(
-                { x1: pt.x - 900, y1: pt.y, x2: pt.x + 900, y2: pt.y, ref: pt },
-                { x1: pt.x, y1: pt.y - 900, x2: pt.x, y2: pt.y + 900, ref: pt }
-              );
-              return { x: pt.x, y: pt.y };
-            }
+          const poly = global.ADekoGeometry.computeWallPolygon ? global.ADekoGeometry.computeWallPolygon(w, walls) : null;
+          if (poly) {
+            pushCand(poly.in1.x, poly.in1.y, 'corner_inner', 0);
+            pushCand(poly.in2.x, poly.in2.y, 'corner_inner', 0);
+            pushCand(poly.out1.x, poly.out1.y, 'endpoint', 1);
+            pushCand(poly.out2.x, poly.out2.y, 'endpoint', 1);
+          } else {
+            pushCand(w.x1 + wm.nx * ht, w.y1 + wm.ny * ht, 'corner_inner', 0);
+            pushCand(w.x2 + wm.nx * ht, w.y2 + wm.ny * ht, 'corner_inner', 0);
+            pushCand(w.x1 - wm.nx * ht, w.y1 - wm.ny * ht, 'endpoint', 1);
+            pushCand(w.x2 - wm.nx * ht, w.y2 - wm.ny * ht, 'endpoint', 1);
           }
-          const mx = Math.round((w.x1 + w.x2) / 2);
-          const my = Math.round((w.y1 + w.y2) / 2);
-          allPts.push({ x: mx, y: my, kind: 'midpoint' });
-          if (Math.hypot(x - mx, y - my) < snapR * 0.9) {
-            this.activeSnapMarker = { x: mx, y: my, kind: 'midpoint' };
-            this.trackingGuides.push(
-              { x1: mx - 900, y1: my, x2: mx + 900, y2: my },
-              { x1: mx, y1: my - 900, x2: mx, y2: my + 900 }
-            );
-            return { x: mx, y: my };
-          }
+          pushCand(w.x1, w.y1, 'endpoint', 1);
+          pushCand(w.x2, w.y2, 'endpoint', 1);
+          pushCand((w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2, 'midpoint', 2);
         }
-        // 2. Modül, Kolon ve Ölçü Çizgisi köşe/uç noktaları
+
+        // 2. Modül, Kolon, Rehber ve Ölçü Çizgisi noktaları
         for (const m of this.store.project.modules || []) {
-          const poly = global.ADekoGeometry.getModuleFootprintPoly(m);
-          for (const pt of poly) {
-            const pxr = Math.round(pt.x);
-            const pyr = Math.round(pt.y);
-            allPts.push({ x: pxr, y: pyr, kind: 'endpoint' });
-            if (Math.hypot(x - pxr, y - pyr) < snapR * 0.85) {
-              this.activeSnapMarker = { x: pxr, y: pyr, kind: 'endpoint' };
-              this.trackingGuides.push(
-                { x1: pxr - 900, y1: pyr, x2: pxr + 900, y2: pyr },
-                { x1: pxr, y1: pyr - 900, x2: pxr, y2: pyr + 900 }
-              );
-              return { x: pxr, y: pyr };
-            }
+          for (const pt of global.ADekoGeometry.getModuleFootprintPoly(m)) {
+            pushCand(pt.x, pt.y, 'endpoint', 1);
           }
         }
         for (const c of this.store.project.columns || []) {
-          const cpts = [
-            { x: c.x, y: c.y },
-            { x: c.x + c.w, y: c.y },
-            { x: c.x + c.w, y: c.y + c.d },
-            { x: c.x, y: c.y + c.d }
-          ];
-          for (const pt of cpts) {
-            const pxr = Math.round(pt.x);
-            const pyr = Math.round(pt.y);
-            allPts.push({ x: pxr, y: pyr, kind: 'endpoint' });
-            if (Math.hypot(x - pxr, y - pyr) < snapR * 0.85) {
-              this.activeSnapMarker = { x: pxr, y: pyr, kind: 'endpoint' };
-              return { x: pxr, y: pyr };
-            }
-          }
+          pushCand(c.x, c.y, 'endpoint', 1);
+          pushCand(c.x + c.w, c.y, 'endpoint', 1);
+          pushCand(c.x + c.w, c.y + c.d, 'endpoint', 1);
+          pushCand(c.x, c.y + c.d, 'endpoint', 1);
         }
         for (const gLine of this.store.project.guides || []) {
           const gRes = global.ADekoGeometry.pointToSegmentDist(x, y, gLine.x1, gLine.y1, gLine.x2, gLine.y2);
-          if (gRes.dist < snapR * 0.75) {
-            const gx = Math.round(gLine.x1 + (gLine.x2 - gLine.x1) * gRes.t);
-            const gy = Math.round(gLine.y1 + (gLine.y2 - gLine.y1) * gRes.t);
-            this.activeSnapMarker = { x: gx, y: gy, kind: 'midpoint' };
-            return { x: gx, y: gy };
+          if (gRes.dist < snapR * 0.85) {
+            pushCand(gLine.x1 + (gLine.x2 - gLine.x1) * gRes.t, gLine.y1 + (gLine.y2 - gLine.y1) * gRes.t, 'midpoint', 2);
           }
         }
         for (const dim of this.store.project.dimensions || []) {
-          const dpts = [
-            { x: Math.round(dim.x1), y: Math.round(dim.y1), kind: 'endpoint' },
-            { x: Math.round(dim.x2), y: Math.round(dim.y2), kind: 'endpoint' },
-            { x: Math.round((dim.x1 + dim.x2) / 2), y: Math.round((dim.y1 + dim.y2) / 2), kind: 'midpoint' }
-          ];
-          for (const pt of dpts) {
-            allPts.push(pt);
-            if (Math.hypot(x - pt.x, y - pt.y) < snapR * 0.9) {
-              this.activeSnapMarker = pt;
-              this.trackingGuides.push(
-                { x1: pt.x - 900, y1: pt.y, x2: pt.x + 900, y2: pt.y },
-                { x1: pt.x, y1: pt.y - 900, x2: pt.x, y2: pt.y + 900 }
-              );
-              return { x: pt.x, y: pt.y };
-            }
-          }
+          pushCand(dim.x1, dim.y1, 'endpoint', 1);
+          pushCand(dim.x2, dim.y2, 'endpoint', 1);
+          pushCand((dim.x1 + dim.x2) / 2, (dim.y1 + dim.y2) / 2, 'midpoint', 2);
         }
-        // 3. Flatten.js ile duvar kesişimleri (Intersection ×)
-        if (global.Flatten && walls.length >= 2 && walls.length <= 24) {
-          const { Segment, point } = global.Flatten;
+
+        // 3. Duvar yüzleri & aksları arası kesişimler
+        if (walls.length >= 2 && walls.length <= 24) {
           for (let i = 0; i < walls.length; i++) {
-            const s1 = new Segment(point(walls[i].x1, walls[i].y1), point(walls[i].x2, walls[i].y2));
+            const wi = walls[i];
+            const wmi = global.ADekoGeometry.wallMetrics(wi);
+            const hti = (wi.thickness || 150) / 2;
+            const iIn1 = { x: wi.x1 + wmi.nx * hti, y: wi.y1 + wmi.ny * hti };
+            const iIn2 = { x: wi.x2 + wmi.nx * hti, y: wi.y2 + wmi.ny * hti };
             for (let j = i + 1; j < walls.length; j++) {
-              const s2 = new Segment(point(walls[j].x1, walls[j].y1), point(walls[j].x2, walls[j].y2));
-              const pts = s1.intersect(s2);
-              for (const ip of pts) {
-                if (Math.hypot(x - ip.x, y - ip.y) < snapR * 0.9) {
-                  this.activeSnapMarker = { x: Math.round(ip.x), y: Math.round(ip.y), kind: 'intersection' };
-                  return { x: Math.round(ip.x), y: Math.round(ip.y) };
-                }
-              }
+              const wj = walls[j];
+              const wmj = global.ADekoGeometry.wallMetrics(wj);
+              const htj = (wj.thickness || 150) / 2;
+              const axHit = global.ADekoGeometry.lineIntersection({ x: wi.x1, y: wi.y1 }, { x: wi.x2, y: wi.y2 }, { x: wj.x1, y: wj.y1 }, { x: wj.x2, y: wj.y2 }, false, false);
+              if (axHit) pushCand(axHit.x, axHit.y, 'intersection', 1);
+              const jIn1 = { x: wj.x1 + wmj.nx * htj, y: wj.y1 + wmj.ny * htj };
+              const jIn2 = { x: wj.x2 + wmj.nx * htj, y: wj.y2 + wmj.ny * htj };
+              const inHit = global.ADekoGeometry.lineIntersection(iIn1, iIn2, jIn1, jIn2, false, false);
+              if (inHit) pushCand(inHit.x, inHit.y, 'corner_inner', 0);
             }
           }
         }
+
+        // En yakın adayı seç (aynı noktada çakışma varsa prio=0 İÇ KÖŞE öncelikli)
+        let best = null;
+        let bestDist = snapR;
+        for (const c of candidates) {
+          const d = Math.hypot(x - c.x, y - c.y);
+          if (d >= snapR) continue;
+          if (!best || d < bestDist - 6 || (Math.abs(d - bestDist) <= 6 && c.prio < best.prio)) {
+            best = c;
+            bestDist = d;
+          }
+        }
+        if (best) {
+          this.activeSnapMarker = best;
+          this.trackingGuides.push(
+            { x1: best.x - 900, y1: best.y, x2: best.x + 900, y2: best.y, ref: best },
+            { x1: best.x, y1: best.y - 900, x2: best.x, y2: best.y + 900, ref: best }
+          );
+          return { x: best.x, y: best.y };
+        }
+
         // 4. Yapışkan Hizalama Kılavuz Çizgileri (Object Snap Tracking X/Y)
         if (anchor) allPts.unshift({ x: anchor.x, y: anchor.y, kind: 'anchor' });
         let lockedX = false;
@@ -671,14 +654,52 @@
     }
 
     _commitWall(x1, y1, x2, y2) {
-      if (Math.hypot(x2 - x1, y2 - y1) < 200) return;
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      if (len < 200) return;
+      const G = global.ADekoGeometry;
+      const thickness = 150;
+      const halfT = thickness / 2;
+      const tx = (x2 - x1) / len;
+      const ty = (y2 - y1) / len;
+      const nx = -ty;
+      const ny = tx;
+      // Çizilen (x1,y1)->(x2,y2) hattını net İÇ CEPHE alıp duvar kalınlığını dışa (-n) ofsetle
+      let wx1 = Math.round((x1 - nx * halfT) * 10) / 10;
+      let wy1 = Math.round((y1 - ny * halfT) * 10) / 10;
+      let wx2 = Math.round((x2 - nx * halfT) * 10) / 10;
+      let wy2 = Math.round((y2 - ny * halfT) * 10) / 10;
+
       this.store.mutate((proj) => {
         const idx = proj.walls.length + 1;
+        const miterJoin = (ptInner, isNewEnd) => {
+          for (const ow of proj.walls) {
+            if (Math.abs(ow.curveMm || 0) >= 20) continue;
+            const om = G.wallMetrics(ow);
+            if (Math.abs(tx * om.ty - ty * om.tx) < 0.08) continue;
+            const oht = (ow.thickness || 150) / 2;
+            const oIn1 = { x: ow.x1 + om.nx * oht, y: ow.y1 + om.ny * oht };
+            const oIn2 = { x: ow.x2 + om.nx * oht, y: ow.y2 + om.ny * oht };
+            const dS = Math.min(Math.hypot(oIn1.x - ptInner.x, oIn1.y - ptInner.y), Math.hypot(ow.x1 - ptInner.x, ow.y1 - ptInner.y));
+            const dE = Math.min(Math.hypot(oIn2.x - ptInner.x, oIn2.y - ptInner.y), Math.hypot(ow.x2 - ptInner.x, ow.y2 - ptInner.y));
+            if (Math.min(dS, dE) > 35) continue;
+            const inter = G.lineIntersection({ x: wx1, y: wy1 }, { x: wx2, y: wy2 }, { x: ow.x1, y: ow.y1 }, { x: ow.x2, y: ow.y2 }, true, true);
+            if (!inter) continue;
+            const ref = isNewEnd ? { x: wx2, y: wy2 } : { x: wx1, y: wy1 };
+            if (Math.hypot(inter.x - ref.x, inter.y - ref.y) > thickness * 3.5) continue;
+            const mx = Math.round(inter.x * 10) / 10;
+            const my = Math.round(inter.y * 10) / 10;
+            if (isNewEnd) { wx2 = mx; wy2 = my; } else { wx1 = mx; wy1 = my; }
+            if (dE < dS) { ow.x2 = mx; ow.y2 = my; } else { ow.x1 = mx; ow.y1 = my; }
+            break;
+          }
+        };
+        miterJoin({ x: x1, y: y1 }, false);
+        miterJoin({ x: x2, y: y2 }, true);
         proj.walls.push({
           id: global.ADekoWizards.uid('wall'),
           name: 'D' + idx + ' Duvarı',
-          x1, y1, x2, y2,
-          thickness: 150,
+          x1: wx1, y1: wy1, x2: wx2, y2: wy2,
+          thickness,
           height: 2700
         });
       }, { reason: 'wall_added' });
@@ -1539,41 +1560,73 @@
         }
       }
 
-      // 2. Duvarlar (Düz veya Yay Kavisli)
+      // 2. Duvarlar (Gönyeli köşe birleşimli net çokgen veya yay kavisli segmentler)
       if (layerVis('walls')) {
-        for (const baseWall of proj.walls || []) {
+        const allWalls = proj.walls || [];
+        for (const baseWall of allWalls) {
         const isSel = ui.selectedType === 'wall' && ui.selectedId === baseWall.id;
         const segs = global.ADekoGeometry.getWallSegments(baseWall);
-        for (const wall of segs) {
-          const wm = global.ADekoGeometry.wallMetrics(wall);
-          const halfT = (wall.thickness || 150) / 2;
+        const rs = baseWall.renoStatus || 'existing';
+        const poly = segs.length === 1 && global.ADekoGeometry.computeWallPolygon
+          ? global.ADekoGeometry.computeWallPolygon(baseWall, allWalls)
+          : null;
 
-          const rs = baseWall.renoStatus || 'existing';
+        if (poly) {
           ctx.save();
-          ctx.translate(wall.x1, wall.y1);
-          ctx.rotate(Math.atan2(wm.dy, wm.dx));
           if (rs === 'demolish') {
             ctx.fillStyle = isSel ? '#FCA5A5' : '#FEE2E2';
             ctx.strokeStyle = '#DC2626';
             ctx.lineWidth = 2 * px;
-            ctx.fillRect(0, -halfT, wm.len, wall.thickness || 150);
             ctx.setLineDash([8 * px, 5 * px]);
-            ctx.strokeRect(0, -halfT, wm.len, wall.thickness || 150);
-            ctx.setLineDash([]);
           } else if (rs === 'new_wall') {
             ctx.fillStyle = isSel ? '#10B981' : '#059669';
             ctx.strokeStyle = '#064E3B';
             ctx.lineWidth = 1.8 * px;
-            ctx.fillRect(0, -halfT, wm.len, wall.thickness || 150);
-            ctx.strokeRect(0, -halfT, wm.len, wall.thickness || 150);
           } else {
             ctx.fillStyle = isSel ? '#1D4ED8' : '#334155';
             ctx.strokeStyle = isSel ? '#60A5FA' : '#0F172A';
             ctx.lineWidth = 1.5 * px;
-            ctx.fillRect(0, -halfT, wm.len, wall.thickness || 150);
-            ctx.strokeRect(0, -halfT, wm.len, wall.thickness || 150);
           }
+          ctx.beginPath();
+          ctx.moveTo(poly.out1.x, poly.out1.y);
+          ctx.lineTo(poly.out2.x, poly.out2.y);
+          ctx.lineTo(poly.in2.x, poly.in2.y);
+          ctx.lineTo(poly.in1.x, poly.in1.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.setLineDash([]);
           ctx.restore();
+        } else {
+          for (const wall of segs) {
+            const wm = global.ADekoGeometry.wallMetrics(wall);
+            const halfT = (wall.thickness || 150) / 2;
+            ctx.save();
+            ctx.translate(wall.x1, wall.y1);
+            ctx.rotate(Math.atan2(wm.dy, wm.dx));
+            if (rs === 'demolish') {
+              ctx.fillStyle = isSel ? '#FCA5A5' : '#FEE2E2';
+              ctx.strokeStyle = '#DC2626';
+              ctx.lineWidth = 2 * px;
+              ctx.fillRect(0, -halfT, wm.len, wall.thickness || 150);
+              ctx.setLineDash([8 * px, 5 * px]);
+              ctx.strokeRect(0, -halfT, wm.len, wall.thickness || 150);
+              ctx.setLineDash([]);
+            } else if (rs === 'new_wall') {
+              ctx.fillStyle = isSel ? '#10B981' : '#059669';
+              ctx.strokeStyle = '#064E3B';
+              ctx.lineWidth = 1.8 * px;
+              ctx.fillRect(0, -halfT, wm.len, wall.thickness || 150);
+              ctx.strokeRect(0, -halfT, wm.len, wall.thickness || 150);
+            } else {
+              ctx.fillStyle = isSel ? '#1D4ED8' : '#334155';
+              ctx.strokeStyle = isSel ? '#60A5FA' : '#0F172A';
+              ctx.lineWidth = 1.5 * px;
+              ctx.fillRect(0, -halfT, wm.len, wall.thickness || 150);
+              ctx.strokeRect(0, -halfT, wm.len, wall.thickness || 150);
+            }
+            ctx.restore();
+          }
         }
 
         if (ui.showDimensions) {
@@ -1597,7 +1650,10 @@
           const renoTxt = baseWall.renoStatus === 'demolish' ? ' · YIKILACAK' : (baseWall.renoStatus === 'new_wall' ? ' · YENİ DUVAR' : '');
           if (baseWall.renoStatus === 'demolish') ctx.fillStyle = '#B91C1C';
           else if (baseWall.renoStatus === 'new_wall') ctx.fillStyle = '#065F46';
-          this._smartLabel(ctx,`${baseWall.name || 'Duvar'} (${Math.round(wm.len*10)/10} mm aks${slopeTxt}${renoTxt})`,0,0,{optional:true});
+          const lenTxt = poly && Math.abs(poly.inLen - wm.len) > 2
+            ? `${Math.round(poly.inLen * 10) / 10} mm iç · ${Math.round(wm.len * 10) / 10} aks`
+            : `${Math.round(wm.len * 10) / 10} mm aks`;
+          this._smartLabel(ctx, `${baseWall.name || 'Duvar'} (${lenTxt}${slopeTxt}${renoTxt})`, 0, 0, { optional: true });
           ctx.restore();
         }
       }
@@ -1843,15 +1899,27 @@
       if (this.wallDraft) {
         const len = Math.round(Math.hypot(this.wallDraft.x2 - this.wallDraft.x1, this.wallDraft.y2 - this.wallDraft.y1));
         ctx.save();
+        if (len > 10) {
+          const ang = Math.atan2(this.wallDraft.y2 - this.wallDraft.y1, this.wallDraft.x2 - this.wallDraft.x1);
+          ctx.save();
+          ctx.translate(this.wallDraft.x1, this.wallDraft.y1);
+          ctx.rotate(ang);
+          ctx.fillStyle = 'rgba(37, 99, 235, 0.14)';
+          ctx.strokeStyle = 'rgba(37, 99, 235, 0.45)';
+          ctx.lineWidth = 1.2 * px;
+          ctx.fillRect(0, -150, len, 150);
+          ctx.strokeRect(0, -150, len, 150);
+          ctx.restore();
+        }
         ctx.strokeStyle = '#2563EB';
-        ctx.lineWidth = 6 * px;
+        ctx.lineWidth = 3 * px;
         ctx.setLineDash([8 * px, 4 * px]);
         ctx.beginPath();
         ctx.moveTo(this.wallDraft.x1, this.wallDraft.y1);
         ctx.lineTo(this.wallDraft.x2, this.wallDraft.y2);
         ctx.stroke();
         ctx.setLineDash([]);
-        const label = this.wallDraft.typedDigits ? `${this.wallDraft.typedDigits} mm (Enter)` : `${len} mm`;
+        const label = this.wallDraft.typedDigits ? `${this.wallDraft.typedDigits} mm net (Enter)` : `${len} mm net`;
         const mx = (this.wallDraft.x1 + this.wallDraft.x2) / 2;
         const my = (this.wallDraft.y1 + this.wallDraft.y2) / 2 - 18 * px;
         ctx.fillStyle = '#1D4ED8';
@@ -1961,9 +2029,9 @@
         ctx.arc(sm.x, sm.y, r * 1.45, 0, Math.PI * 2);
         ctx.fill();
         ctx.lineWidth = 2.4 * px;
-        const tag = sm.kind === 'endpoint' ? 'KÖŞE' : (sm.kind === 'midpoint' ? 'ORTA' : 'KESİŞİM');
-        if (sm.kind === 'endpoint') {
-          ctx.strokeStyle = '#EA580C';
+        const tag = sm.kind === 'corner_inner' ? 'İÇ KÖŞE' : (sm.kind === 'endpoint' ? 'KÖŞE' : (sm.kind === 'midpoint' ? 'ORTA' : 'KESİŞİM'));
+        if (sm.kind === 'endpoint' || sm.kind === 'corner_inner') {
+          ctx.strokeStyle = sm.kind === 'corner_inner' ? '#059669' : '#EA580C';
           ctx.strokeRect(sm.x - r, sm.y - r, r * 2, r * 2);
         } else if (sm.kind === 'midpoint') {
           ctx.strokeStyle = '#0891B2';

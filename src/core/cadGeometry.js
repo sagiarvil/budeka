@@ -1032,10 +1032,80 @@
       : { x1: Math.round(bestHit.x), y1: Math.round(bestHit.y), x2: seg.x2, y2: seg.y2 };
   }
 
+  /**
+   * Düz bir duvarın komşu duvarlarla gönyeli (45°/kesişim) köşe birleşim çokgenini
+   * ve gerçek net iç cephe uzunluğunu hesaplar. Duvarların köşede iç içe geçmesini önler.
+   */
+  function computeWallPolygon(wall, walls) {
+    const wm = wallMetrics(wall);
+    const ht = (wall.thickness || 150) / 2;
+    let in1 = { x: wall.x1 + wm.nx * ht, y: wall.y1 + wm.ny * ht };
+    let in2 = { x: wall.x2 + wm.nx * ht, y: wall.y2 + wm.ny * ht };
+    let out1 = { x: wall.x1 - wm.nx * ht, y: wall.y1 - wm.ny * ht };
+    let out2 = { x: wall.x2 - wm.nx * ht, y: wall.y2 - wm.ny * ht };
+
+    if (Math.abs(wall.curveMm || 0) < 20 && Array.isArray(walls)) {
+      const tol = Math.max(35, ht * 0.65);
+      const maxShift = (wall.thickness || 150) * 3.5;
+      const baseIn1 = { ...in1 }, baseIn2 = { ...in2 };
+      const baseOut1 = { ...out1 }, baseOut2 = { ...out2 };
+
+      const applyCornerMiter = (isEnd) => {
+        const pt = isEnd ? { x: wall.x2, y: wall.y2 } : { x: wall.x1, y: wall.y1 };
+        const refIn = isEnd ? baseIn2 : baseIn1;
+        const refOut = isEnd ? baseOut2 : baseOut1;
+        for (const ow of walls) {
+          if (ow.id === wall.id || Math.abs(ow.curveMm || 0) >= 20) continue;
+          const om = wallMetrics(ow);
+          const oht = (ow.thickness || 150) / 2;
+          const cross = Math.abs(wm.tx * om.ty - wm.ty * om.tx);
+          if (cross < 0.08) continue; // paralel duvarlarda köşe kesme
+          const dS = Math.hypot(ow.x1 - pt.x, ow.y1 - pt.y);
+          const dE = Math.hypot(ow.x2 - pt.x, ow.y2 - pt.y);
+          const nearAxis = Math.min(dS, dE) < tol || pointToSegmentDist(pt.x, pt.y, ow.x1, ow.y1, ow.x2, ow.y2).dist < tol * 0.8;
+          if (!nearAxis) continue;
+
+          const oIn1 = { x: ow.x1 + om.nx * oht, y: ow.y1 + om.ny * oht };
+          const oIn2 = { x: ow.x2 + om.nx * oht, y: ow.y2 + om.ny * oht };
+          const oOut1 = { x: ow.x1 - om.nx * oht, y: ow.y1 - om.ny * oht };
+          const oOut2 = { x: ow.x2 - om.nx * oht, y: ow.y2 - om.ny * oht };
+          // Aynı yönlü döngüde iç-iç / dış-dış; ters uçbirleşimde çapraz yüzler hizalanır
+          const oppositeDir = isEnd ? (dE < dS) : (dS < dE);
+          const pairIn1 = oppositeDir ? oOut1 : oIn1;
+          const pairIn2 = oppositeDir ? oOut2 : oIn2;
+          const pairOut1 = oppositeDir ? oIn1 : oOut1;
+          const pairOut2 = oppositeDir ? oIn2 : oOut2;
+
+          const pIn = lineIntersection(baseIn1, baseIn2, pairIn1, pairIn2, true, true);
+          const pOut = lineIntersection(baseOut1, baseOut2, pairOut1, pairOut2, true, true);
+          if (pIn && Math.hypot(pIn.x - refIn.x, pIn.y - refIn.y) <= maxShift) {
+            if (isEnd) in2 = { x: Math.round(pIn.x * 10) / 10, y: Math.round(pIn.y * 10) / 10 };
+            else in1 = { x: Math.round(pIn.x * 10) / 10, y: Math.round(pIn.y * 10) / 10 };
+          }
+          if (pOut && Math.hypot(pOut.x - refOut.x, pOut.y - refOut.y) <= maxShift) {
+            if (isEnd) out2 = { x: Math.round(pOut.x * 10) / 10, y: Math.round(pOut.y * 10) / 10 };
+            else out1 = { x: Math.round(pOut.x * 10) / 10, y: Math.round(pOut.y * 10) / 10 };
+          }
+          break;
+        }
+      };
+      applyCornerMiter(false);
+      applyCornerMiter(true);
+    }
+
+    return {
+      in1, in2, out1, out2,
+      inLen: Math.round(Math.hypot(in2.x - in1.x, in2.y - in1.y) * 10) / 10,
+      outLen: Math.round(Math.hypot(out2.x - out1.x, out2.y - out1.y) * 10) / 10,
+      axisLen: Math.round(wm.len * 10) / 10
+    };
+  }
+
   global.ADekoGeometry = {
     wallMetrics,
     getWallSegments,
     getWallHeightAt,
+    computeWallPolygon,
     moduleLocalToWorld,
     worldToModuleLocal,
     getModuleFootprintPoly,

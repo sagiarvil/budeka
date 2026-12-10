@@ -421,4 +421,31 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
   assert.equal(slimCut.length, 1);
   assert.equal(slimCut[0].thickness, 18);
   console.log('PASS: 90cm duvar ofset yerleşimi, köşe boşluğu algılama ve 18mm/175mm kapama parçası doğrulandı');
+
+  // 19. İç cephe duvar çizimi (500 cm net duvar = 492.5 cm kaybı yok), gönyeli köşe birleşimi & İÇ KÖŞE yakalama
+  vm.runInContext(fs.readFileSync('src/views/canvas2d.js', 'utf8'), ctx, { filename: 'src/views/canvas2d.js' });
+  const c2 = Object.create(ctx.ADekoCanvas2D.prototype);
+  c2.cam = { x: 2500, y: 2100, scale: 0.2 };
+  c2.store = new ctx.ADekoStore();
+  c2.store.loadProjectObject({ meta: {}, walls: [], openings: [], columns: [], modules: [], mepPoints: [], guides: [], dimensions: [] });
+  c2.store.ui.snapEnabled = true;
+
+  c2._commitWall(0, 0, 5000, 0);
+  c2._commitWall(5000, 0, 5000, 4200);
+  c2._commitWall(5000, 4200, 0, 4200);
+  c2._commitWall(0, 4200, 0, 0);
+
+  const wallsDraw = c2.store.project.walls;
+  const polyD1 = ctx.ADekoGeometry.computeWallPolygon(wallsDraw[0], wallsDraw);
+  const polyD2 = ctx.ADekoGeometry.computeWallPolygon(wallsDraw[1], wallsDraw);
+  assert.equal(polyD1.inLen, 5000, '5000 mm çizilen duvarın net iç uzunluğu 5000 mm kalmalı (75 mm kayıp olmamalı)');
+  assert.equal(polyD2.inLen, 4200, '4200 mm çizilen dik duvarın net iç uzunluğu 4200 mm kalmalı');
+  assert.equal(c2.store.rooms.length, 1);
+  assert.equal(Math.round(c2.store.rooms[0].netAreaM2 * 100) / 100, 21, '500×420 cm kapalı odanın net alanı tam 21.00 m² olmalı');
+
+  const innerSnap = c2._snapPoint(4992, 8, null);
+  assert.equal(innerSnap.x, 5000);
+  assert.equal(innerSnap.y, 0);
+  assert.equal(c2.activeSnapMarker?.kind, 'corner_inner', 'Ölçüm aracı tam iç köşeyi (5000, 0) İÇ KÖŞE olarak yakalamalı');
+  console.log('PASS: 500cm net iç cephe duvar çizimi, gönyeli birleşim ve İÇ KÖŞE yakalama doğrulandı');
 }

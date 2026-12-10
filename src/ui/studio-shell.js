@@ -325,15 +325,17 @@ function syncQuickBar(){
     const sel=store.getSelectedEntity(),st=store.ui.selectedType;
     qbBadge.classList.toggle('is-sel',!!sel);
     if(sel&&st==='module'){qbBadge.textContent=sel.code||'Modül';qbW.value=S.toDisplayUnit(sel.w,u);qbD.value=S.toDisplayUnit(sel.d,u);qbH.value=S.toDisplayUnit(sel.h,u);}
-    else if(sel&&st==='wall'){const wm=g.ADekoGeometry.wallMetrics(sel);qbBadge.textContent=sel.name||'Duvar';qbW.value=S.toDisplayUnit(wm.len,u);qbD.value=S.toDisplayUnit(sel.thickness||150,u);qbH.value=S.toDisplayUnit(sel.height||2700,u);}
+    else if(sel&&st==='wall'){const p=g.ADekoGeometry.computeWallPolygon?.(sel,store.project.walls||[]);const wlen=p?p.inLen:g.ADekoGeometry.wallMetrics(sel).len;qbBadge.textContent=sel.name||'Duvar';qbW.value=S.toDisplayUnit(wlen,u);qbD.value=S.toDisplayUnit(sel.thickness||150,u);qbH.value=S.toDisplayUnit(sel.height||2700,u);}
     else if(sel&&st==='opening'){qbBadge.textContent=sel.type==='door'?'Kapı':'Pencere';qbW.value=S.toDisplayUnit(sel.widthMm,u);qbD.value=S.toDisplayUnit(sel.sillMm||0,u);qbH.value=S.toDisplayUnit(sel.heightMm,u);}
     else{
       qbBadge.textContent='Oda';
       let rw=3800,rd=3000,rh=2700;
       if(store.project.walls?.length){
-        const xs=store.project.walls.flatMap(w=>[w.x1,w.x2]),ys=store.project.walls.flatMap(w=>[w.y1,w.y2]);
-        rw=Math.max(300,Math.round(Math.max(...xs)-Math.min(...xs)-150));
-        rd=Math.max(300,Math.round(Math.max(...ys)-Math.min(...ys)-150));
+        const polys=g.ADekoGeometry.computeWallPolygon?store.project.walls.map(w=>g.ADekoGeometry.computeWallPolygon(w,store.project.walls)):null;
+        const pts=polys?polys.flatMap(p=>[p.in1,p.in2]):store.project.walls.flatMap(w=>[{x:w.x1,y:w.y1},{x:w.x2,y:w.y2}]);
+        const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y);
+        rw=Math.max(300,Math.round(polys?Math.max(...xs)-Math.min(...xs):Math.max(...xs)-Math.min(...xs)-150));
+        rd=Math.max(300,Math.round(polys?Math.max(...ys)-Math.min(...ys):Math.max(...ys)-Math.min(...ys)-150));
         rh=store.project.walls[0].height||2700;
       }
       qbW.value=S.toDisplayUnit(rw,u);qbD.value=S.toDisplayUnit(rd,u);qbH.value=S.toDisplayUnit(rh,u);
