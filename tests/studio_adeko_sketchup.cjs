@@ -447,5 +447,20 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
   assert.equal(innerSnap.x, 5000);
   assert.equal(innerSnap.y, 0);
   assert.equal(c2.activeSnapMarker?.kind, 'corner_inner', 'Ölçüm aracı tam iç köşeyi (5000, 0) İÇ KÖŞE olarak yakalamalı');
-  console.log('PASS: 500cm net iç cephe duvar çizimi, gönyeli birleşim ve İÇ KÖŞE yakalama doğrulandı');
+
+  // 20. Ters saat yönü (CCW: Aşağı 4000 -> Sağa 5000) duvar çiziminde de iç köşe kaybı & üst üste binme olmamalı
+  const c3 = Object.create(ctx.ADekoCanvas2D.prototype);
+  c3.cam = { x: 2500, y: 2000, scale: 0.2 };
+  c3.store = new ctx.ADekoStore();
+  c3.store.loadProjectObject({ meta: {}, walls: [], openings: [], columns: [], modules: [], mepPoints: [], guides: [], dimensions: [] });
+  const rev1 = c3._commitWall(0, 0, 0, 4000, false);
+  const rev2 = c3._commitWall(0, 4000, 5000, 4000, rev1);
+  assert.equal(rev2, true, 'Ters saat yönü dönüş algılanmalı ve dışa yönlendirilmeli');
+  const ccwWalls = c3.store.project.walls;
+  const pCcw0 = ctx.ADekoGeometry.computeWallPolygon(ccwWalls[0], ccwWalls);
+  const pCcw1 = ctx.ADekoGeometry.computeWallPolygon(ccwWalls[1], ccwWalls);
+  assert.equal(pCcw0.inLen, 4000, 'CCW ilk duvar net iç cephesi tam 4000 mm kalmalı');
+  assert.equal(pCcw1.inLen, 5000, 'CCW ikinci duvar net iç cephesi tam 5000 mm kalmalı');
+  assert.ok(ccwWalls[0].x1 < 0 && ccwWalls[1].y1 > 4000, 'CCW duvarların et kalınlığı odanın dışına taşmalı');
+  console.log('PASS: 500cm net iç cephe duvar çizimi, CCW dışa sarım, gönyeli birleşim ve İÇ KÖŞE yakalama doğrulandı');
 }

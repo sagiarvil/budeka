@@ -1390,14 +1390,40 @@
           const wallGroup = new THREE.Group();
           wallGroup.position.set(wall.x1 * S, 0, wall.y1 * S);
           wallGroup.rotation.y = -wm.angleDeg * Math.PI / 180;
-          // For flat, straight walls, subtract openings with exact rectangular strips.
-          // Avoid the previous 20/50 mm trimming and floor-touching holes in a Shape.
-          const exact=!isCurved&&Math.abs(hStartM-hEndM)<1e-7&&global.BudekaWallFinish&&ops.every(o=>[o.offsetMm,o.widthMm,o.heightMm,o.sillMm??0].every(Number.isFinite)&&o.offsetMm>=0&&o.widthMm>0&&o.heightMm>0&&(o.sillMm??0)>=0&&o.offsetMm+o.widthMm<=wm.len+1e-6&&(o.sillMm??0)+o.heightMm<=hStartM/S+1e-6);
-          if(exact){
-            const face={width:wm.len,height:hStartM/S,openings:ops.map(o=>({x0:o.offsetMm,x1:o.offsetMm+o.widthMm,z0:o.sillMm??0,z1:(o.sillMm??0)+o.heightMm}))};
-            for(const r of global.BudekaWallFinish.solidRects(face)){this._addBox(wallGroup,(r.x1-r.x0)*S,(r.z1-r.z0)*S,tM,(r.x0+r.x1)*S/2,(r.z0+r.z1)*S/2,0,faceBaseMat,isWire);}
-          }else{
-            const extrudeGeo=new THREE.ExtrudeGeometry(shape,{depth:tM,bevelEnabled:false});extrudeGeo.translate(0,0,-tM/2);const wallMesh=new THREE.Mesh(extrudeGeo,faceBaseMat);wallMesh.castShadow=true;wallMesh.receiveShadow=true;wallGroup.add(wallMesh);
+          const miterPoly = !isCurved && !ops.length && Math.abs(hStartM - hEndM) < 1e-7 && global.ADekoGeometry.computeWallPolygon
+            ? global.ADekoGeometry.computeWallPolygon(baseWall, proj.walls || [])
+            : null;
+          if (miterPoly) {
+            const toUV = (pt) => [
+              ((pt.x - wall.x1) * wm.tx + (pt.y - wall.y1) * wm.ty) * S,
+              -((pt.x - wall.x1) * wm.nx + (pt.y - wall.y1) * wm.ny) * S
+            ];
+            const [ox1, oy1] = toUV(miterPoly.out1);
+            const [ox2, oy2] = toUV(miterPoly.out2);
+            const [ix2, iy2] = toUV(miterPoly.in2);
+            const [ix1, iy1] = toUV(miterPoly.in1);
+            const floorShape = new THREE.Shape();
+            floorShape.moveTo(ox1, oy1);
+            floorShape.lineTo(ox2, oy2);
+            floorShape.lineTo(ix2, iy2);
+            floorShape.lineTo(ix1, iy1);
+            floorShape.closePath();
+            const wallGeo = new THREE.ExtrudeGeometry(floorShape, { depth: hStartM, bevelEnabled: false });
+            wallGeo.rotateX(-Math.PI / 2);
+            const wallMesh = new THREE.Mesh(wallGeo, faceBaseMat);
+            wallMesh.castShadow = true;
+            wallMesh.receiveShadow = true;
+            wallGroup.add(wallMesh);
+          } else {
+            // For flat, straight walls, subtract openings with exact rectangular strips.
+            // Avoid the previous 20/50 mm trimming and floor-touching holes in a Shape.
+            const exact=!isCurved&&Math.abs(hStartM-hEndM)<1e-7&&global.BudekaWallFinish&&ops.every(o=>[o.offsetMm,o.widthMm,o.heightMm,o.sillMm??0].every(Number.isFinite)&&o.offsetMm>=0&&o.widthMm>0&&o.heightMm>0&&(o.sillMm??0)>=0&&o.offsetMm+o.widthMm<=wm.len+1e-6&&(o.sillMm??0)+o.heightMm<=hStartM/S+1e-6);
+            if(exact){
+              const face={width:wm.len,height:hStartM/S,openings:ops.map(o=>({x0:o.offsetMm,x1:o.offsetMm+o.widthMm,z0:o.sillMm??0,z1:(o.sillMm??0)+o.heightMm}))};
+              for(const r of global.BudekaWallFinish.solidRects(face)){this._addBox(wallGroup,(r.x1-r.x0)*S,(r.z1-r.z0)*S,tM,(r.x0+r.x1)*S/2,(r.z0+r.z1)*S/2,0,faceBaseMat,isWire);}
+            }else{
+              const extrudeGeo=new THREE.ExtrudeGeometry(shape,{depth:tM,bevelEnabled:false});extrudeGeo.translate(0,0,-tM/2);const wallMesh=new THREE.Mesh(extrudeGeo,faceBaseMat);wallMesh.castShadow=true;wallMesh.receiveShadow=true;wallGroup.add(wallMesh);
+            }
           }
           if(!isCurved&&!isWire)for(const face of finishes.filter(f=>f.wallId===baseWall.id)){const cfg=proj.wallFinishes?.[face.key];if(!cfg)continue;try{
             const plan=global.BudekaWallFinish.layout(face,cfg),canvas=document.createElement('canvas'),stagger=cfg.pattern==='stagger';canvas.width=256;canvas.height=stagger?512:256;const ctx=canvas.getContext('2d');ctx.fillStyle=cfg.groutColor;ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle=cfg.color;const tw=256*cfg.w/(cfg.w+cfg.grout),th=256*cfg.h/(cfg.h+cfg.grout);ctx.fillRect(0,canvas.height-th,tw,th);if(stagger){ctx.fillRect(-128,256-th,tw,th);ctx.fillRect(128,256-th,tw,th);}

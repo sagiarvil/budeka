@@ -472,8 +472,8 @@
       const len=Math.hypot(d.x2-d.x1,d.y2-d.y1);
       if(!Number.isFinite(len)||len<(kind==='wall'?200:0.1))return false;
       if(kind==='wall'){
-        this._commitWall(d.x1,d.y1,d.x2,d.y2);
-        this.wallDraft={x1:d.x2,y1:d.y2,x2:d.x2,y2:d.y2,typedDigits:'',dirX:d.dirX,dirY:d.dirY};
+        const rev=this._commitWall(d.x1,d.y1,d.x2,d.y2,!!d.reverseWinding);
+        this.wallDraft={x1:d.x2,y1:d.y2,x2:d.x2,y2:d.y2,typedDigits:'',dirX:d.dirX,dirY:d.dirY,reverseWinding:rev};
       }else if(kind==='tape_guide'){
         // SketchUp Tape Measure: hedef noktadan dik doğrultuda sonsuz hissi veren (±12000 mm) kesikli rehber çizgisi üretir
         const dx = d.x2 - d.x1, dy = d.y2 - d.y1;
@@ -653,21 +653,58 @@
       return false;
     }
 
-    _commitWall(x1, y1, x2, y2) {
+    _commitWall(x1, y1, x2, y2, reverseWinding) {
       const len = Math.hypot(x2 - x1, y2 - y1);
-      if (len < 200) return;
+      if (len < 200) return !!reverseWinding;
       const G = global.ADekoGeometry;
       const thickness = 150;
       const halfT = thickness / 2;
-      const tx = (x2 - x1) / len;
-      const ty = (y2 - y1) / len;
+      let rev = !!reverseWinding;
+
+      // Eğer kullanıcı başlangıçta ters saat yönünde (CCW: ör. aşağı -> sağa) döndüyse,
+      // duvar kalınlığının odanın içine taşmaması ve 75mm köşe çakışması olmaması için sarımı CW'ye normalize et.
+      const existingWalls = this.store.project.walls || [];
+      if (!rev && existingWalls.length === 1) {
+        const w0 = existingWalls[0];
+        const m0 = G.wallMetrics(w0);
+        const h0 = (w0.thickness || 150) / 2;
+        const w0In2 = { x: w0.x2 + m0.nx * h0, y: w0.y2 + m0.ny * h0 };
+        if (Math.hypot(w0In2.x - x1, w0In2.y - y1) < 35) {
+          const txRaw = (x2 - x1) / len;
+          const tyRaw = (y2 - y1) / len;
+          const cross = m0.tx * tyRaw - m0.ty * txRaw;
+          if (cross < -0.1) {
+            rev = true;
+            this.store.mutate((proj) => {
+              const p0 = proj.walls[0];
+              if (!p0) return;
+              const pm = G.wallMetrics(p0);
+              const ph = (p0.thickness || 150) / 2;
+              const inStart = { x: p0.x1 + pm.nx * ph, y: p0.y1 + pm.ny * ph };
+              const inEnd = { x: p0.x2 + pm.nx * ph, y: p0.y2 + pm.ny * ph };
+              // İç cepheyi koruyarak duvarı dış tarafa al ve yönünü (end -> start) çevir
+              p0.x1 = Math.round((inEnd.x + pm.nx * ph) * 10) / 10;
+              p0.y1 = Math.round((inEnd.y + pm.ny * ph) * 10) / 10;
+              p0.x2 = Math.round((inStart.x + pm.nx * ph) * 10) / 10;
+              p0.y2 = Math.round((inStart.y + pm.ny * ph) * 10) / 10;
+            }, { reason: 'wall_normalize_winding', history: false });
+          }
+        }
+      }
+
+      const sx1 = rev ? x2 : x1;
+      const sy1 = rev ? y2 : y1;
+      const sx2 = rev ? x1 : x2;
+      const sy2 = rev ? y1 : y2;
+      const tx = (sx2 - sx1) / len;
+      const ty = (sy2 - sy1) / len;
       const nx = -ty;
       const ny = tx;
-      // Çizilen (x1,y1)->(x2,y2) hattını net İÇ CEPHE alıp duvar kalınlığını dışa (-n) ofsetle
-      let wx1 = Math.round((x1 - nx * halfT) * 10) / 10;
-      let wy1 = Math.round((y1 - ny * halfT) * 10) / 10;
-      let wx2 = Math.round((x2 - nx * halfT) * 10) / 10;
-      let wy2 = Math.round((y2 - ny * halfT) * 10) / 10;
+      // Çizilen hattı net İÇ CEPHE alıp duvar kalınlığını dışa (-n) ofsetle
+      let wx1 = Math.round((sx1 - nx * halfT) * 10) / 10;
+      let wy1 = Math.round((sy1 - ny * halfT) * 10) / 10;
+      let wx2 = Math.round((sx2 - nx * halfT) * 10) / 10;
+      let wy2 = Math.round((sy2 - ny * halfT) * 10) / 10;
 
       this.store.mutate((proj) => {
         const idx = proj.walls.length + 1;
@@ -679,9 +716,21 @@
             const oht = (ow.thickness || 150) / 2;
             const oIn1 = { x: ow.x1 + om.nx * oht, y: ow.y1 + om.ny * oht };
             const oIn2 = { x: ow.x2 + om.nx * oht, y: ow.y2 + om.ny * oht };
-            const dS = Math.min(Math.hypot(oIn1.x - ptInner.x, oIn1.y - ptInner.y), Math.hypot(ow.x1 - ptInner.x, ow.y1 - ptInner.y));
-            const dE = Math.min(Math.hypot(oIn2.x - ptInner.x, oIn2.y - ptInner.y), Math.hypot(ow.x2 - ptInner.x, ow.y2 - ptInner.y));
+            const dIn1 = Math.hypot(oIn1.x - ptInner.x, oIn1.y - ptInner.y);
+            const dIn2 = Math.hypot(oIn2.x - ptInner.x, oIn2.y - ptInner.y);
+            const dAx1 = Math.hypot(ow.x1 - ptInner.x, ow.y1 - ptInner.y);
+            const dAx2 = Math.hypot(ow.x2 - ptInner.x, ow.y2 - ptInner.y);
+            const dS = Math.min(dIn1, dAx1);
+            const dE = Math.min(dIn2, dAx2);
             if (Math.min(dS, dE) > 35) continue;
+
+            // Eğer kullanıcı özellikle eski duvarın eksen ucuna (dAx < 15) bağladıysa çift dışa kaydırmayı önle
+            const snappedAxis = Math.min(dAx1, dAx2) < 15 && Math.min(dIn1, dIn2) > 40;
+            if (snappedAxis) {
+              const targetAx = dAx2 < dAx1 ? { x: ow.x2, y: ow.y2 } : { x: ow.x1, y: ow.y1 };
+              if (isNewEnd) { wx2 = targetAx.x; wy2 = targetAx.y; } else { wx1 = targetAx.x; wy1 = targetAx.y; }
+              break;
+            }
             const inter = G.lineIntersection({ x: wx1, y: wy1 }, { x: wx2, y: wy2 }, { x: ow.x1, y: ow.y1 }, { x: ow.x2, y: ow.y2 }, true, true);
             if (!inter) continue;
             const ref = isNewEnd ? { x: wx2, y: wy2 } : { x: wx1, y: wy1 };
@@ -693,8 +742,8 @@
             break;
           }
         };
-        miterJoin({ x: x1, y: y1 }, false);
-        miterJoin({ x: x2, y: y2 }, true);
+        miterJoin({ x: sx1, y: sy1 }, false);
+        miterJoin({ x: sx2, y: sy2 }, true);
         proj.walls.push({
           id: global.ADekoWizards.uid('wall'),
           name: 'D' + idx + ' Duvarı',
@@ -703,6 +752,7 @@
           height: 2700
         });
       }, { reason: 'wall_added' });
+      return rev;
     }
 
     _onPointerDown(e) {
@@ -1907,8 +1957,8 @@
           ctx.fillStyle = 'rgba(37, 99, 235, 0.14)';
           ctx.strokeStyle = 'rgba(37, 99, 235, 0.45)';
           ctx.lineWidth = 1.2 * px;
-          ctx.fillRect(0, -150, len, 150);
-          ctx.strokeRect(0, -150, len, 150);
+          ctx.fillRect(0, this.wallDraft.reverseWinding ? 0 : -150, len, 150);
+          ctx.strokeRect(0, this.wallDraft.reverseWinding ? 0 : -150, len, 150);
           ctx.restore();
         }
         ctx.strokeStyle = '#2563EB';

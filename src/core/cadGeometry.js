@@ -1069,6 +1069,26 @@
           const oIn2 = { x: ow.x2 + om.nx * oht, y: ow.y2 + om.ny * oht };
           const oOut1 = { x: ow.x1 - om.nx * oht, y: ow.y1 - om.ny * oht };
           const oOut2 = { x: ow.x2 - om.nx * oht, y: ow.y2 - om.ny * oht };
+          const isTJunction = Math.min(dS, dE) > tol;
+          if (isTJunction) {
+            // T-birleşimde duvarın ucunu çarpılan duvarın kendi tarafındaki dış/iç yüzüne düz kes
+            const otherPt = isEnd ? { x: wall.x1, y: wall.y1 } : { x: wall.x2, y: wall.y2 };
+            const distIn = pointToSegmentDist(otherPt.x, otherPt.y, oIn1.x, oIn1.y, oIn2.x, oIn2.y).dist;
+            const distOut = pointToSegmentDist(otherPt.x, otherPt.y, oOut1.x, oOut1.y, oOut2.x, oOut2.y).dist;
+            const f1 = distIn <= distOut ? oIn1 : oOut1;
+            const f2 = distIn <= distOut ? oIn2 : oOut2;
+            const pInT = lineIntersection(baseIn1, baseIn2, f1, f2, true, true);
+            const pOutT = lineIntersection(baseOut1, baseOut2, f1, f2, true, true);
+            if (pInT && Math.hypot(pInT.x - refIn.x, pInT.y - refIn.y) <= maxShift) {
+              if (isEnd) in2 = { x: Math.round(pInT.x * 10) / 10, y: Math.round(pInT.y * 10) / 10 };
+              else in1 = { x: Math.round(pInT.x * 10) / 10, y: Math.round(pInT.y * 10) / 10 };
+            }
+            if (pOutT && Math.hypot(pOutT.x - refOut.x, pOutT.y - refOut.y) <= maxShift) {
+              if (isEnd) out2 = { x: Math.round(pOutT.x * 10) / 10, y: Math.round(pOutT.y * 10) / 10 };
+              else out1 = { x: Math.round(pOutT.x * 10) / 10, y: Math.round(pOutT.y * 10) / 10 };
+            }
+            break;
+          }
           // Aynı yönlü döngüde iç-iç / dış-dış; ters uçbirleşimde çapraz yüzler hizalanır
           const oppositeDir = isEnd ? (dE < dS) : (dS < dE);
           const pairIn1 = oppositeDir ? oOut1 : oIn1;
