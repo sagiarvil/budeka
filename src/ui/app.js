@@ -602,7 +602,35 @@
         else if (cmd === 'rehber' || cmd === 'tape' || cmd === 'guide') this.setActiveTool('tape_guide');
         else if (cmd === 'baca' || cmd === 'flue') this.setActiveTool('mep_flue');
         else if (cmd === 'firma' || cmd === 'ayarlar') this.openCompanySettings();
-        else this.toast(`Komut anlaşıldı: "${cmd}" — (duvar, line, rec, circle, trim, extend, extrude, tavan, katman, btool, cnc, render, dxf, glb)`);
+        else if (global.BudekaAutoCAD && this.canvas2d?.cadDraft && (cmd.startsWith('@') || /^\-?\d+([.,]\d+)?[,;]\-?\d+/.test(cmd))) {
+          const draft = this.canvas2d.cadDraft;
+          const pt = global.BudekaAutoCAD.parseCoordinate(cmd, { x: draft.x1, y: draft.y1 }, this.store.ui.displayUnit || 'mm');
+          if (pt && (draft.tool === 'line' || draft.tool === 'polyline')) {
+            if (draft.tool === 'line') {
+              this.store.addCadEntity({ type: 'line', x1: draft.x1, y1: draft.y1, x2: pt.x, y2: pt.y });
+              draft.x1 = pt.x; draft.y1 = pt.y; draft.x2 = pt.x; draft.y2 = pt.y;
+            } else {
+              draft.points.push(pt);
+              draft.x1 = pt.x; draft.y1 = pt.y; draft.x2 = pt.x; draft.y2 = pt.y;
+            }
+            this.canvas2d.requestDraw();
+            this.toast(`AutoCAD koordinat: (${Math.round(pt.x)}, ${Math.round(pt.y)}) mm`);
+          }
+        } else if (global.BudekaAutoCAD?.resolveCommand(cmd)) {
+          const resolved = global.BudekaAutoCAD.resolveCommand(cmd);
+          if (resolved === 'autocad_hub' || resolved.startsWith('cad_')) {
+            global.BudekaAutoCAD.openAutoCadDialog(this, this.store);
+          } else if (resolved === 'layers') {
+            this.openLayersModal();
+          } else if (resolved === 'offset') {
+            if (this.store.ui.selectedType === 'wall') this.runWallOffset();
+            else this.runCadOffset();
+          } else if (resolved === 'fillet') {
+            this.runWallFillet();
+          } else {
+            this.setActiveTool(resolved);
+          }
+        } else this.toast(`Komut anlaşıldı: "${cmd}" — (duvar, line/l, rec, c, tr, ex, mi, ro, ar, x, acad, nkba, dxf, glb)`);
         inp.blur();
       });
     }

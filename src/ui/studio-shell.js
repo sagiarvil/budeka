@@ -474,6 +474,7 @@ function space(){
     tileTool('guide','Rehber','tape_guide','Şerit metre (Rehber)'),
     tileTool('gas','Doğalgaz','mep_gas'),
     tileBtn('offset','Ofset',()=>{if(store.ui.selectedType==='wall')app.runWallOffset();else app.runCadOffset();},{aria:'Ofset (F)'}),
+    tileBtn('sliders','AutoCAD 2D',()=>g.BudekaAutoCAD?.openAutoCadDialog?.(app,store),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'AutoCAD 2D Düzenleme, AIA Katmanlar ve NKBA Denetimi'}),
     tileBtn('extrude','3D Katı',()=>app.openExtrudeModal(),{aria:'3D yükselt'})
   ));
   advCad.classList.add('studio-group-detail','studio-adv-only');

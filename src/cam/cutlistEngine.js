@@ -862,6 +862,24 @@
           dxf.addCircle(point3d(mx, -my, 0), 40);
           dxf.addText(point3d(mx + 50, -my, 0), 45, mp.type.toUpperCase());
         }
+        dxf.addLayer('CAD_2D', Colors.Blue, 'Continuous');
+        for (const ent of project.cadEntities || []) {
+          dxf.setCurrentLayerName('CAD_2D');
+          if (ent.type === 'line') {
+            dxf.addLine(point3d(ent.x1, -ent.y1, 0), point3d(ent.x2, -ent.y2, 0));
+          } else if (ent.type === 'rect') {
+            addClosedPoly('CAD_2D', [
+              { x: ent.x1, y: ent.y1 }, { x: ent.x2, y: ent.y1 },
+              { x: ent.x2, y: ent.y2 }, { x: ent.x1, y: ent.y2 }
+            ]);
+          } else if (ent.type === 'circle') {
+            dxf.addCircle(point3d(ent.cx, -ent.cy, 0), ent.r);
+          } else if (ent.type === 'polyline' && Array.isArray(ent.points) && ent.points.length >= 2) {
+            dxf.addLWPolyline(ent.points.map((p) => ({ point: point2d(p.x, -p.y) })), { flags: ent.closed ? LWPolylineFlags.Closed : 0 });
+          } else if (ent.type === 'text') {
+            dxf.addText(point3d(ent.x, -ent.y, 0), ent.sizeMm || 120, ent.text || '');
+          }
+        }
         return dxf.stringify();
       } catch (_dxfErr) {
         // Fallback below

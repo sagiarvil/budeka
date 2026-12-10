@@ -181,6 +181,11 @@
           pushCand(dim.x2, dim.y2, 'endpoint', 1);
           pushCand((dim.x1 + dim.x2) / 2, (dim.y1 + dim.y2) / 2, 'midpoint', 2);
         }
+        if (global.BudekaAutoCAD?.collectCadSnapCandidates) {
+          for (const scPt of global.BudekaAutoCAD.collectCadSnapCandidates(this.store.project, ui.osnapModes)) {
+            pushCand(scPt.x, scPt.y, scPt.kind, scPt.prio);
+          }
+        }
 
         // 3. Duvar yüzleri & aksları arası kesişimler
         if (walls.length >= 2 && walls.length <= 24) {
@@ -1910,12 +1915,11 @@
       }
 
       // 7d. 2D CAD Vektörel Çizim Elemanları (Line, Polyline, Rect, Circle, Arc, Text)
-      if (layerVis('cad2d')) {
-        for (const ent of proj.cadEntities || []) {
-          if (ent.type === 'hatch') continue;
-          const isSel = ui.selectedType === 'cad' && ui.selectedId === ent.id;
-          this._drawCadEntity(ctx, ent, px, isSel);
-        }
+      for (const ent of proj.cadEntities || []) {
+        if (ent.type === 'hatch') continue;
+        if (!layerVis(ent.layer || 'cad2d')) continue;
+        const isSel = ui.selectedType === 'cad' && ui.selectedId === ent.id;
+        this._drawCadEntity(ctx, ent, px, isSel);
       }
 
       // 8. Otomatik Modül Ölçü Zincirleri (Duvar boyunca)
@@ -2079,7 +2083,11 @@
         ctx.arc(sm.x, sm.y, r * 1.45, 0, Math.PI * 2);
         ctx.fill();
         ctx.lineWidth = 2.4 * px;
-        const tag = sm.kind === 'corner_inner' ? 'İÇ KÖŞE' : (sm.kind === 'endpoint' ? 'KÖŞE' : (sm.kind === 'midpoint' ? 'ORTA' : 'KESİŞİM'));
+        const tag = sm.kind === 'corner_inner' ? 'İÇ KÖŞE'
+          : (sm.kind === 'endpoint' ? 'UÇ'
+          : (sm.kind === 'midpoint' ? 'ORTA'
+          : (sm.kind === 'center' ? 'MERKEZ'
+          : (sm.kind === 'quadrant' ? 'ÇEYREK' : 'KESİŞİM'))));
         if (sm.kind === 'endpoint' || sm.kind === 'corner_inner') {
           ctx.strokeStyle = sm.kind === 'corner_inner' ? '#059669' : '#EA580C';
           ctx.strokeRect(sm.x - r, sm.y - r, r * 2, r * 2);
@@ -2089,6 +2097,20 @@
           ctx.moveTo(sm.x, sm.y - r);
           ctx.lineTo(sm.x - r, sm.y + r);
           ctx.lineTo(sm.x + r, sm.y + r);
+          ctx.closePath();
+          ctx.stroke();
+        } else if (sm.kind === 'center') {
+          ctx.strokeStyle = '#7C3AED';
+          ctx.beginPath();
+          ctx.arc(sm.x, sm.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (sm.kind === 'quadrant') {
+          ctx.strokeStyle = '#0D9488';
+          ctx.beginPath();
+          ctx.moveTo(sm.x, sm.y - r);
+          ctx.lineTo(sm.x + r, sm.y);
+          ctx.lineTo(sm.x, sm.y + r);
+          ctx.lineTo(sm.x - r, sm.y);
           ctx.closePath();
           ctx.stroke();
         } else {
@@ -2488,10 +2510,12 @@
     }
 
     _drawCadEntity(ctx, ent, px, isSel) {
+      const lyr = (this.store.project.layers || []).find((l) => l.id === (ent.layer || 'cad2d'));
       ctx.save();
-      ctx.strokeStyle = isSel ? '#2563EB' : (ent.color || '#1D4ED8');
-      ctx.fillStyle = isSel ? '#2563EB' : (ent.color || '#0F172A');
+      ctx.strokeStyle = isSel ? '#2563EB' : (ent.color || (lyr && lyr.color) || '#1D4ED8');
+      ctx.fillStyle = isSel ? '#2563EB' : (ent.color || (lyr && lyr.color) || '#0F172A');
       ctx.lineWidth = (isSel ? 2.6 : 1.8) * px;
+      if (lyr && lyr.lineType === 'dashed') ctx.setLineDash([8 * px, 5 * px]);
       if (ent.type === 'line') {
         ctx.beginPath();
         ctx.moveTo(ent.x1, ent.y1);
@@ -2536,10 +2560,18 @@
         ctx.lineTo(draft.x2, draft.y2);
         ctx.stroke();
         const len = Math.round(Math.hypot(draft.x2 - draft.x1, draft.y2 - draft.y1));
+        const angDeg = (((Math.atan2(draft.y2 - draft.y1, draft.x2 - draft.x1) * 180) / Math.PI) + 360) % 360;
+        const label = `${draft.typedDigits || len} mm · ∠ ${angDeg.toFixed(1)}°`;
+        const mx = (draft.x1 + draft.x2) / 2;
+        const my = (draft.y1 + draft.y2) / 2 - 16 * px;
         ctx.setLineDash([]);
-        ctx.fillStyle = '#1D4ED8';
-        ctx.font = `700 ${11 * px}px sans-serif`;
-        ctx.fillText(draft.typedDigits ? `${draft.typedDigits} mm` : `${len} mm`, (draft.x1 + draft.x2) / 2, (draft.y1 + draft.y2) / 2 - 12 * px);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.fillRect(mx - 64 * px, my - 10 * px, 128 * px, 20 * px);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = `700 ${10 * px}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, mx, my);
       } else if (draft.tool === 'polyline') {
         ctx.beginPath();
         if (draft.points.length) {

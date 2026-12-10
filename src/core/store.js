@@ -527,7 +527,13 @@
 
     addCadEntity(ent) {
       if (!ent) return null;
-      const item = Object.assign({ id: global.ADekoWizards.uid('cad'), layer: 'cad2d', color: '#1D4ED8' }, ent);
+      const activeLayerId = this.ui.activeCadLayer || 'cad2d';
+      const lyr = (this.project?.layers || []).find((l) => l.id === activeLayerId);
+      const item = Object.assign({
+        id: global.ADekoWizards.uid('cad'),
+        layer: activeLayerId,
+        color: (lyr && lyr.color) || '#1D4ED8'
+      }, ent);
       this.mutate((proj) => {
         proj.cadEntities.push(item);
       }, { reason: 'cad_added' });
