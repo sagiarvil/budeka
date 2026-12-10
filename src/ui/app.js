@@ -1655,12 +1655,20 @@
 
       const totalPartsQty = parts.reduce((s, p) => s + p.qty, 0);
       const avgWaste = plates.length ? (plates.reduce((s, p) => s + p.wastePct, 0) / plates.length).toFixed(1) : '0.0';
+      const guil = global.BudekaGuillotine?.optimizeGuillotine
+        ? global.BudekaGuillotine.optimizeGuillotine(parts, {
+            sheetW: proj.meta.plateW || 2100,
+            sheetH: proj.meta.plateH || 2800,
+            kerfMm: proj.meta.kerfMm ?? 4,
+            remnants: this.useSavedRemnants ? savedRemnants : []
+          })
+        : null;
 
       let html = `
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0;font-size:17px">BUDEKA CAM — Kesim, 2D Optimizasyon, CNC Delik (.mpr/.cix/.nc) &amp; Teklif</h2>
-            <div style="color:#64748B;font-size:12px">Proje: <b>${escHtml(proj.meta.name)}</b> · Plaka: ${proj.meta.plateW || 2100}×${proj.meta.plateH || 2800} mm · Testere Payı: ${proj.meta.kerfMm || 4} mm</div>
+            <div style="color:#64748B;font-size:12px">Proje: <b>${escHtml(proj.meta.name)}</b> · Plaka: ${proj.meta.plateW || 2100}×${proj.meta.plateH || 2800} mm · Testere Payı: ${proj.meta.kerfMm || 4} mm${guil ? ` · Giyotin Verimi: %${guil.efficiencyPct} (${guil.remnantsUsed} Fire)` : ''}</div>
           </div>
           <div class="no-print" style="display:flex;gap:6px;flex-wrap:wrap">
             <button class="btn-sec" id="cam-csv-btn">CSV Kesim Listesi</button>

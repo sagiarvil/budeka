@@ -59,10 +59,12 @@
             r: Math.max(5, Math.round(e.radius || 50)),
             startAngle: -(e.endAngle || 0), endAngle: -(e.startAngle || 0)
           });
-        } else if ((e.type === 'TEXT' || e.type === 'MTEXT') && e.position) {
+        } else if (e.type === 'TEXT' || e.type === 'MTEXT') {
+          const pos = e.position || e.startPoint;
+          if (!pos) continue;
           entities.push({
             id: uid(), type: 'text', layer: lyr, color: '#94A3B8',
-            x: Math.round(e.position.x), y: Math.round(-e.position.y),
+            x: Math.round(pos.x), y: Math.round(-pos.y),
             text: String(e.text || '').replace(/\\P/g, ' ').slice(0, 60),
             sizeMm: Math.max(60, Math.round(e.textHeight || 100))
           });
@@ -325,12 +327,26 @@
     });
   }
 
+  function restoreAutoBackup(store) {
+    try {
+      const raw = localStorage.getItem(AUTOBACKUP_KEY);
+      if (!raw) throw new Error('Kayıtlı otomatik yedek bulunamadı');
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.project) throw new Error('Yedek verisi bozuk');
+      store.loadProjectObject(parsed.project);
+      return parsed.ts || '';
+    } catch (err) {
+      throw new Error(err.message || 'Yedek yüklenemedi');
+    }
+  }
+
   global.BudekaCadPro = {
     importDXFAsUnderlay,
     createCustomBlockFromSelection,
     loadCustomBlocks,
     generateMepElevationPDF,
     openTouchMeasureKeypad,
-    initAutoBackup
+    initAutoBackup,
+    restoreAutoBackup
   };
 })(window);

@@ -855,6 +855,14 @@
       mkAction('Şantiye Klavyesi', () => {
         dlg.close();
         global.BudekaCadPro.openTouchMeasureKeypad(app);
+      }, false),
+      mkAction('Otomatik Yedeği Yükle', () => {
+        try {
+          const ts = global.BudekaCadPro.restoreAutoBackup(store);
+          app.canvas2d?.fitView();
+          app.toast(`Otomatik yedek geri yüklendi (${ts})`);
+          dlg.close();
+        } catch (err) { app.toast(err.message); }
       }, false)
     );
     dlg.appendChild(modBox);
