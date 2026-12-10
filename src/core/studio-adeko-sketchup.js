@@ -2147,6 +2147,192 @@
     };
   }
 
+  // ============================================================================
+  // 11. DUVAR BOŞLUĞU ALGILAMA, OTOMATİK KAPAMA (FILLER) & DUVAR OFSET YERLEŞTİRME
+  // ============================================================================
+  function findWallGaps(project, wallId, opts = {}) {
+    const G = global.ADekoGeometry;
+    const p = project || {};
+    const walls = p.walls || [];
+    if (!G || !walls.length) return [];
+    const wall = walls.find((w) => w.id === wallId) || walls[0];
+    if (!wall) return [];
+
+    const tier = opts.tier || 'base'; // 'base' | 'upper' | 'tall'
+    const tierDefaults = tier === 'upper'
+      ? { catalogId: 'filler_wall', dMm: 330, hMm: 720, zMm: 1450, probeD: 350 }
+      : (tier === 'tall'
+        ? { catalogId: 'filler_tall', dMm: 580, hMm: 2070, zMm: 100, probeD: 600 }
+        : { catalogId: 'filler_base', dMm: 580, hMm: 720, zMm: 100, probeD: 600 });
+
+    const wm = G.wallMetrics(wall);
+    const halfT = (wall.thickness || 150) / 2;
+    const ix1 = wall.x1 + wm.nx * halfT;
+    const iy1 = wall.y1 + wm.ny * halfT;
+    const occupied = [];
+
+    // 1. Duvar uçlarında içe dönen bitişik duvar kalınlığını işgal olarak işle
+    for (const ow of walls) {
+      if (ow.id === wall.id) continue;
+      const oht = (ow.thickness || 150) / 2;
+      const touchesStart = Math.hypot(ow.x1 - wall.x1, ow.y1 - wall.y1) < 35 || Math.hypot(ow.x2 - wall.x1, ow.y2 - wall.y1) < 35;
+      const touchesEnd = Math.hypot(ow.x1 - wall.x2, ow.y1 - wall.y2) < 35 || Math.hypot(ow.x2 - wall.x2, ow.y2 - wall.y2) < 35;
+      if (touchesStart) occupied.push([0, oht]);
+      if (touchesEnd) occupied.push([wm.len - oht, wm.len]);
+    }
+
+    // 2. Aynı kattaki modüller ve komşu köşe dolapları
+    const matchTier = (m) => {
+      if (m.isDecor) return false;
+      const mz0 = m.z || 0;
+      const mz1 = mz0 + (m.h || 720);
+      return tier === 'upper' ? mz1 > 1250 && mz0 >= 1000 : mz0 < 1200;
+    };
+    for (const m of p.modules || []) {
+      if (!matchTier(m)) continue;
+      if (m.wallId === wall.id) {
+        const along = (m.x - ix1) * wm.tx + (m.y - iy1) * wm.ty;
+        occupied.push([along - m.w / 2, along + m.w / 2]);
+      } else if (typeof G.getModuleFootprintPoly === 'function') {
+        const poly = G.getModuleFootprintPoly(m);
+        let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+        for (const pt of poly) {
+          const u = (pt.x - ix1) * wm.tx + (pt.y - iy1) * wm.ty;
+          const v = (pt.x - ix1) * wm.nx + (pt.y - iy1) * wm.ny;
+          if (u < minU) minU = u;
+          if (u > maxU) maxU = u;
+          if (v < minV) minV = v;
+          if (v > maxV) maxV = v;
+        }
+        if (maxV > 15 && minV < tierDefaults.probeD && maxU > 0 && minU < wm.len) {
+          occupied.push([Math.max(0, minU), Math.min(wm.len, maxU)]);
+        }
+      }
+    }
+
+    // 3. Kolonlar ve kapılar
+    for (const col of p.columns || []) {
+      const pts = [
+        { x: col.x, y: col.y },
+        { x: col.x + col.w, y: col.y },
+        { x: col.x + col.w, y: col.y + col.d },
+        { x: col.x, y: col.y + col.d }
+      ];
+      let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+      for (const pt of pts) {
+        const u = (pt.x - ix1) * wm.tx + (pt.y - iy1) * wm.ty;
+        const v = (pt.x - ix1) * wm.nx + (pt.y - iy1) * wm.ny;
+        if (u < minU) minU = u;
+        if (u > maxU) maxU = u;
+        if (v < minV) minV = v;
+        if (v > maxV) maxV = v;
+      }
+      if (maxV > 10 && minV < tierDefaults.probeD && maxU > 0 && minU < wm.len) {
+        occupied.push([Math.max(0, minU), Math.min(wm.len, maxU)]);
+      }
+    }
+    for (const op of p.openings || []) {
+      if (op.wallId !== wall.id) continue;
+      if (op.type === 'door' || (op.sillMm || 0) < (tier === 'upper' ? 1500 : 900)) {
+        occupied.push([op.offsetMm, op.offsetMm + op.widthMm]);
+      }
+    }
+
+    // Aralıkları birleştir
+    const sorted = occupied
+      .map(([a, b]) => [Math.max(0, Math.min(wm.len, a)), Math.max(0, Math.min(wm.len, b))])
+      .filter(([a, b]) => b - a > 1)
+      .sort((a, b) => a[0] - b[0]);
+    const merged = [];
+    for (const iv of sorted) {
+      if (!merged.length || iv[0] > merged[merged.length - 1][1] + 1) {
+        merged.push([iv[0], iv[1]]);
+      } else {
+        merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], iv[1]);
+      }
+    }
+
+    const gaps = [];
+    let cursor = 0;
+    const minGap = opts.minWidthMm != null ? Number(opts.minWidthMm) : 18;
+    const maxGap = opts.maxWidthMm != null ? Number(opts.maxWidthMm) : wm.len;
+    const pushGap = (s, e) => {
+      const w = Math.round(e - s);
+      if (w < minGap || w > maxGap) return;
+      const mid = (s + e) / 2;
+      gaps.push({
+        wallId: wall.id,
+        wallName: wall.name || wall.id,
+        tier,
+        catalogId: tierDefaults.catalogId,
+        startMm: Math.round(s),
+        endMm: Math.round(e),
+        widthMm: w,
+        dMm: tierDefaults.dMm,
+        hMm: tierDefaults.hMm,
+        zMm: tierDefaults.zMm,
+        x: Math.round(ix1 + wm.tx * mid),
+        y: Math.round(iy1 + wm.ty * mid),
+        rotDeg: wm.angleDeg
+      });
+    };
+    for (const [s, e] of merged) {
+      if (s - cursor >= minGap) pushGap(cursor, s);
+      cursor = Math.max(cursor, e);
+    }
+    if (wm.len - cursor >= minGap) pushGap(cursor, wm.len);
+    return gaps;
+  }
+
+  function fillWallGapWithPanel(store, gap) {
+    if (!store || !gap) return null;
+    const catalogId = gap.catalogId || (gap.tier === 'upper' ? 'filler_wall' : (gap.tier === 'tall' ? 'filler_tall' : 'filler_base'));
+    const mod = store.addModuleFromCatalog(catalogId, gap.x, gap.y);
+    if (!mod) return null;
+    store.mutate((p) => {
+      const target = (p.modules || []).find((m) => m.id === mod.id);
+      if (!target) return;
+      target.w = Math.max(18, gap.widthMm);
+      target.d = Math.max(18, gap.dMm || target.d);
+      target.h = Math.max(18, gap.hMm || target.h);
+      target.z = gap.zMm != null ? gap.zMm : target.z;
+      target.x = gap.x;
+      target.y = gap.y;
+      target.rotDeg = gap.rotDeg;
+      target.wallId = gap.wallId;
+      target.isFiller = true;
+      target.code = gap.tier === 'upper' ? 'KPM-Ü' : (gap.tier === 'tall' ? 'KPM-B' : 'KPM-A');
+      target.name = `Kapama / Kör Parça (${target.w} mm)`;
+    }, { reason: 'filler_gap' });
+    store.select('module', mod.id);
+    return mod;
+  }
+
+  function placeModuleAtWallOffset(store, modId, wallId, offsetMm, fromEnd = false) {
+    const G = global.ADekoGeometry;
+    if (!store || !G) return false;
+    const walls = store.project.walls || [];
+    const mod = (store.project.modules || []).find((m) => m.id === modId);
+    const wall = walls.find((w) => w.id === (wallId || mod?.wallId)) || walls[0];
+    if (!mod || !wall) return false;
+    const wm = G.wallMetrics(wall);
+    const halfT = (wall.thickness || 150) / 2;
+    const ix1 = wall.x1 + wm.nx * halfT;
+    const iy1 = wall.y1 + wm.ny * halfT;
+    const maxOff = Math.max(0, wm.len - mod.w);
+    const clampedOff = Math.max(0, Math.min(maxOff, Number(offsetMm) || 0));
+    const along = fromEnd ? (wm.len - clampedOff - mod.w / 2) : (clampedOff + mod.w / 2);
+    store.mutate((p) => {
+      const target = (p.modules || []).find((m) => m.id === modId);
+      if (!target) return;
+      target.wallId = wall.id;
+      target.rotDeg = wm.angleDeg;
+      target.x = Math.round((ix1 + wm.tx * along) * 10) / 10;
+      target.y = Math.round((iy1 + wm.ty * along) * 10) / 10;
+    }, { reason: 'wall_offset_move' });
+    return true;
+  }
+
   global.BudekaProSuite = {
     UNIT_FACTORS,
     toDisplayUnit,
@@ -2188,6 +2374,9 @@
     updateCabinetCell,
     compileCellTree,
     buildMasterElevationSVG,
-    convertOrExtractDwgToDxf
+    convertOrExtractDwgToDxf,
+    findWallGaps,
+    fillWallGapWithPanel,
+    placeModuleAtWallOffset
   };
 })(typeof window !== 'undefined' ? window : globalThis);

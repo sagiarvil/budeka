@@ -56,6 +56,18 @@
           parts.push({moduleId:mod.id,moduleCode:mod.code,moduleName:mod.name,partName:p.name,group:p.group,material:p.material,thickness:p.thickness,lengthMm:p.lengthMm,widthMm:p.widthMm,qty:1,areaM2:p.lengthMm*p.widthMm/1e6,edges:p.edges,edgeLabel:p.edges.join('/'),edgeMeters,grainLock:p.grainLock,note:'Ortak panel geometrisi; CNC delikleri doğrulanmadı',customPanel:true,unitMaterialPrice:p.unitMaterialPrice});
         }continue;
       }
+      if (mod.isFiller) {
+        if (![mod.w, mod.d, mod.h].every(Number.isFinite) || mod.w < 16 || mod.d < 16 || mod.h < 16) {
+          throw new RangeError((mod.name || mod.code) + ': kapama ölçüleri en az 16 mm olmalı');
+        }
+        const fThick = mod.d <= 36 ? Math.round(mod.d * 10) / 10 : BOARD_T;
+        pushPart(mod, 'Kapama / Bitiş Ön Paneli', 'door', doorColor.name, fThick, mod.h, mod.w, 1, ['2', '2', '2', '2'], doorColor.grain, 'Özel Kapama / Kör Parça');
+        if (mod.d > 48) {
+          const retD = Math.round(Math.min(Math.max(40, mod.d - BOARD_T), 120) * 10) / 10;
+          pushPart(mod, 'Kapama Kör Destek Kayıt', 'body', bodyMat.name, BOARD_T, mod.h, retD, 1, ['0.8', '-', '-', '-'], bodyMat.grain, 'Duvar/köşe sabitleme dönüşü');
+        }
+        continue;
+      }
       const bodyD = mod.d - BOARD_T;
       const innerW = mod.w - BOARD_T * 2;
       if(![mod.w,mod.d,mod.h].every(Number.isFinite)||bodyD<=0||innerW<=0||mod.h<=BOARD_T*2)throw new RangeError((mod.name||mod.code)+': gövde ölçüleri geçersiz');

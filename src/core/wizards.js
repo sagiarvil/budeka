@@ -54,6 +54,7 @@
       isApplianceSlot: !!cat.isApplianceSlot,
       isStandaloneAppliance: !!cat.isStandaloneAppliance,
       isDecor: !!cat.isDecor,
+      isFiller: !!cat.isFiller,
       decorType: cat.decorType || null,
       islandBarOverhang: cat.islandBarOverhang || 0,
       appliance: cat.appliance || null,

@@ -812,7 +812,30 @@
       }catch(e){err.textContent=e.message;}
     }
 
-    openModuleBuilder() {
+    openModuleBuilder(presetCat) {
+      const catEl = document.getElementById('mb-cat');
+      const applyPreset = (cat) => {
+        if (cat === 'filler') {
+          if (document.getElementById('mb-code')) document.getElementById('mb-code').value = 'KPM-01';
+          if (document.getElementById('mb-name')) document.getElementById('mb-name').value = 'Özel Kapama / Kör Parça';
+          if (document.getElementById('mb-w')) document.getElementById('mb-w').value = '150';
+          if (document.getElementById('mb-d')) document.getElementById('mb-d').value = '580';
+          if (document.getElementById('mb-h')) document.getElementById('mb-h').value = '720';
+          if (document.getElementById('mb-z')) document.getElementById('mb-z').value = '100';
+          if (document.getElementById('mb-doors')) document.getElementById('mb-doors').value = '0';
+          if (document.getElementById('mb-drawers')) document.getElementById('mb-drawers').value = '0';
+          if (document.getElementById('mb-shelves')) document.getElementById('mb-shelves').value = '0';
+          if (document.getElementById('mb-dividers')) document.getElementById('mb-dividers').value = '0';
+        }
+      };
+      if (catEl && !catEl.dataset.fillerHooked) {
+        catEl.dataset.fillerHooked = '1';
+        catEl.addEventListener('change', () => applyPreset(catEl.value));
+      }
+      if (presetCat && catEl) {
+        catEl.value = presetCat;
+        applyPreset(presetCat);
+      }
       document.getElementById('module-builder-modal')?.classList.remove('hidden');
     }
 
@@ -824,16 +847,17 @@
       const code = (document.getElementById('mb-code').value || 'ÖZ-01').trim().toUpperCase();
       const name = (document.getElementById('mb-name').value || 'Özel Tasarım Dolap').trim();
       const cat = document.getElementById('mb-cat').value || 'base';
-      const w=Number(document.getElementById('mb-w').value);if(!document.getElementById('mb-w').value.trim()||!Number.isFinite(w)||w<200||w>3000){this.toast('Geçersiz modül ölçüsü: W');return;}
-      const d=Number(document.getElementById('mb-d').value);if(!document.getElementById('mb-d').value.trim()||!Number.isFinite(d)||d<150||d>1200){this.toast('Geçersiz modül ölçüsü: D');return;}
-      const h=Number(document.getElementById('mb-h').value);if(!document.getElementById('mb-h').value.trim()||!Number.isFinite(h)||h<250||h>2800){this.toast('Geçersiz modül ölçüsü: H');return;}
-      const z=Number(document.getElementById('mb-z').value);if(!document.getElementById('mb-z').value.trim()||!Number.isFinite(z)||z<0||z>2400){this.toast('Geçersiz modül ölçüsü: Z');return;}
+      const w=Number(document.getElementById('mb-w').value);if(!document.getElementById('mb-w').value.trim()||!Number.isFinite(w)||w<16||w>3200){this.toast('Geçersiz modül ölçüsü: W (16–3200 mm)');return;}
+      const d=Number(document.getElementById('mb-d').value);if(!document.getElementById('mb-d').value.trim()||!Number.isFinite(d)||d<16||d>1300){this.toast('Geçersiz modül ölçüsü: D (16–1300 mm)');return;}
+      const h=Number(document.getElementById('mb-h').value);if(!document.getElementById('mb-h').value.trim()||!Number.isFinite(h)||h<16||h>2800){this.toast('Geçersiz modül ölçüsü: H (16–2800 mm)');return;}
+      const z=Number(document.getElementById('mb-z').value);if(!document.getElementById('mb-z').value.trim()||!Number.isFinite(z)||z<0||z>2500){this.toast('Geçersiz modül ölçüsü: Z (0–2500 mm)');return;}
       const doorCount = Math.max(0, Math.min(6, parseInt(document.getElementById('mb-doors').value, 10) || 0));
       const drawerCount = Math.max(0, Math.min(8, parseInt(document.getElementById('mb-drawers').value, 10) || 0));
       const shelfCount = Math.max(0, Math.min(10, parseInt(document.getElementById('mb-shelves').value, 10) || 0));
       const dividerCount = Math.max(0, Math.min(4, parseInt(document.getElementById('mb-dividers').value, 10) || 0));
       const glass = document.getElementById('mb-glass').checked;
       const sliding = document.getElementById('mb-sliding').checked;
+      const isFiller = cat === 'filler' || w < 150 || d < 120 || h < 200;
 
       const spec = {
         id: 'custom_' + Date.now(),
@@ -841,22 +865,46 @@
         category: 'custom',
         name,
         w, d, h, z,
-        minW: 150, maxW: 3200, minD: 120, maxD: 1300, minH: 200, maxH: 2800,
+        minW: 16, maxW: 3200, minD: 16, maxD: 1300, minH: 16, maxH: 2800,
         doorCount, drawerCount, shelfCount, dividerCount,
         hasPlinth: z > 0 && z <= 200,
-        countertopEligible: cat === 'base' || cat === 'island',
+        countertopEligible: (cat === 'base' || cat === 'island' || (cat === 'filler' && d >= 450 && z > 0 && z <= 150)),
         hasCrown: cat === 'wall' || cat === 'tall',
+        isFiller,
         glass, sliding,
-        openShelf: doorCount === 0 && drawerCount === 0,
-        desc: `Özel Modül (${w}×${d}×${h}, ${doorCount} Kapak, ${drawerCount} Çekmece, ${dividerCount} Bölme)`
+        openShelf: !isFiller && doorCount === 0 && drawerCount === 0,
+        desc: isFiller ? `Özel Kapama / Parça (${w}×${d}×${h})` : `Özel Modül (${w}×${d}×${h}, ${doorCount} Kapak, ${drawerCount} Çekmece, ${dividerCount} Bölme)`
       };
 
       global.ADekoCatalog.saveCustomModule(spec);
       this.catalogFilter.category = 'custom';
       this.closeModuleBuilder();
-      const placed=this.store.addModuleFromCatalog(spec.id);
+      let placed = this.store.addModuleFromCatalog(spec.id);
+      if (!placed && global.BudekaProSuite?.findWallGaps) {
+        for (const wall of this.store.project.walls || []) {
+          const tier = z >= 1000 ? 'upper' : 'base';
+          const gap = global.BudekaProSuite.findWallGaps(this.store.project, wall.id, { tier, minWidthMm: w }).find(Boolean);
+          if (gap) {
+            const gx = Math.round(gap.x);
+            const gy = Math.round(gap.y);
+            placed = this.store.addModuleFromCatalog(spec.id, gx, gy);
+            break;
+          }
+        }
+      }
+      if (!placed) {
+        const walls = this.store.project.walls || [];
+        const cx = walls.length ? Math.round(walls.reduce((s, x) => s + (x.x1 + x.x2) / 2, 0) / walls.length) : 1200;
+        const cy = walls.length ? Math.round(walls.reduce((s, x) => s + (x.y1 + x.y2) / 2, 0) / walls.length) : 1200;
+        const modObj = global.ADekoWizards.createModuleFromCatalog(spec.id, { x: cx, y: cy, rotDeg: 0 });
+        if (modObj) {
+          this.store.mutate((p) => { p.modules.push(modObj); }, { reason: 'custom_module_center' });
+          this.store.select('module', modObj.id);
+          placed = modObj;
+        }
+      }
       this._renderCatalog();this.store.emit('custom_catalog');
-      this.toast(placed?`Özel modül "${code}" kaydedildi ve sahneye eklendi`:`Özel modül "${code}" kaydedildi; uygun yer bulunamadı`);
+      this.toast(placed?`Özel parça "${code}" (${w}×${d}×${h}) sahneye eklendi`:`Özel parça "${code}" kaydedildi`);
     }
 
     openHomeDemo() {
@@ -1135,6 +1183,20 @@
 
       if (selType === 'module' && entity) {
         const notches = entity.notches || [];
+        const walls = this.store.project.walls || [];
+        const hostWall = walls.find((w) => w.id === entity.wallId) || null;
+        let leftOffMm = '';
+        let rightOffMm = '';
+        if (hostWall && global.ADekoGeometry) {
+          const wm = global.ADekoGeometry.wallMetrics(hostWall);
+          const halfT = (hostWall.thickness || 150) / 2;
+          const ix1 = hostWall.x1 + wm.nx * halfT;
+          const iy1 = hostWall.y1 + wm.ny * halfT;
+          const along = (entity.x - ix1) * wm.tx + (entity.y - iy1) * wm.ty;
+          leftOffMm = Math.round((along - entity.w / 2) * 10) / 10;
+          rightOffMm = Math.round((wm.len - (along + entity.w / 2)) * 10) / 10;
+        }
+        const freeMin = (entity.isFiller || entity.category === 'custom') ? 16 : null;
         html += `
           <div class="prop-section">
             <div class="prop-section-title">Seçili Modül · ${escHtml(entity.code)}</div>
@@ -1143,13 +1205,26 @@
               <input id="prop-mod-name" value="${escHtml(entity.name)}" />
             </div>
             <div class="prop-row">
-              <div class="prop-field"><label>Genişlik W (mm)</label><input id="prop-mod-w" type="number" step="0.1" min="${entity.minW || 150}" max="${entity.maxW || 3200}" value="${entity.w}" /></div>
-              <div class="prop-field"><label>Derinlik D (mm)</label><input id="prop-mod-d" type="number" step="0.1" min="${entity.minD || 120}" max="${entity.maxD || 1300}" value="${entity.d}" /></div>
+              <div class="prop-field"><label>Genişlik W (mm)</label><input id="prop-mod-w" type="number" step="0.1" min="${freeMin || entity.minW || 150}" max="${entity.maxW || 3200}" value="${entity.w}" /></div>
+              <div class="prop-field"><label>Derinlik D (mm)</label><input id="prop-mod-d" type="number" step="0.1" min="${freeMin || entity.minD || 120}" max="${entity.maxD || 1300}" value="${entity.d}" /></div>
             </div>
             <div class="prop-row">
-              <div class="prop-field"><label>Yükseklik H (mm)</label><input id="prop-mod-h" type="number" step="0.1" min="${entity.minH || 250}" max="${entity.maxH || 2800}" value="${entity.h}" /></div>
-              <div class="prop-field"><label>Zemin Kotu Z (mm)</label><input id="prop-mod-z" type="number" step="0.1" min="0" max="2400" value="${entity.z || 0}" /></div>
+              <div class="prop-field"><label>Yükseklik H (mm)</label><input id="prop-mod-h" type="number" step="0.1" min="${freeMin || entity.minH || 250}" max="${entity.maxH || 2800}" value="${entity.h}" /></div>
+              <div class="prop-field"><label>Zemin Kotu Z (mm)</label><input id="prop-mod-z" type="number" step="0.1" min="0" max="2500" value="${entity.z || 0}" /></div>
             </div>
+            ${walls.length ? `
+            <div class="prop-field">
+              <label>Bağlı Duvar</label>
+              <select id="prop-mod-wall">
+                <option value="">Serbest (Bağsız)</option>
+                ${walls.map((w) => `<option value="${escHtml(w.id)}" ${w.id === entity.wallId ? 'selected' : ''}>${escHtml(w.name || w.id)}</option>`).join('')}
+              </select>
+            </div>
+            ${hostWall ? `
+            <div class="prop-row">
+              <div class="prop-field"><label>Sol Baş Mesafe (mm)</label><input id="prop-mod-wall-off" type="number" step="10" min="0" value="${leftOffMm}" title="Duvar başlangıcından modülün sol kenarına uzaklık (ör. 90 cm = 900)" /></div>
+              <div class="prop-field"><label>Sağ Uç Mesafe (mm)</label><input id="prop-mod-wall-end" type="number" step="10" min="0" value="${rightOffMm}" title="Modülün sağ kenarından duvar bitimine kalan mesafe" /></div>
+            </div>` : ''}` : ''}
             <div class="prop-row">
               <div class="prop-field"><label>X (mm)</label><input id="prop-mod-x" type="number" step="0.1" value="${entity.x}" /></div>
               <div class="prop-field"><label>Y (mm)</label><input id="prop-mod-y" type="number" step="0.1" value="${entity.y}" /></div>
@@ -1180,6 +1255,7 @@
             ${entity.slopeCut ? `<div class="issue-badge info">Çatı Eğim Kesimi: ${entity.slopeCut.leftMaxH}/${entity.slopeCut.rightMaxH} mm</div>` : ''}
             <div class="action-grid">
               <button class="btn-sec" id="act-snap-wall">Duvara Yasla</button>
+              <button class="btn-sec" id="act-fill-gap">Kapama Ekle</button>
               <button class="btn-sec" id="act-rot-90">90° Döndür</button>
               <button class="btn-sec" id="act-dup-mod">Kopyala</button>
               <button class="btn-danger" id="act-del-ent">Sil</button>
@@ -1206,7 +1282,10 @@
               <label>Yay Kavis Bombesi (mm, 0=Düz)</label>
               <input id="prop-wall-curve" type="number" step="50" min="-1200" max="1200" value="${entity.curveMm || 0}" />
             </div>
-            <button class="btn-danger" id="act-del-ent">Duvarı Sil</button>
+            <div class="action-grid">
+              <button class="btn-sec" id="act-wall-fill-gap">Kapama Ekle</button>
+              <button class="btn-danger" id="act-del-ent">Duvarı Sil</button>
+            </div>
           </div>
         `;
       } else if (selType === 'opening' && entity) {
@@ -1353,9 +1432,31 @@
           this.store.mutate((p) => { const m = p.modules.find((x) => x.id === entity.id); if (m) m.openAngle = Number(e.target.value); }, { history: false, reason: 'open_angle' });
         });
         document.getElementById('act-snap-wall')?.addEventListener('click', () => this.contextAction('snap'));
+        document.getElementById('act-fill-gap')?.addEventListener('click', () => this.proUI?.openFillerGapModal?.(entity.wallId || null));
+        document.getElementById('prop-mod-wall')?.addEventListener('change', (e) => {
+          const wid = e.target.value;
+          if (!wid) {
+            this.store.mutate((p) => { const m = p.modules.find((x) => x.id === entity.id); if (m) m.wallId = null; });
+          } else if (global.BudekaProSuite?.placeModuleAtWallOffset) {
+            global.BudekaProSuite.placeModuleAtWallOffset(this.store, entity.id, wid, 0, false);
+          }
+        });
+        document.getElementById('prop-mod-wall-off')?.addEventListener('change', (e) => {
+          const v = Number(e.target.value);
+          if (Number.isFinite(v) && entity.wallId && global.BudekaProSuite?.placeModuleAtWallOffset) {
+            global.BudekaProSuite.placeModuleAtWallOffset(this.store, entity.id, entity.wallId, v, false);
+          }
+        });
+        document.getElementById('prop-mod-wall-end')?.addEventListener('change', (e) => {
+          const v = Number(e.target.value);
+          if (Number.isFinite(v) && entity.wallId && global.BudekaProSuite?.placeModuleAtWallOffset) {
+            global.BudekaProSuite.placeModuleAtWallOffset(this.store, entity.id, entity.wallId, v, true);
+          }
+        });
         document.getElementById('act-rot-90')?.addEventListener('click', () => this.store.rotateSelected(90));
         document.getElementById('act-dup-mod')?.addEventListener('click', () => this.store.duplicateSelected());
       } else if (selType === 'wall' && entity) {
+        document.getElementById('act-wall-fill-gap')?.addEventListener('click', () => this.proUI?.openFillerGapModal?.(entity.id));
         document.getElementById('prop-wall-name')?.addEventListener('change', (e) => this.store.mutate((p) => { const w = p.walls.find((x) => x.id === entity.id); if (w) w.name = e.target.value; }));
         document.getElementById('prop-wall-h0')?.addEventListener('change', (e) => this.store.mutate((p) => { const w = p.walls.find((x) => x.id === entity.id); if (w) { w.heightStartMm = Number(e.target.value) || 2700; w.height = Math.max(w.heightStartMm, w.heightEndMm || 2700); } }));
         document.getElementById('prop-wall-h1')?.addEventListener('change', (e) => this.store.mutate((p) => { const w = p.walls.find((x) => x.id === entity.id); if (w) { w.heightEndMm = Number(e.target.value) || 2700; w.height = Math.max(w.heightStartMm || 2700, w.heightEndMm); } }));

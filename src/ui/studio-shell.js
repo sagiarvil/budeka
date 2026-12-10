@@ -563,10 +563,11 @@ function furniture(){
 
   const actions=grid(
     tileBtn('magic','Oto. Kurulum',openSmartForCurrentDomain,{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Otomatik Mutfak, Banyo ve Dolap Kurulumu'}),
-    tileBtn('panels','Hücre İçi Böl',()=>proUI?.openCellSplitterModal?.(),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'ADeko Hücre Bazlı Dolap İçi Bölücü'}),
+    tileBtn('hatch','Kapama Ekle',()=>proUI?.openFillerGapModal?.(),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Duvar ve köşe boşluklarına otomatik veya özel kapama ekle'}),
+    tileBtn('panels','Hücre İçi Böl',()=>proUI?.openCellSplitterModal?.(),{aria:'ADeko Hücre Bazlı Dolap İçi Bölücü'}),
     tileBtn('carcass','Gövde/Arkalık',()=>proUI?.openCarcassConfigurator(),{aria:'ADeko 22 Gövde & Arkalık'}),
     tileBtn('sliders','Panel / Raf',showPanels,{aria:'Panel ve raf düzenle'}),
-    tileBtn('cubePlus','Özel Modül',()=>app.openModuleBuilder(),{aria:'Özel modül'}),
+    tileBtn('cubePlus','Özel Parça',()=>app.openModuleBuilder(),{aria:'Özel modül veya serbest ölçülü kapama parçası tanımla'}),
     tileBtn('library','3D Kütüphane',()=>realLibraryUI.open(),{cls:'studio-primary studio-icon-tile',aria:'Gerçek 3D kütüphane'})
   );
 

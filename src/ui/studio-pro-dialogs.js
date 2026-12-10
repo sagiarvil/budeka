@@ -2515,6 +2515,108 @@
       app.toast(`${sc.name} aktif`);
     }
 
+    // ==========================================================================
+    // 11. DUVAR / KÖŞE BOŞLUK ALGILAMA & TEK TIK KAPAMA (KÖR PARÇA) SİHİRBAZI
+    // ==========================================================================
+    function openFillerGapModal(preferredWallId) {
+      const dlg = ensureDialog('studio-filler-gap-modal', true);
+      dialogHeader(
+        dlg,
+        'Kör Kapama & Kalan Boşluk Kapatma (Filler)',
+        'Duvarlar ve köşe dönüşleri arasındaki standart dolap sığmayan açıklıkları tam ölçüsünde kapama / bitiş parçası ile kapatır.'
+      );
+
+      const selType = store.ui.selectedType;
+      const selEnt = store.getSelectedEntity();
+      const targetWallId = preferredWallId || (selType === 'wall' ? selEnt?.id : (selEnt?.wallId || null));
+      let activeTier = 'base';
+      const body = el('div', '');
+      dlg.append(body);
+
+      function renderBody() {
+        body.replaceChildren();
+        const tierRow = el('div', 'pro-btn-row');
+        for (const [tid, lbl] of [['base', 'Alt Dolap Kotu (Z:100 · H:720)'], ['upper', 'Üst Dolap Kotu (Z:1450 · H:720)'], ['tall', 'Boy Dolap Kotu (Z:100 · H:2070)']]) {
+          const b = el('button', tid === activeTier ? 'studio-primary' : 'studio-btn', lbl);
+          b.type = 'button';
+          b.addEventListener('click', () => { activeTier = tid; renderBody(); });
+          tierRow.append(b);
+        }
+        body.append(tierRow);
+
+        const walls = store.project.walls || [];
+        const orderedWalls = targetWallId
+          ? [...walls.filter((w) => w.id === targetWallId), ...walls.filter((w) => w.id !== targetWallId)]
+          : walls;
+
+        const allGaps = [];
+        for (const w of orderedWalls) {
+          const wg = S.findWallGaps(store.project, w.id, { tier: activeTier, minWidthMm: 18 });
+          for (const g of wg) allGaps.push(g);
+        }
+
+        if (!allGaps.length) {
+          body.append(el('div', 'pro-callout-card', 'Seçili kotta duvarlar üzerinde ≥18 mm açık boşluk bulunamadı. İsterseniz aşağıdaki "Özel Ölçülü Parça Oluştur" ile istediğiniz W×D×H ölçüsünde parça tanımlayabilirsiniz.'));
+        } else {
+          const wrap = el('div', 'studio-table-wrap');
+          const tbl = el('table', 'studio-table');
+          const th = el('tr');
+          for (const h of ['Duvar', 'Başlangıç (mm)', 'Bitiş (mm)', 'Kalan Boşluk', 'İşlem']) th.append(el('th', '', h));
+          tbl.append(th);
+          for (const g of allGaps) {
+            const tr = el('tr');
+            const actBtn = el('button', 'studio-primary', `✓ ${g.widthMm} mm Kapama Ekle`);
+            actBtn.type = 'button';
+            actBtn.addEventListener('click', () => {
+              const placed = S.fillWallGapWithPanel(store, g);
+              if (placed) {
+                app.toast(`${g.wallName}: ${g.widthMm} mm kör kapama parçası yerleştirildi.`);
+                renderBody();
+              }
+            });
+            tr.append(
+              el('td', '', g.wallName),
+              el('td', '', `${g.startMm}`),
+              el('td', '', `${g.endMm}`),
+              el('td', '', `${g.widthMm} × ${g.dMm} × ${g.hMm} mm`),
+              (() => { const td = el('td', ''); td.append(actBtn); return td; })()
+            );
+            tbl.append(tr);
+          }
+          wrap.append(tbl);
+          body.append(wrap);
+        }
+      }
+
+      const foot = el('div', 'pro-dlg-foot');
+      const customBtn = el('button', 'studio-btn studio-btn-featured', '+ Özel Ölçülü Parça / Levha Tanımla');
+      customBtn.type = 'button';
+      customBtn.addEventListener('click', () => {
+        dlg.close();
+        app.openModuleBuilder('filler');
+      });
+      const fillAllBtn = el('button', 'studio-btn', 'Küçük Boşlukları (<450 mm) Otomatik Kapat');
+      fillAllBtn.type = 'button';
+      fillAllBtn.addEventListener('click', () => {
+        let count = 0;
+        for (const w of store.project.walls || []) {
+          const smallGaps = S.findWallGaps(store.project, w.id, { tier: activeTier, minWidthMm: 18, maxWidthMm: 449 });
+          for (const g of smallGaps) {
+            if (S.fillWallGapWithPanel(store, g)) count++;
+          }
+        }
+        renderBody();
+        app.toast(count ? `${count} adet kalan boşluğa otomatik kapama eklendi.` : '450 mm altında açık boşluk bulunamadı.');
+      });
+      const closeBtn = el('button', 'studio-primary', 'Kapat');
+      closeBtn.type = 'button';
+      closeBtn.addEventListener('click', () => dlg.close());
+      foot.append(customBtn, fillAllBtn, closeBtn);
+      dlg.append(foot);
+      renderBody();
+      if (!dlg.open) dlg.showModal();
+    }
+
     return {
       openQuickBlankPage,
       openCarcassConfigurator,
@@ -2527,6 +2629,7 @@
       openRenovationDialog,
       openCellSplitterModal,
       openHardwareBomModal,
+      openFillerGapModal,
       renderSketchUpTray,
       activateScene
     };

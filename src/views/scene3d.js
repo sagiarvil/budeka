@@ -1518,6 +1518,17 @@
         return grp;
       }
 
+      // 0a. Kapama / Kör Parça / Özel Bitiş Levhası
+      if (mod.isFiller) {
+        const fDoorT = Math.min(D, doorT);
+        const fBodyD = Math.max(0, D - fDoorT);
+        if (fBodyD > 0.002) {
+          this._addBox(grp, W, H, fBodyD, 0, H / 2, fBodyD / 2, mats.bodyMat, isWire);
+        }
+        this._addBox(grp, W, H, fDoorT, 0, H / 2, fBodyD + fDoorT / 2, mats.doorMat, isWire);
+        return grp;
+      }
+
       // 0b. Eğimli Çatı Altı Kesimli Modül
       if(mod.slopeCut&&global.BudekaSlope){try{const design=global.BudekaSlope.layout(mod);for(const p of design.parts){if(p.group==='door'&&hideDoors)continue;const shape=new THREE.Shape();p.profileXY.forEach(([x,y],i)=>i?shape.lineTo(x*S,y*S):shape.moveTo(x*S,y*S));shape.closePath();const geo=new THREE.ExtrudeGeometry(shape,{depth:(p.z1-p.z0)*S,bevelEnabled:false});const mesh=new THREE.Mesh(geo,p.group==='door'?mats.doorMat:p.group==='back'?mats.bodyMat:mats.bodyMat);mesh.position.z=p.z0*S;mesh.castShadow=true;mesh.receiveShadow=true;grp.add(mesh);}return grp;}catch(e){console.warn('Eğimli panel:',e.message);}}
       if (mod.slopeCut) {

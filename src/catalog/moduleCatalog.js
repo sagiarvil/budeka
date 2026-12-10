@@ -293,6 +293,30 @@
       w: 1200, d: 140, h: 650, z: 1850, minW: 500, maxW: 2200, minD: 100, maxD: 350, minH: 300, maxH: 1000,
       doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
       isDecor: true, decorType: 'pendant_light', desc: 'Ada / masa üstü sıcak LED lineer sarkıt avize'
+    },
+    {
+      id: 'filler_base', code: 'KPM-A', category: 'base', name: 'Alt Dolap Kapama / Kör Parça',
+      w: 150, d: 580, h: 720, z: 100, minW: 18, maxW: 1500, minD: 18, maxD: 900, minH: 18, maxH: 2600,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: true, countertopEligible: true,
+      isFiller: true, desc: 'Alt dolap ve duvar/köşe boşluğu için özel ölçülü kör kapama parçası'
+    },
+    {
+      id: 'filler_wall', code: 'KPM-Ü', category: 'wall', name: 'Üst Dolap Kapama / Kör Parça',
+      w: 150, d: 330, h: 720, z: 1450, minW: 18, maxW: 1500, minD: 18, maxD: 600, minH: 18, maxH: 1500,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      hasCrown: true, isFiller: true, desc: 'Üst dolap kenarı veya kolon boşluğu için kör kapama parçası'
+    },
+    {
+      id: 'filler_tall', code: 'KPM-B', category: 'tall', name: 'Boy Kapama / Bitiş Paneli',
+      w: 100, d: 580, h: 2070, z: 100, minW: 18, maxW: 1200, minD: 18, maxD: 900, minH: 100, maxH: 2800,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: true, countertopEligible: false,
+      hasCrown: true, isFiller: true, desc: 'Boy dolap / duvar arası tam boy kör kapama veya yan bitiş paneli'
+    },
+    {
+      id: 'filler_panel', code: 'PNL-18', category: 'custom', name: 'Özel Düz Panel / Bitiş Levhası',
+      w: 600, d: 18, h: 720, z: 100, minW: 18, maxW: 2800, minD: 16, maxD: 1200, minH: 18, maxH: 2800,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isFiller: true, desc: 'İstenen en×kalınlık×boy ölçüsünde özel kapama / bitiş levhası'
     }
   ];
 

@@ -387,4 +387,38 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
   assert.equal(dxfRes.walls.length, 1, 'INSERT bloğu içindeki 400 cm duvar 4000 mm duvar olarak içe aktarılmalı');
   assert.equal(dxfRes.walls[0].x2 - dxfRes.walls[0].x1, 4000);
   console.log('PASS: DXF $INSUNITS ve INSERT blok genişletme doğrulandı');
+
+  // 18. Duvar ofset yerleştirme (90 cm = 900 mm) & Kalan boşluğu kör kapama (filler) ile kapatma
+  const gapStore = new ctx.ADekoStore();
+  gapStore.loadProjectObject({
+    meta: { title: 'Gap Filler Test' },
+    walls: [
+      { id: 'w1', name: 'D1', x1: 0, y1: 0, x2: 4000, y2: 0, thickness: 150, height: 2700 },
+      { id: 'w2', name: 'D2', x1: 4000, y1: 0, x2: 4000, y2: 3000, thickness: 150, height: 2700 }
+    ],
+    openings: [], columns: [], modules: [], mepPoints: [], guides: [], solids: [], lights: [],
+    globalStyle: { bodyMaterialId: 'mdf_white', doorMaterialId: 'matt_cashmere', doorStyleId: 'flat', handleId: 'bar_black', countertopMaterialId: 'quartz_white' }
+  });
+  const mA60 = gapStore.addModuleFromCatalog('base_1d_60', 600, 75);
+  assert.equal(S.placeModuleAtWallOffset(gapStore, mA60.id, 'w1', 900, false), true);
+  assert.equal(mA60.x, 900 + mA60.w / 2, 'Modül duvar başından 900 mm (90 cm) sonrasına yerleşmeli');
+  const mRight = gapStore.addModuleFromCatalog('base_1d_60', 3000, 75);
+  assert.equal(S.placeModuleAtWallOffset(gapStore, mRight.id, 'w1', 250, true), true); // Sağdan 250 mm boşluk bırak (D2 75mm kalınlık + 175mm net açıklık)
+
+  const gaps = S.findWallGaps(gapStore.project, 'w1', { tier: 'base' });
+  const cornerGap = gaps.find((g) => g.endMm >= 3900);
+  assert.ok(cornerGap && cornerGap.widthMm === 175, `Sağ köşe net boşluğu 175 mm algılanmalı, bulunan: ${cornerGap?.widthMm}`);
+
+  const fillerMod = S.fillWallGapWithPanel(gapStore, cornerGap);
+  assert.ok(fillerMod && fillerMod.isFiller === true && fillerMod.w === 175);
+  const fillerCut = CAM.generateCutlist(gapStore.project).filter((pt) => pt.moduleId === fillerMod.id);
+  assert.ok(fillerCut.length >= 1 && fillerCut[0].widthMm === 175, 'Kapama parçası kesim listesine 175 mm ön panel olarak geçmeli');
+
+  // 18 mm ince kapama levhası (PNL-18) kesim listesi hatasız üretilmeli
+  const slimPanel = gapStore.addModuleFromCatalog('filler_panel', 500, 75);
+  assert.ok(slimPanel && slimPanel.isFiller && slimPanel.d === 18);
+  const slimCut = CAM.generateCutlist(gapStore.project).filter((pt) => pt.moduleId === slimPanel.id);
+  assert.equal(slimCut.length, 1);
+  assert.equal(slimCut[0].thickness, 18);
+  console.log('PASS: 90cm duvar ofset yerleşimi, köşe boşluğu algılama ve 18mm/175mm kapama parçası doğrulandı');
 }

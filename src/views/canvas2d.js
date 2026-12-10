@@ -2035,20 +2035,31 @@
       }
 
       if (isUpper) {
-        ctx.fillStyle = isSel ? 'rgba(59, 130, 246, 0.20)' : 'rgba(241, 245, 249, 0.55)';
+        ctx.fillStyle = isSel ? 'rgba(59, 130, 246, 0.20)' : (m.isFiller ? 'rgba(226, 232, 240, 0.72)' : 'rgba(241, 245, 249, 0.55)');
         ctx.strokeStyle = isSel ? '#2563EB' : '#475569';
         ctx.setLineDash([7 * px, 4 * px]);
       } else {
-        ctx.fillStyle = isSel ? '#DBEAFE' : (hasCollision ? '#FEE2E2' : (m.isStandaloneAppliance ? '#E2E8F0' : '#FFFFFF'));
-        ctx.strokeStyle = isSel ? '#1D4ED8' : (hasCollision ? '#DC2626' : '#0F172A');
+        ctx.fillStyle = isSel ? '#DBEAFE' : (hasCollision ? '#FEE2E2' : (m.isFiller ? '#F1F5F9' : (m.isStandaloneAppliance ? '#E2E8F0' : '#FFFFFF')));
+        ctx.strokeStyle = isSel ? '#1D4ED8' : (hasCollision ? '#DC2626' : (m.isFiller ? '#475569' : '#0F172A'));
       }
       ctx.lineWidth = (isSel ? 2.4 : 1.4) * px;
       ctx.fill();
       ctx.stroke();
       ctx.setLineDash([]);
 
+      if (m.isFiller) {
+        ctx.save();
+        ctx.strokeStyle = '#94A3B8';
+        ctx.lineWidth = 1.0 * px;
+        ctx.beginPath();
+        ctx.moveTo(-hw, 0); ctx.lineTo(hw, m.d);
+        ctx.moveTo(hw, 0); ctx.lineTo(-hw, m.d);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // ADeko 22 Gövde Dikmeleri, Pl. Ayaklar & Mor Arkalık Kesiti (Kanallı / Faturalı / Çakma)
-      if (!m.isStandaloneAppliance && !m.isDecor && !m.corner && (m.carcassConfig || this.cam.scale >= 0.19) && global.BudekaProSuite) {
+      if (!m.isFiller && !m.isStandaloneAppliance && !m.isDecor && !m.corner && (m.carcassConfig || this.cam.scale >= 0.19) && global.BudekaProSuite) {
         const cg = global.BudekaProSuite.computeCarcassGeometry(m, this.store.project.companySettings);
         const ps = cg.planSection;
         ctx.save();
