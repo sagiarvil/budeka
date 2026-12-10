@@ -422,3 +422,47 @@ body.studio-modern .studio-popover .studio-btn:hover{background:#313b4b;border-c
 .bw-enter-btn{padding:8px 18px;font-size:12.5px}
 @media(max-width:680px){.bw-grid,.bw-preset-row{grid-template-columns:minmax(0,1fr)}}
 
+/* Legacy Rail & Inspector High-Contrast Overrides (Siemens NX / AutoCAD Graphite) */
+body.studio-modern .rail-left{background:#191e26;border-right:1px solid #2d3644;color:#e2e8f0}
+body.studio-modern .rail-left .rail-head{border-bottom-color:#2d3644}
+body.studio-modern .rail-left .rail-head-title{color:#f8fafc}
+body.studio-modern .rail-left .rail-collapse-btn{background:#252c38;border-color:#3b4556;color:#e2e8f0}
+body.studio-modern .rail-left .rail-collapse-btn:hover{background:#313948;border-color:#38bdf8;color:#fff}
+body.studio-modern .rail-left .rail-sec-label{color:#94a3b8}
+body.studio-modern .rail-left .rail-sep{background:#2d3644}
+body.studio-modern .rail-left .rail-btn{color:#e2e8f0;background:transparent;border-color:transparent;border-radius:4px}
+body.studio-modern .rail-left .rail-label{color:#e2e8f0}
+body.studio-modern .rail-left .rail-btn:hover{background:#2a3240;border-color:#38bdf8;color:#ffffff}
+body.studio-modern .rail-left .rail-btn:hover .rail-label{color:#ffffff}
+body.studio-modern .rail-left .rail-btn.active{background:linear-gradient(180deg,#0ea5e9 0%,#0284c7 100%);border-color:#38bdf8;color:#ffffff}
+body.studio-modern .rail-left .rail-btn.active .rail-label{color:#ffffff}
+body.studio-modern .rail-left .rail-mini-add{background:#16314a;border-color:#38bdf8;color:#e0f2fe}
+body.studio-modern .rail-left .rail-mini-add:hover{background:#0284c7;color:#ffffff}
+body.studio-modern .rail-left .pinned-mod-row{background:#222833;border-color:#354052}
+body.studio-modern .rail-left .pinned-mod-row:hover{background:#2a3240;border-color:#38bdf8}
+body.studio-modern .rail-left .pinned-mod-place,body.studio-modern .rail-left .pinned-mod-place strong{color:#f1f5f9}
+body.studio-modern .rail-left .pinned-mod-place span{color:#94a3b8}
+body.studio-modern .rail-left .pinned-mod-remove{color:#94a3b8}
+body.studio-modern .rail-left .pinned-mod-remove:hover{color:#fecaca;background:rgba(220,38,38,.25)}
+
+/* Light-Surface Containers: prevent dark-mode #e2e8f0 text bleed on light backgrounds */
+body.studio-modern .right-panel,
+body.studio-modern #right-panel,
+body.studio-modern .studio-workspace,
+body.studio-modern .studio-help,
+body.studio-modern .modal-card,
+body.studio-modern .modal-head,
+body.studio-modern .modal-body,
+body.studio-modern .modal-foot,
+body.studio-modern .pro-carcass-col,
+body.studio-modern #cam-workspace{color:#0f172a}
+body.studio-modern .right-panel .insp-tab{color:#475569}
+body.studio-modern .right-panel .insp-tab.active{color:#0f172a}
+body.studio-modern .right-panel input,
+body.studio-modern .right-panel select,
+body.studio-modern .right-panel textarea,
+body.studio-modern .modal-card input,
+body.studio-modern .modal-card select,
+body.studio-modern .modal-card textarea{color:#0f172a;background:#ffffff}
+
+
