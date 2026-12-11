@@ -680,6 +680,7 @@ function furniture(){
   const actions=grid(
     tileBtn('magic','Oto. Kurulum',openSmartForCurrentDomain,{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Otomatik Mutfak, Banyo ve Dolap Kurulumu'}),
     tileBtn('spark','Mekân Zekâsı',()=>g.BudekaSpaceAdvisor?.openAdvisorDialog?.(app,store),{cls:'studio-btn studio-icon-tile studio-btn-advisor',aria:'Akıllı Köşe ve Ölü Boşluk Değerlendirme Zekâsı'}),
+    tileBtn('magic','Mimar Aklı',()=>g.BudekaArchitectCopilot?.openCopilotDialog?.(app,store),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Mimar Aklı — Üst Dolap, Davlumbaz & MEP Otomasyonu'}),
     tileBtn('hatch','Kapama Ekle',()=>proUI?.openFillerGapModal?.(),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Duvar ve köşe boşluklarına otomatik veya özel kapama ekle'}),
     tileBtn('panels','Hücre İçi Böl',()=>proUI?.openCellSplitterModal?.(),{aria:'ADeko Hücre Bazlı Dolap İçi Bölücü'}),
     tileBtn('carcass','Gövde/Arkalık',()=>proUI?.openCarcassConfigurator(),{aria:'ADeko 22 Gövde & Arkalık'}),
@@ -1108,9 +1109,12 @@ function renderFlowBar(){
   const adv=store.ui?.spaceAdvisorReport;
   const advLabel=adv&&adv.count>0?`Zekâ: ${adv.count} Fırsat (+${adv.totalRecoverableLiters} L)`:'Zekâ: Tam Uyum ✓';
   const advBtn=button(advLabel,()=>g.BudekaSpaceAdvisor?.openAdvisorDialog?.(app,store),'studio-advisor-pill'+(adv&&adv.count>0?' has-tips':''));
+  const pred=g.BudekaArchitectCopilot?.detectNextPrediction?.(p);
+  const copilotBtn=button(pred?pred.btnText:'Mimar Aklı',()=>pred?pred.run(app,store):g.BudekaArchitectCopilot?.openCopilotDialog?.(app,store),'studio-btn-wp');
+  if(pred)copilotBtn.title=pred.label;
   const nextBtn=button(nextAction.label,nextAction.fn,'studio-flow-next');
   const rightFlow=el('div','studio-inline');
-  rightFlow.append(advBtn,nextBtn);
+  rightFlow.append(copilotBtn,advBtn,nextBtn);
   flowBar.replaceChildren(stepsWrap,rightFlow);
 }
 

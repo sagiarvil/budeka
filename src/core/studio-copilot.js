@@ -1,0 +1,227 @@
+/**
+ * BUDEKA Mimar Aklı (Predictive Architect Copilot)
+ * "Leb demeden leblebiyi anlayan" bağlamsal mimari zekâ:
+ * 1) Alt dolap sırasına göre üst dolapları + davlumbazı otomatik hizalar
+ * 2) Evye / fırın / bulaşık / buzdolabı arkasına eksik MEP tesisat noktalarını (su, priz, baca) otomatik çıkarır
+ * 3) Son eklenen modüle göre sıradaki mantıksal hamleyi 1-tık öneri olarak sunar
+ */
+(function (global) {
+  'use strict';
+
+  function autoAlignUppersFromBase(store) {
+    const p = store.project;
+    if (!p || !global.ADekoGeometry) return 0;
+    const baseMods = (p.modules || []).filter((m) => m.category === 'base' && m.wallId && !m.isFiller && !m.corner);
+    const existingUppers = (p.modules || []).filter((m) => (m.z || 0) >= 1200 && m.wallId);
+    let added = 0;
+
+    for (const bm of baseMods) {
+      const hasUpperAbove = existingUppers.some(
+        (u) => u.wallId === bm.wallId && Math.hypot(u.x - bm.x, u.y - bm.y) < Math.max(bm.w, u.w) * 0.55
+      );
+      if (hasUpperAbove) continue;
+
+      const isOven = bm.id.includes('oven') || String(bm.code || '').includes('FR');
+      const isSink = bm.id.includes('sink') || String(bm.code || '').includes('EV');
+      const catId = isOven ? 'app_hood_60' : (bm.w >= 750 ? 'wall_2d_80' : 'wall_1d_45');
+
+      const placed = store.addModuleFromCatalog(catId, bm.x, bm.y);
+      if (placed) {
+        store.mutate((proj) => {
+          const m = (proj.modules || []).find((x) => x.id === placed.id);
+          if (m) {
+            m.w = Math.min(m.maxW || 1200, Math.max(m.minW || 300, bm.w));
+            m.z = isOven ? 1500 : 1450;
+            m.wallId = bm.wallId;
+            m.rotDeg = bm.rotDeg;
+            if (isSink) m.name = `Bulaşıklık Üst Dolap (${Math.round(m.w / 10)} cm)`;
+            global.ADekoGeometry.snapModule(m, proj, { wallThreshold: 360, moduleThreshold: 120 });
+          }
+        });
+        existingUppers.push(placed);
+        added++;
+      }
+    }
+    return added;
+  }
+
+  function autoGenerateMepFromModules(store) {
+    const p = store.project;
+    if (!p || !global.ADekoGeometry) return 0;
+    const existing = p.mepPoints || [];
+    const created = [];
+
+    const hasNearby = (x, y, type) => existing.concat(created).some((pt) => pt.type === type && Math.hypot(pt.x - x, pt.y - y) < 420);
+
+    for (const m of p.modules || []) {
+      if (m.isDecor || !m.wallId) continue;
+      const w = (p.walls || []).find((x) => x.id === m.wallId);
+      if (!w) continue;
+      const wm = global.ADekoGeometry.wallMetrics(w);
+      const halfT = (w.thickness || 150) / 2;
+      const ix1 = w.x1 + wm.nx * halfT;
+      const iy1 = w.y1 + wm.ny * halfT;
+      const along = (m.x - ix1) * wm.tx + (m.y - iy1) * wm.ty;
+      const wx = Math.round(ix1 + wm.tx * along);
+      const wy = Math.round(iy1 + wm.ty * along);
+
+      const code = String(m.code || '').toUpperCase();
+      const id = String(m.id || '').toLowerCase();
+
+      if ((id.includes('sink') || id.includes('dw') || code.includes('EV') || code.includes('BM')) && !hasNearby(wx, wy, 'water')) {
+        created.push({ id: `mep_w_${Date.now()}_${created.length}`, type: 'water', wallId: w.id, x: wx, y: wy, z: 520, label: 'Sıcak/Soğuk Su & Gider' });
+      }
+      if ((id.includes('oven') || id.includes('fridge') || id.includes('dw') || code.includes('FR') || code.includes('BZ')) && !hasNearby(wx, wy, 'socket')) {
+        created.push({ id: `mep_s_${Date.now()}_${created.length}`, type: 'socket', wallId: w.id, x: wx, y: wy, z: id.includes('fridge') ? 450 : 650, label: 'Cihaz Prizi (16A)' });
+      }
+      if ((id.includes('hood') || code.includes('DV')) && !hasNearby(wx, wy, 'flue')) {
+        created.push({ id: `mep_f_${Date.now()}_${created.length}`, type: 'flue', wallId: w.id, x: wx, y: wy, z: 2250, label: 'Davlumbaz Baca Çıkışı' });
+      }
+    }
+
+    if (created.length) {
+      store.mutate((proj) => {
+        if (!Array.isArray(proj.mepPoints)) proj.mepPoints = [];
+        for (const pt of created) proj.mepPoints.push(pt);
+      }, { reason: 'copilot_mep' });
+    }
+    return created.length;
+  }
+
+  function detectNextPrediction(project) {
+    const mods = project?.modules || [];
+    const meps = project?.mepPoints || [];
+    const hasOven = mods.some((m) => (m.id.includes('oven') || String(m.code || '').includes('FR')) && m.wallId);
+    const hasHood = mods.some((m) => m.id.includes('hood') || String(m.code || '').includes('DV'));
+    if (hasOven && !hasHood) {
+      return {
+        label: 'Fırın/Ocak eklendi → Üstüne Davlumbaz & Baca ekleyeyim mi?',
+        btnText: '+ Davlumbaz Tamamla',
+        run: (app, store) => {
+          const n = autoAlignUppersFromBase(store);
+          const m = autoGenerateMepFromModules(store);
+          app.toast(`${n} üst/davlumbaz + ${m} tesisat noktası eklendi`);
+        }
+      };
+    }
+    const baseCount = mods.filter((m) => m.category === 'base' && m.wallId && !m.isFiller).length;
+    const upperCount = mods.filter((m) => (m.z || 0) >= 1200 && m.wallId).length;
+    if (baseCount >= 2 && upperCount === 0) {
+      return {
+        label: 'Alt dolaplar hazır → Üst dolapları alt sıraya göre otomatik dizeyim mi?',
+        btnText: '+ Üst Sırayı Diz',
+        run: (app, store) => {
+          const n = autoAlignUppersFromBase(store);
+          app.toast(n ? `${n} üst dolap alt sıraya hizalanarak eklendi` : 'Eklenecek uygun üst boşluk bulunamadı');
+        }
+      };
+    }
+    if (mods.length > 0 && meps.length === 0) {
+      return {
+        label: 'Evye/Fırın/Buzdolabı hazır → Usta için su & priz kotlarını otomatik çıkarayım mı?',
+        btnText: '+ MEP Tesisat Çıkar',
+        run: (app, store) => {
+          const m = autoGenerateMepFromModules(store);
+          app.toast(m ? `${m} tesisat (su/priz/baca) noktası otomatik yerleştirildi` : 'Yeni tesisat noktası gerekmedi');
+        }
+      };
+    }
+    return null;
+  }
+
+  function openCopilotDialog(app, store) {
+    let dlg = document.getElementById('budeka-copilot-dialog');
+    if (!dlg) {
+      dlg = document.createElement('dialog');
+      dlg.id = 'budeka-copilot-dialog';
+      dlg.className = 'studio-help studio-pro-wide-dialog';
+      document.body.appendChild(dlg);
+    }
+
+    function render() {
+      dlg.replaceChildren();
+      const head = document.createElement('div');
+      head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;';
+      const h2 = document.createElement('h2');
+      h2.style.cssText = 'margin:0;color:#0f172a;font-size:17px;';
+      h2.textContent = 'BUDEKA Mimar Aklı — Öngörülü Otomasyon';
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'studio-btn';
+      closeBtn.textContent = 'Kapat';
+      closeBtn.onclick = () => dlg.close();
+      head.append(h2, closeBtn);
+
+      const grid = document.createElement('div');
+      grid.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;';
+
+      const tools = [
+        {
+          title: '1. Alt Sıraya Göre Üst Dolapları Otomatik Diz',
+          desc: 'Yerleştirdiğiniz alt dolapların ve fırının üstüne aynı genişlikte üst dolap ve davlumbazı tek tıkla hizalar.',
+          btn: 'Üst Dolapları Tamamla',
+          fn: () => {
+            const cnt = autoAlignUppersFromBase(store);
+            app.toast(cnt ? `${cnt} üst dolap / davlumbaz otomatik yerleştirildi` : 'Tüm alt dolapların üstü zaten dolu');
+            render();
+          }
+        },
+        {
+          title: '2. Modüllerden MEP Tesisatını Otomatik Çıkar',
+          desc: 'Evye, bulaşık, fırın, buzdolabı ve davlumbazın arkasına standart AFF kotlu su, 16A priz ve baca noktalarını ekler.',
+          btn: 'Tesisat Noktalarını Üret',
+          fn: () => {
+            const cnt = autoGenerateMepFromModules(store);
+            app.toast(cnt ? `${cnt} MEP tesisat noktası eklendi` : 'Eksik MEP noktası bulunamadı');
+            render();
+          }
+        },
+        {
+          title: '3. Köşe & Ölü Boşlukları 10 Çözümle Kurtar',
+          desc: 'Odadaki kalan boşlukları ve L-köşeleri tarayıp Kiwi Cassowary + 10 mimari alternatifle çözümler.',
+          btn: 'Mekân Zekâsını Aç',
+          fn: () => {
+            dlg.close();
+            global.BudekaSpaceAdvisor?.openAdvisorDialog?.(app, store);
+          }
+        },
+        {
+          title: '4. Tek Tıkla Müşteri & Şantiye Teslim Paketi',
+          desc: 'A3 Plan PDF + MEP Usta Cephe Paftasını indirir ve WhatsApp gönderim ekranını hazırlar.',
+          btn: 'Paketi Hazırla & WhatsApp',
+          fn: () => {
+            try { app.exportLayoutPDF?.(); } catch (_e) {}
+            try { global.BudekaCadPro?.generateMepElevationPDF?.(store.project); } catch (_e) {}
+            dlg.close();
+            global.BudekaWhatsApp?.openDialog?.(app, store);
+          }
+        }
+      ];
+
+      for (const t of tools) {
+        const card = document.createElement('div');
+        card.style.cssText = 'border:1px solid #cbd5e1;background:#f8fafc;border-radius:8px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;';
+        card.innerHTML = `<div><div style="font-size:13px;font-weight:800;color:#0f172a;">${t.title}</div><div style="font-size:11.5px;color:#475569;margin-top:4px;line-height:1.4;">${t.desc}</div></div>`;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'studio-primary';
+        b.textContent = t.btn;
+        b.onclick = t.fn;
+        card.appendChild(b);
+        grid.appendChild(card);
+      }
+
+      dlg.append(head, grid);
+    }
+
+    render();
+    if (!dlg.open) dlg.showModal();
+  }
+
+  global.BudekaArchitectCopilot = {
+    autoAlignUppersFromBase,
+    autoGenerateMepFromModules,
+    detectNextPrediction,
+    openCopilotDialog
+  };
+})(window);
