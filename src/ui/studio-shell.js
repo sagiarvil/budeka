@@ -1131,7 +1131,7 @@ store.subscribe((_s,reason)=>{
 D.body.classList.add('studio-modern');
 refreshRooms();
 syncQuickBar();
-g.BudekaSpaceAdvisor?.attachLive?.(store,app,()=>renderFlowBar());
+g.BudekaSpaceAdvisor?.attachLive?.(store,app,()=>{renderFlowBar();app.canvas2d?.requestDraw?.();});
 renderFlowBar();
 activate('space');
 q('.budeka-icon-17')?.addEventListener('click',()=>g.BudekaWelcome?.openWelcomeHub?.(app,store,{force:true}));

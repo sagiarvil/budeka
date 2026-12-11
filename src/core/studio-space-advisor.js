@@ -76,10 +76,125 @@
     }
   }
 
+  function checkErgonomics(project, wall, gap) {
+    if (!wall || !global.ADekoGeometry) return { mepHit: null, tightPassage: false, swingOk: true };
+    const wm = global.ADekoGeometry.wallMetrics(wall);
+    const halfT = (wall.thickness || 150) / 2;
+    const ix1 = wall.x1 + wm.nx * halfT;
+    const iy1 = wall.y1 + wm.ny * halfT;
+
+    // 1. MEP / Tesisat çakışma kontrolü
+    let mepHit = null;
+    for (const pt of project.mepPoints || []) {
+      const dist = global.ADekoGeometry.pointToSegmentDist(pt.x, pt.y, wall.x1, wall.y1, wall.x2, wall.y2).dist;
+      if (dist > 350) continue;
+      const along = (pt.x - ix1) * wm.tx + (pt.y - iy1) * wm.ty;
+      if (along >= gap.startMm - 40 && along <= gap.endMm + 40) {
+        mepHit = pt.type || 'tesisat';
+        break;
+      }
+    }
+
+    // 2. Karşı modül / kapak açılma & geçiş koridoru (<800 mm) kontrolü
+    const midAlong = (gap.startMm + gap.endMm) / 2;
+    const frontX = ix1 + wm.tx * midAlong + wm.nx * (gap.dMm + 450);
+    const frontY = iy1 + wm.ty * midAlong + wm.ny * (gap.dMm + 450);
+    let tightPassage = false;
+    for (const other of project.modules || []) {
+      if (other.wallId === wall.id || other.isDecor) continue;
+      const dFront = Math.hypot(other.x - frontX, other.y - frontY);
+      if (dFront < (other.d || 600) / 2 + 350) {
+        tightPassage = true;
+        break;
+      }
+    }
+
+    return { mepHit, tightPassage, swingOk: !tightPassage };
+  }
+
+  function detectCornerOpportunities(project) {
+    const walls = project.walls || [];
+    const mods = project.modules || [];
+    if (walls.length < 2 || !global.ADekoGeometry) return [];
+    const corners = [];
+    const seen = new Set();
+
+    const ends = (w) => [{ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }];
+    for (let i = 0; i < walls.length; i++) {
+      for (let j = i + 1; j < walls.length; j++) {
+        const w1 = walls[i], w2 = walls[j];
+        for (const p1 of ends(w1)) {
+          for (const p2 of ends(w2)) {
+            if (Math.hypot(p1.x - p2.x, p1.y - p2.y) > 30) continue;
+            const key = `${Math.round(p1.x / 10)}_${Math.round(p1.y / 10)}`;
+            if (seen.has(key)) continue;
+            const m1 = global.ADekoGeometry.wallMetrics(w1);
+            const m2 = global.ADekoGeometry.wallMetrics(w2);
+            const dot = Math.abs(m1.tx * m2.tx + m1.ty * m2.ty);
+            if (dot > 0.35) continue; // ~70-110 deg L-corner
+            seen.add(key);
+
+            const hasCornerMod = mods.some((m) =>
+              !m.isDecor &&
+              (m.z || 0) < 400 &&
+              (m.corner || String(m.id).includes('corner') || String(m.code || '').startsWith('K')) &&
+              Math.hypot(m.x - p1.x, m.y - p1.y) < 950
+            );
+            if (hasCornerMod) continue;
+
+            // Check if there are base modules near this corner on either wall
+            const nearBase = mods.some((m) => !m.isDecor && (m.z || 0) < 400 && Math.hypot(m.x - p1.x, m.y - p1.y) < 1200);
+            if (!nearBase) continue;
+
+            corners.push({
+              id: `corner_${key}`,
+              tier: 'base',
+              isCorner: true,
+              wallId: w1.id,
+              wallName: `${w1.name || w1.id} ∩ ${w2.name || w2.id} Köşesi`,
+              startMm: 0,
+              endMm: 900,
+              widthMm: 900,
+              cornerPt: { x: p1.x, y: p1.y },
+              gap: { wallId: w1.id, wallName: w1.name || w1.id, tier: 'base', startMm: 0, endMm: 900, widthMm: 900, dMm: 580, hMm: 720, zMm: 100 },
+              maxGainLiters: 145,
+              scenarios: [
+                {
+                  key: 'storage',
+                  badge: 'Köşe Kurtarma ★',
+                  title: 'LeMans / L-Köşe Dolabı (90×90 cm)',
+                  desc: 'Ölü L-köşe hacmini döner mekanizma ile tamamen erişilebilir hale getirir.',
+                  gainLiters: 145,
+                  estPriceTl: 6500,
+                  score: 97,
+                  recommended: true,
+                  action: { type: 'corner_catalog', catalogId: 'base_corner_l90', cornerPt: { x: p1.x, y: p1.y }, wallId: w1.id }
+                },
+                {
+                  key: 'aesthetic',
+                  badge: 'Kör Köşe',
+                  title: 'Kör Köşe + Çekmece (105 cm)',
+                  desc: 'Düz kapak düzenini bozmadan köşe derinliğini değerlendirir.',
+                  gainLiters: 95,
+                  estPriceTl: 4400,
+                  score: 88,
+                  action: { type: 'corner_catalog', catalogId: 'base_blind_105', cornerPt: { x: p1.x, y: p1.y }, wallId: w1.id }
+                }
+              ]
+            });
+          }
+        }
+      }
+    }
+    return corners;
+  }
+
   function buildScenariosForGap(project, gap) {
     const w = gap.widthMm;
     const d = gap.dMm;
     const h = gap.hMm;
+    const wall = (project.walls || []).find((x) => x.id === gap.wallId);
+    const ergo = checkErgonomics(project, wall, gap);
     const liters = (ww, dd, hh) => Math.max(0, Math.round((ww * dd * hh) / 1e6));
     const scenarios = [];
 
@@ -116,13 +231,13 @@
         title: kiwiFlex
           ? `Raylı Şişelik (20 cm) · ${kiwiFlex.neighborCode} -${(kiwiFlex.shrinkMm / 10).toFixed(1)} cm`
           : `Raylı Şişelik / Baharatlık (${(targetW / 10).toFixed(0)} cm)`,
-        desc: kiwiFlex
+        desc: (kiwiFlex
           ? `Cassowary kısıt çözücü komşu ${kiwiFlex.neighborCode} modülünü ${(kiwiFlex.shrinkMm / 10).toFixed(1)} cm daraltıp 20 cm raylı şişelik kazandırır.`
-          : 'Kör kapama yerine tam çekilebilir raylı şişelik/yağlık ile ölü alanı aktif depolamaya çevirir.',
+          : 'Kör kapama yerine tam çekilebilir raylı şişelik/yağlık ile ölü alanı aktif depolamaya çevirir.') + (ergo.tightPassage ? ' (Not: Karşı geçiş dar)' : ''),
         gainLiters: liters(targetW, d, h),
         estPriceTl: 1850,
-        score: 98,
-        recommended: true,
+        score: ergo.tightPassage ? 84 : 98,
+        recommended: !ergo.mepHit && !ergo.tightPassage,
         action: { type: 'catalog', catalogId: 'base_bottle_20', customW: targetW, gap, kiwiFlex }
       });
     } else if (w >= 300 && w < 450) {
@@ -131,11 +246,11 @@
         key: 'storage',
         badge: 'Maks. Depolama ★',
         title: `${gap.tier === 'upper' ? 'Açık Raf / Baharatlık' : 'Dar Kapaklı Dolap'} (${(w / 10).toFixed(0)} cm)`,
-        desc: 'Boşluğu özel ölçülü kullanılabilir kapaklı/raflı modül ile değerlendirir.',
+        desc: 'Boşluğu özel ölçülü kullanılabilir kapaklı/raflı modül ile değerlendirir.' + (ergo.mepHit ? ` (Tesisat: ${ergo.mepHit} uyarısı)` : ''),
         gainLiters: liters(w, d, h),
         estPriceTl: 2650,
-        score: 94,
-        recommended: true,
+        score: ergo.mepHit ? 78 : 94,
+        recommended: !ergo.mepHit && !ergo.tightPassage,
         action: { type: 'catalog', catalogId: catId, customW: w, gap }
       });
     } else if (w >= 450) {
@@ -147,22 +262,23 @@
         desc: 'Standart modül sığacak kadar geniş alan mevcut; doğrudan tam dolap ekler.',
         gainLiters: liters(Math.min(600, w), d, h),
         estPriceTl: 4100,
-        score: 97,
-        recommended: true,
+        score: ergo.mepHit ? 80 : 97,
+        recommended: !ergo.mepHit && !ergo.tightPassage,
         action: { type: 'catalog', catalogId: catId, customW: Math.min(600, w), gap }
       });
     }
 
-    // 3. Mimari / Dik Tepsi veya Açık Niş
+    // 3. Mimari / Dik Tepsi veya Açık Niş (MEP veya dar geçişte otomatik öne çıkar)
+    const preferOpen = !!ergo.mepHit || ergo.tightPassage || scenarios.length === 1;
     scenarios.push({
       key: 'aesthetic',
-      badge: 'Mimari',
+      badge: ergo.mepHit ? 'Tesisat Dostu ★' : (ergo.tightPassage ? 'Dar Geçiş Uygun ★' : 'Mimari'),
       title: w < 180 ? `Dik Tepsi / Havlu Nişi (${(w / 10).toFixed(1)} cm)` : `Açık Dekoratif Raf (${(w / 10).toFixed(1)} cm)`,
-      desc: 'Kapak çarpma riski sıfırdır; fırın tepsisi, kesme tahtası veya dekoratif niş olarak kullanılır.',
+      desc: (ergo.mepHit ? `Bu bölgede ${ergo.mepHit} tesisatı var; ` : '') + 'Kapak çarpma riski sıfırdır; fırın tepsisi, kesme tahtası veya dekoratif niş olarak kullanılır.',
       gainLiters: Math.round(liters(w, d, h) * 0.7),
       estPriceTl: Math.round(750 + w * 2),
-      score: w < 140 ? 92 : 85,
-      recommended: scenarios.length === 1,
+      score: preferOpen ? 95 : 85,
+      recommended: preferOpen,
       action: { type: 'shelf_niche', gap }
     });
 
@@ -198,6 +314,8 @@
         }
       }
     }
+
+    for (const c of detectCornerOpportunities(p)) findings.push(c);
 
     const freeAreaM2 = computeRoomFreeArea(p);
     const totalRecoverableLiters = findings.reduce((s, f) => s + (f.maxGainLiters || 0), 0);
@@ -236,6 +354,19 @@
           }
         });
         app?.toast?.(`${finding.wallName}: ${sc.title} eklendi`);
+        return true;
+      }
+      return false;
+    }
+
+    if (act.type === 'corner_catalog') {
+      const placed = store.addModuleFromCatalog(act.catalogId, act.cornerPt.x, act.cornerPt.y);
+      if (placed) {
+        store.mutate((proj) => {
+          const m = (proj.modules || []).find((x) => x.id === placed.id);
+          if (m) global.ADekoGeometry?.snapModule?.(m, proj, { wallThreshold: 400, moduleThreshold: 150 });
+        });
+        app?.toast?.(`${sc.title} köşe noktasına yerleştirildi!`);
         return true;
       }
       return false;

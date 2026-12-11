@@ -2134,6 +2134,49 @@
         ctx.restore();
       }
 
+      // 8c. Mekân Zekâsı (BudekaSpaceAdvisor) Kalan Boşluk & Köşe İşaretleri
+      const advFindings = ui.spaceAdvisorReport?.findings;
+      if (Array.isArray(advFindings) && advFindings.length && global.ADekoGeometry) {
+        ctx.save();
+        for (const f of advFindings.slice(0, 10)) {
+          if (f.isCorner && f.cornerPt) {
+            ctx.strokeStyle = 'rgba(168, 85, 247, 0.85)';
+            ctx.fillStyle = 'rgba(168, 85, 247, 0.14)';
+            ctx.lineWidth = 1.6 * px;
+            ctx.setLineDash([5 * px, 4 * px]);
+            ctx.beginPath();
+            ctx.arc(f.cornerPt.x, f.cornerPt.y, 260, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            continue;
+          }
+          const wObj = (proj.walls || []).find((x) => x.id === f.wallId);
+          if (!wObj || f.tier !== 'base') continue;
+          const wm = global.ADekoGeometry.wallMetrics(wObj);
+          const halfT = (wObj.thickness || 150) / 2;
+          const ix1 = wObj.x1 + wm.nx * halfT;
+          const iy1 = wObj.y1 + wm.ny * halfT;
+          const x0 = ix1 + wm.tx * f.startMm;
+          const y0 = iy1 + wm.ty * f.startMm;
+          const x1 = ix1 + wm.tx * f.endMm;
+          const y1 = iy1 + wm.ty * f.endMm;
+          const d = f.gap?.dMm || 580;
+          ctx.strokeStyle = 'rgba(217, 119, 6, 0.9)';
+          ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
+          ctx.lineWidth = 1.5 * px;
+          ctx.setLineDash([6 * px, 4 * px]);
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.lineTo(x1 + wm.nx * d, y1 + wm.ny * d);
+          ctx.lineTo(x0 + wm.nx * d, y0 + wm.ny * d);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       // 9. Kullanıcı Ölçü Çizgileri
       if (layerVis('dimensions')) {
         for (const dim of proj.dimensions || []) {
