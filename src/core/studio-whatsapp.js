@@ -129,7 +129,7 @@
     head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;';
     const title = document.createElement('h2');
     title.style.cssText = 'margin:0;display:flex;align-items:center;gap:8px;color:#0f172a;';
-    title.innerHTML = '<span style="display:inline-flex;width:26px;height:26px;border-radius:6px;background:#16a34a;color:#fff;align-items:center;justify-content:center;font-weight:800;font-size:13px;">WP</span> WhatsApp ile Final Çıktı Gönder';
+    title.innerHTML = '<span style="display:inline-flex;width:26px;height:26px;border-radius:6px;background:#15803d;color:#fff;align-items:center;justify-content:center;font-weight:800;font-size:13px;">WP</span> WhatsApp ile Final Çıktı Gönder';
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'studio-btn';
@@ -214,7 +214,7 @@
     const sendBtn = document.createElement('button');
     sendBtn.type = 'button';
     sendBtn.className = 'studio-btn';
-    sendBtn.style.cssText = 'background:#16a34a;border-color:#15803d;color:#ffffff;font-weight:700;padding:8px 16px;';
+    sendBtn.style.cssText = 'background:#15803d;border-color:#166534;color:#ffffff;font-weight:700;padding:8px 16px;';
     sendBtn.textContent = 'WhatsApp ile Gönder';
     sendBtn.onclick = () => {
       try {

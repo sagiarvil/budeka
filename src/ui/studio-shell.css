@@ -464,8 +464,31 @@ body.studio-modern .right-panel textarea,
 body.studio-modern .modal-card input,
 body.studio-modern .modal-card select,
 body.studio-modern .modal-card textarea{color:#0f172a;background:#ffffff}
-body.studio-modern .studio-btn-wp{background:linear-gradient(180deg,#22c55e 0%,#16a34a 100%)!important;border-color:#4ade80!important;color:#ffffff!important;font-weight:700;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 2px 8px rgba(22,163,74,.32)}
-body.studio-modern .studio-btn-wp:hover{background:linear-gradient(180deg,#16a34a 0%,#15803d 100%)!important;border-color:#86efac!important;color:#ffffff!important}
+body.studio-modern .studio-btn-wp{background:linear-gradient(180deg,#15803d 0%,#166534 100%)!important;background-color:#15803d!important;border-color:#4ade80!important;color:#ffffff!important;font-weight:700;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 2px 8px rgba(21,128,61,.32)}
+body.studio-modern .studio-btn-wp:hover{background:linear-gradient(180deg,#166534 0%,#14532d 100%)!important;background-color:#166534!important;border-color:#86efac!important;color:#ffffff!important}
+
+/* Complete WCAG Contrast Hardening (Floating Tools, Status Bar, Legacy Toolbars, Sheet Tabs, Solid Fallbacks) */
+body.studio-modern .mini-float-btn{background:#ffffff;border-color:#cbd5e1;color:#0f172a;box-shadow:0 1px 3px rgba(15,23,42,.12)}
+body.studio-modern .mini-float-btn:hover{background:#e0f2fe;border-color:#0284c7;color:#0369a1}
+body.studio-modern .status-bar,body.studio-modern #status-counts,body.studio-modern .status-item{color:#cbd5e1!important}
+body.studio-modern .top-icon-toolbar{background:#191e26;border-bottom-color:#2d3644;color:#e2e8f0}
+body.studio-modern .tb-group{border-right-color:#2d3644}
+body.studio-modern .tb-icon-btn{color:#e2e8f0}
+body.studio-modern .tb-icon-btn:hover{background:#2a3240;border-color:#38bdf8;color:#ffffff}
+body.studio-modern .tb-icon-btn.active{background:#0284c7;border-color:#38bdf8;color:#ffffff}
+body.studio-modern .top-icon-toolbar .tool-select{background:#14181f;border-color:#3c4657;color:#f1f5f9}
+body.studio-modern .rail-toolbar,body.studio-modern .rail-right{background:#191e26;border-color:#2d3644;color:#e2e8f0}
+body.studio-modern .rail-toolbar .rail-btn,body.studio-modern .rail-right .rail-btn{color:#e2e8f0}
+body.studio-modern .rail-toolbar .rail-btn:hover,body.studio-modern .rail-right .rail-btn:hover{background:#2a3240;border-color:#38bdf8;color:#ffffff}
+body.studio-modern .rail-toolbar .rail-btn.active,body.studio-modern .rail-right .rail-btn.active{background:#0284c7;border-color:#38bdf8;color:#ffffff}
+body.studio-modern .sheet-tab-strip{background:#1a1f27;border-top-color:#2d3644;color:#cbd5e1}
+body.studio-modern .sheet-tab{color:#cbd5e1}
+body.studio-modern .sheet-tab:hover{background:#28303d;color:#ffffff}
+body.studio-modern .sheet-tab.active{background:#0284c7;color:#ffffff}
+body.studio-modern .studio-primary{background-color:#0284c7;color:#ffffff}
+body.studio-modern .studio-btn.active{background-color:#0284c7;color:#ffffff}
+body.studio-modern .budeka-icon-17{background-color:#f59e0b;color:#0f172a}
+
 
 
 
