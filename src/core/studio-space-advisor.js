@@ -6,6 +6,33 @@
 (function (global) {
   'use strict';
 
+  const AI_PREF_KEY = 'BUDEKA_AI_ENABLED_V1';
+
+  function isAiEnabled() {
+    try {
+      return global.localStorage.getItem(AI_PREF_KEY) !== '0';
+    } catch (_e) {
+      return true;
+    }
+  }
+
+  function setAiEnabled(store, app, enabled) {
+    try {
+      global.localStorage.setItem(AI_PREF_KEY, enabled ? '1' : '0');
+    } catch (_e) {}
+    if (store?.ui) store.ui.aiEnabled = !!enabled;
+    if (!enabled) {
+      if (store?.ui) store.ui.spaceAdvisorReport = null;
+      app?.canvas2d?.requestDraw?.();
+      store?.emit?.('ui');
+    } else {
+      const report = analyze(store?.project);
+      if (store?.ui) store.ui.spaceAdvisorReport = report;
+      app?.canvas2d?.requestDraw?.();
+      store?.emit?.('ui');
+    }
+  }
+
   function solveCassowaryFlex(neighborW, neighborMinW, gapW, targetModuleW) {
     if (!global.Kiwi || !neighborW || gapW >= targetModuleW) return null;
     const deficit = targetModuleW - gapW;
@@ -565,83 +592,185 @@
       document.body.appendChild(dlg);
     }
 
+    let selectedIdx = 0;
+    let showAll10 = false;
+    let showGuide = true;
+
     function render() {
-      const report = analyze(store.project);
+      const enabled = isAiEnabled();
+      const report = enabled ? analyze(store.project) : { findings: [], count: 0, totalRecoverableLiters: 0, freeAreaM2: null };
+      if (selectedIdx >= report.findings.length) selectedIdx = 0;
       dlg.replaceChildren();
 
       const head = document.createElement('div');
-      head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;';
+      head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;';
       const title = document.createElement('h2');
-      title.style.cssText = 'margin:0;color:#0f172a;font-size:17px;';
-      title.textContent = 'Mekân Zekâsı — Köşe & Ölü Boşluk Değerlendirme';
+      title.style.cssText = 'margin:0;color:#0f172a;font-size:16px;';
+      title.textContent = 'Mekân Zekâsı — Boşluk & Köşe Yardımcınız';
+
+      const headBtns = document.createElement('div');
+      headBtns.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+
+      const toggleAiBtn = document.createElement('button');
+      toggleAiBtn.type = 'button';
+      toggleAiBtn.className = 'studio-btn';
+      toggleAiBtn.style.cssText = enabled
+        ? 'background:#dcfce7;border-color:#16a34a;color:#14532d;font-weight:700;'
+        : 'background:#fee2e2;border-color:#dc2626;color:#7f1d1d;font-weight:700;';
+      toggleAiBtn.textContent = enabled ? 'Zekâ: AÇIK (Kapat)' : 'Zekâ: KAPALI (Aç)';
+      toggleAiBtn.onclick = () => {
+        setAiEnabled(store, app, !enabled);
+        render();
+      };
+
+      const guideBtn = document.createElement('button');
+      guideBtn.type = 'button';
+      guideBtn.className = 'studio-btn';
+      guideBtn.textContent = showGuide ? 'Kılavuzu Gizle' : '? Nasıl Kullanılır?';
+      guideBtn.onclick = () => { showGuide = !showGuide; render(); };
+
       const closeBtn = document.createElement('button');
       closeBtn.type = 'button';
       closeBtn.className = 'studio-btn';
       closeBtn.textContent = 'Kapat';
       closeBtn.onclick = () => dlg.close();
-      head.append(title, closeBtn);
+      headBtns.append(toggleAiBtn, guideBtn, closeBtn);
+      head.append(title, headBtns);
+      dlg.appendChild(head);
+
+      if (showGuide) {
+        const guideBox = document.createElement('div');
+        guideBox.style.cssText = 'background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:12px;color:#1e3a8a;line-height:1.5;';
+        guideBox.innerHTML = [
+          '<strong>3 Basit Adımda Nasıl Kullanılır?</strong>',
+          '<div>1. Yukarıdan bir boşluk seçin (ör. <em>Arka Duvar</em> veya <em>Köşe</em>).</div>',
+          '<div>2. Sizin için seçtiğimiz <strong>En İyi 3 Öneriden</strong> birine tıklayın — ya da hepsini tek seferde çözmek için <strong>"Hepsini Otomatik Çöz"</strong>e basın.</div>',
+          '<div>3. Beğenmezseniz üstten <strong>Geri Al (Ctrl+Z)</strong> yapabilirsiniz. İstemiyorsanız sağ üstten <strong>Zekâyı Kapat</strong>abilirsiniz.</div>'
+        ].join('');
+        dlg.appendChild(guideBox);
+      }
+
+      if (!enabled) {
+        const offBox = document.createElement('div');
+        offBox.className = 'pro-callout-card';
+        offBox.textContent = 'Mekân Zekâsı şu an kapalı. İsterseniz yukarıdaki "Zekâ: KAPALI (Aç)" butonuna basarak istediğiniz zaman tekrar açabilirsiniz.';
+        dlg.appendChild(offBox);
+        return;
+      }
 
       const summary = document.createElement('div');
-      summary.style.cssText = 'display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px;';
+      summary.style.cssText = 'display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px;';
       const metrics = [
-        ['Tespit Edilen Fırsat', `${report.count} adet`],
-        ['Kurtarılabilir Depolama', `+${report.totalRecoverableLiters} Litre`],
-        ['Serbest Zemin (Martinez)', report.freeAreaM2 != null ? `${report.freeAreaM2} m²` : 'Hesaplanıyor']
+        ['Bulunan Boşluk / Köşe', `${report.count} adet`],
+        ['Kazanılacak Depolama', `+${report.totalRecoverableLiters} Litre`],
+        ['Boş Zemin Alanı', report.freeAreaM2 != null ? `${report.freeAreaM2} m²` : '—']
       ];
       for (const [lbl, val] of metrics) {
         const card = document.createElement('div');
-        card.style.cssText = 'background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;';
+        card.style.cssText = 'background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:7px 10px;';
         card.innerHTML = `<div style="font-size:11px;color:#475569;font-weight:700;">${lbl}</div><div style="font-size:15px;color:#0f172a;font-weight:800;margin-top:2px;">${val}</div>`;
         summary.appendChild(card);
       }
-
-      const list = document.createElement('div');
-      list.style.cssText = 'display:flex;flex-direction:column;gap:10px;';
+      dlg.appendChild(summary);
 
       if (!report.findings.length) {
         const empty = document.createElement('div');
         empty.className = 'pro-callout-card';
-        empty.textContent = 'Harika! Duvarlar üzerinde ≥3 cm değerlendirilmemiş boşluk tespit edilmedi.';
-        list.appendChild(empty);
-      } else {
-        for (const f of report.findings.slice(0, 12)) {
-          const box = document.createElement('div');
-          box.style.cssText = 'border:1px solid #cbd5e1;border-radius:8px;padding:10px;background:#ffffff;';
-          const fHead = document.createElement('div');
-          fHead.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12.5px;font-weight:800;color:#0f172a;';
-          fHead.textContent = `${f.wallName} · ${(f.widthMm / 10).toFixed(1)} cm Boşluk (${f.tier === 'upper' ? 'Üst' : f.tier === 'tall' ? 'Boy' : 'Alt'} Kot)`;
-          box.appendChild(fHead);
-
-          const grid = document.createElement('div');
-          grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;';
-          for (const sc of f.scenarios) {
-            const card = document.createElement('div');
-            card.style.cssText = `border:1px solid ${sc.recommended ? '#0284c7' : '#cbd5e1'};background:${sc.recommended ? '#f0f9ff' : '#f8fafc'};border-radius:7px;padding:8px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;`;
-            card.innerHTML = `
-              <div>
-                <span style="display:inline-block;font-size:10px;font-weight:800;padding:2px 6px;border-radius:4px;background:${sc.recommended ? '#0284c7' : '#e2e8f0'};color:${sc.recommended ? '#fff' : '#0f172a'};">${sc.badge}</span>
-                <div style="font-size:12px;font-weight:800;color:#0f172a;margin-top:4px;">${sc.title}</div>
-                <div style="font-size:11px;color:#475569;line-height:1.35;margin-top:2px;">${sc.desc}</div>
-              </div>
-              <div style="font-size:11px;font-weight:700;color:#0f172a;">+${sc.gainLiters} L · ~${sc.estPriceTl.toLocaleString('tr-TR')} TL</div>
-            `;
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = sc.recommended ? 'studio-primary' : 'studio-btn';
-            btn.style.cssText = 'width:100%;font-size:11.5px;padding:5px 8px;';
-            btn.textContent = 'Tek Tıkla Uygula';
-            btn.onclick = () => {
-              if (applyScenario(store, app, f, sc.key)) render();
-            };
-            card.appendChild(btn);
-            grid.appendChild(card);
-          }
-          box.appendChild(grid);
-          list.appendChild(box);
-        }
+        empty.textContent = 'Tebrikler! Odada boş kalmış bir alan veya köşe görünmüyor.';
+        dlg.appendChild(empty);
+        return;
       }
 
-      dlg.append(head, summary, list);
+      // Tek Tıkla Hepsini Çöz + Boşluk Seçici Hapları (70 kart yığını yerine tek odak!)
+      const topActions = document.createElement('div');
+      topActions.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;';
+      const solveAllBtn = document.createElement('button');
+      solveAllBtn.type = 'button';
+      solveAllBtn.className = 'studio-primary';
+      solveAllBtn.textContent = 'Hepsini Tek Tıkla En İyi Seçimle Çöz';
+      solveAllBtn.onclick = () => {
+        let solved = 0;
+        const snapshot = analyze(store.project).findings;
+        for (const f of snapshot) {
+          const best = f.scenarios.find((s) => s.recommended) || f.scenarios[0];
+          if (best && applyScenario(store, app, f, best.key)) solved++;
+        }
+        app?.toast?.(solved ? `${solved} boşluk/köşe tek seferde çözüldü` : 'Uygulanacak yeni çözüm bulunamadı');
+        render();
+      };
+      topActions.appendChild(solveAllBtn);
+      dlg.appendChild(topActions);
+
+      const tabs = document.createElement('div');
+      tabs.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;';
+      report.findings.forEach((f, idx) => {
+        const tb = document.createElement('button');
+        tb.type = 'button';
+        tb.className = idx === selectedIdx ? 'studio-primary' : 'studio-btn';
+        tb.style.cssText = 'font-size:11.5px;padding:5px 10px;';
+        tb.textContent = f.isCorner
+          ? `${idx + 1}. Köşe`
+          : `${idx + 1}. ${f.wallName} (${(f.widthMm / 10).toFixed(0)} cm)`;
+        tb.onclick = () => { selectedIdx = idx; showAll10 = false; render(); };
+        tabs.appendChild(tb);
+      });
+      dlg.appendChild(tabs);
+
+      const f = report.findings[selectedIdx];
+      const box = document.createElement('div');
+      box.style.cssText = 'border:1px solid #cbd5e1;border-radius:8px;padding:10px;background:#ffffff;';
+      const fHead = document.createElement('div');
+      fHead.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:13px;font-weight:800;color:#0f172a;';
+      fHead.textContent = f.isCorner
+        ? `${f.wallName} — Ölü Köşe Alanı`
+        : `${f.wallName} · ${(f.widthMm / 10).toFixed(1)} cm Boşluk (${f.tier === 'upper' ? 'Üst' : f.tier === 'tall' ? 'Boy' : 'Alt'} Sıra)`;
+      box.appendChild(fHead);
+
+      // İlk bakışta en iyi 3 seçenek; isteyen "Diğer 7 Çözümü Gör" ile 10'unu birden açar!
+      const sorted = [...f.scenarios].sort((a, b) => (b.recommended ? 1 : 0) - (a.recommended ? 1 : 0) || b.score - a.score);
+      const visible = showAll10 ? f.scenarios : sorted.slice(0, 3);
+
+      const grid = document.createElement('div');
+      grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:8px;';
+      for (const sc of visible) {
+        const card = document.createElement('div');
+        card.style.cssText = `border:1.5px solid ${sc.recommended ? '#0284c7' : '#cbd5e1'};background:${sc.recommended ? '#f0f9ff' : '#f8fafc'};border-radius:8px;padding:10px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;`;
+        card.innerHTML = `
+          <div>
+            <span style="display:inline-block;font-size:10px;font-weight:800;padding:2px 6px;border-radius:4px;background:${sc.recommended ? '#0284c7' : '#e2e8f0'};color:${sc.recommended ? '#fff' : '#0f172a'};">${sc.badge}</span>
+            <div style="font-size:12.5px;font-weight:800;color:#0f172a;margin-top:5px;">${sc.title}</div>
+            <div style="font-size:11.5px;color:#475569;line-height:1.4;margin-top:3px;">${sc.desc}</div>
+          </div>
+          <div style="font-size:11.5px;font-weight:700;color:#0f172a;">+${sc.gainLiters} Litre · ~${sc.estPriceTl.toLocaleString('tr-TR')} TL</div>
+        `;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = sc.recommended ? 'studio-primary' : 'studio-btn';
+        btn.style.cssText = 'width:100%;font-size:12px;padding:6px 10px;';
+        btn.textContent = 'Uygula';
+        btn.onclick = () => {
+          if (applyScenario(store, app, f, sc.key)) render();
+        };
+        card.appendChild(btn);
+        grid.appendChild(card);
+      }
+      box.appendChild(grid);
+
+      if (f.scenarios.length > 3) {
+        const moreWrap = document.createElement('div');
+        moreWrap.style.cssText = 'margin-top:10px;text-align:center;';
+        const moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'studio-btn';
+        moreBtn.textContent = showAll10
+          ? 'Sade Görünüme Dön (İlk 3 Öneri)'
+          : `+ Diğer ${f.scenarios.length - 3} Mimari Çözümü de Göster (Toplam ${f.scenarios.length})`;
+        moreBtn.onclick = () => { showAll10 = !showAll10; render(); };
+        moreWrap.appendChild(moreBtn);
+        box.appendChild(moreWrap);
+      }
+
+      dlg.appendChild(box);
     }
 
     render();
@@ -651,9 +780,12 @@
   function attachLive(store, app, onUpdate) {
     if (!store || store._spaceAdvisorAttached) return;
     store._spaceAdvisorAttached = true;
+    if (store.ui) store.ui.aiEnabled = isAiEnabled();
     let timer = null;
     const run = () => {
-      const report = analyze(store.project);
+      const enabled = isAiEnabled();
+      if (store.ui) store.ui.aiEnabled = enabled;
+      const report = enabled ? analyze(store.project) : null;
       if (store.ui) store.ui.spaceAdvisorReport = report;
       if (typeof onUpdate === 'function') onUpdate(report);
     };
@@ -671,6 +803,8 @@
     applyScenario,
     openAdvisorDialog,
     attachLive,
-    solveCassowaryFlex
+    solveCassowaryFlex,
+    isAiEnabled,
+    setAiEnabled
   };
 })(window);

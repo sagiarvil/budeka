@@ -139,18 +139,43 @@
     }
 
     function render() {
+      const aiOn = global.BudekaSpaceAdvisor ? global.BudekaSpaceAdvisor.isAiEnabled() : true;
       dlg.replaceChildren();
       const head = document.createElement('div');
-      head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;';
+      head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;';
       const h2 = document.createElement('h2');
-      h2.style.cssText = 'margin:0;color:#0f172a;font-size:17px;';
-      h2.textContent = 'BUDEKA Mimar Aklı — Öngörülü Otomasyon';
+      h2.style.cssText = 'margin:0;color:#0f172a;font-size:16px;';
+      h2.textContent = 'BUDEKA Mimar Aklı — Tek Tıkla Tamamlama';
+
+      const headBtns = document.createElement('div');
+      headBtns.style.cssText = 'display:flex;align-items:center;gap:6px;';
+      if (global.BudekaSpaceAdvisor?.setAiEnabled) {
+        const aiBtn = document.createElement('button');
+        aiBtn.type = 'button';
+        aiBtn.className = 'studio-btn';
+        aiBtn.style.cssText = aiOn
+          ? 'background:#dcfce7;border-color:#16a34a;color:#14532d;font-weight:700;'
+          : 'background:#fee2e2;border-color:#dc2626;color:#7f1d1d;font-weight:700;';
+        aiBtn.textContent = aiOn ? 'Akıllı Öneriler: AÇIK' : 'Akıllı Öneriler: KAPALI';
+        aiBtn.onclick = () => { global.BudekaSpaceAdvisor.setAiEnabled(store, app, !aiOn); render(); };
+        headBtns.appendChild(aiBtn);
+      }
       const closeBtn = document.createElement('button');
       closeBtn.type = 'button';
       closeBtn.className = 'studio-btn';
       closeBtn.textContent = 'Kapat';
       closeBtn.onclick = () => dlg.close();
-      head.append(h2, closeBtn);
+      headBtns.appendChild(closeBtn);
+      head.append(h2, headBtns);
+
+      const guide = document.createElement('div');
+      guide.style.cssText = 'background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:12px;color:#1e3a8a;line-height:1.5;';
+      guide.innerHTML = [
+        '<strong>Nasıl Kullanılır? (3 Kolay Adım)</strong>',
+        '<div>1. Önce alt dolapları, fırını ve evyeyi duvarlara koyun.</div>',
+        '<div>2. Aşağıdaki <strong>"Üst Dolapları Tamamla"</strong> ve <strong>"Su / Priz / Baca Çıkar"</strong> butonlarına basın; sistem hepsini hizalayıp eklesin.</div>',
+        '<div>3. İstemediğiniz bir adım olursa <strong>Geri Al (Ctrl+Z)</strong> ile anında geri döndürün.</div>'
+      ].join('');
 
       const grid = document.createElement('div');
       grid.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;';
@@ -211,7 +236,7 @@
         grid.appendChild(card);
       }
 
-      dlg.append(head, grid);
+      dlg.append(head, guide, grid);
     }
 
     render();

@@ -1035,13 +1035,27 @@ g.BudekaWelcome?.openWelcomeHub?.(app,store);app.canvas2d.fitView();}catch(e){ap
 function showHelp(){
   let d=q('#studio-shortcuts');
   if(!d){
-    d=el('dialog','studio-help');d.id='studio-shortcuts';
-    d.append(el('h2','','Kısayollar'));
+    d=el('dialog','studio-help studio-pro-wide-dialog');d.id='studio-shortcuts';
+    d.append(el('h2','','BUDEKA Kullanım Kılavuzu, Yenilikler & Kısayollar'));
+
+    const guide=el('div','pro-callout-card');
+    guide.style.marginBottom='12px';
+    guide.innerHTML=[
+      '<strong style="font-size:13px;color:#0f172a;">5 Adımda Basit Kullanım Kılavuzu (Her Güncellemede Güncellenir)</strong>',
+      '<div style="margin-top:6px;line-height:1.55;font-size:12px;color:#1e293b;">',
+      '<b>1. Oda & Ölçü:</b> Sol menüden <i>Yeni Oda</i> veya <i>4 Duvar</i> seçin, ölçüleri yazın.<br>',
+      '<b>2. Mobilya & CM Kapama:</b> <i>Mobilya</i> sekmesinde Alt / Üst / Boy / Beyaz Eşya butonlarıyla dolapları seçin veya arayın. Kapamaları <b>En / Boy (cm)</b> kutusundan santimle ayarlayın; diğer dolaplara mıknatıs gibi yapışır.<br>',
+      '<b>3. Mimar Aklı (İsteğe Bağlı):</b> Alt dolapları dizdikten sonra <i>Mimar Aklı</i> ile üst dolapları ve su/priz/baca noktalarını tek tıkla çıkarın.<br>',
+      '<b>4. Mekân Zekâsı (İsteğe Bağlı):</b> Kalan boşluk ve köşeler için <b>En İyi 3 Öneri</b> veya <b>10 Mimari Çözüm</b> arasından seçip <i>Uygula</i> deyin. İstemiyorsanız üst çubuktan <b>Zekâ: Kapalı</b> yapabilirsiniz.<br>',
+      '<b>5. Final Çıktı & WhatsApp:</b> Sağ üstteki yeşil <b>WhatsApp</b> butonuyla planı, teklifi ve 3D görseli müşterinize veya ustanıza gönderin.',
+      '</div>'
+    ].join('');
+
     const t=el('table','studio-table'),head=el('tr');
     for(const v of ['İşlem','Windows','Mac'])head.append(el('th','',v));
     t.append(head);
     for(const values of keys){const r=el('tr');for(const v of values)r.append(el('td','',v));t.append(r);}
-    d.append(t,button('Kapat',()=>d.close(),'studio-primary'));
+    d.append(guide,t,button('Kapat',()=>d.close(),'studio-primary'));
     D.body.append(d);
   }
   if(!d.open)d.showModal();
@@ -1106,15 +1120,25 @@ function renderFlowBar(){
     const b=button((st.done?'✓ ':'')+st.label,st.fn,'studio-flow-step'+(st.done?' done':'')+(st.current?' current':''));
     stepsWrap.append(b);
   });
-  const adv=store.ui?.spaceAdvisorReport;
-  const advLabel=adv&&adv.count>0?`Zekâ: ${adv.count} Fırsat (+${adv.totalRecoverableLiters} L)`:'Zekâ: Tam Uyum ✓';
-  const advBtn=button(advLabel,()=>g.BudekaSpaceAdvisor?.openAdvisorDialog?.(app,store),'studio-advisor-pill'+(adv&&adv.count>0?' has-tips':''));
-  const pred=g.BudekaArchitectCopilot?.detectNextPrediction?.(p);
-  const copilotBtn=button(pred?pred.btnText:'Mimar Aklı',()=>pred?pred.run(app,store):g.BudekaArchitectCopilot?.openCopilotDialog?.(app,store),'studio-btn-wp');
-  if(pred)copilotBtn.title=pred.label;
-  const nextBtn=button(nextAction.label,nextAction.fn,'studio-flow-next');
+  const aiOn=g.BudekaSpaceAdvisor?g.BudekaSpaceAdvisor.isAiEnabled():true;
   const rightFlow=el('div','studio-inline');
-  rightFlow.append(copilotBtn,advBtn,nextBtn);
+  const aiToggle=button(aiOn?'Zekâ: Açık':'Zekâ: Kapalı',()=>{
+    g.BudekaSpaceAdvisor?.setAiEnabled?.(store,app,!aiOn);
+    renderFlowBar();
+  },'studio-flow-step');
+  aiToggle.title='Mekân Zekâsı ve Mimar Aklını açıp kapatın';
+  rightFlow.append(aiToggle);
+  if(aiOn){
+    const adv=store.ui?.spaceAdvisorReport;
+    const advLabel=adv&&adv.count>0?`Boşluk Çöz: ${adv.count}`:'Tam Uyum ✓';
+    const advBtn=button(advLabel,()=>g.BudekaSpaceAdvisor?.openAdvisorDialog?.(app,store),'studio-advisor-pill'+(adv&&adv.count>0?' has-tips':''));
+    const pred=g.BudekaArchitectCopilot?.detectNextPrediction?.(p);
+    const copilotBtn=button(pred?pred.btnText:'Mimar Aklı',()=>pred?pred.run(app,store):g.BudekaArchitectCopilot?.openCopilotDialog?.(app,store),'studio-btn-wp');
+    if(pred)copilotBtn.title=pred.label;
+    rightFlow.append(copilotBtn,advBtn);
+  }
+  const nextBtn=button(nextAction.label,nextAction.fn,'studio-flow-next');
+  rightFlow.append(nextBtn);
   flowBar.replaceChildren(stepsWrap,rightFlow);
 }
 
