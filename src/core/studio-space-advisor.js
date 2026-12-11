@@ -58,6 +58,30 @@
     return null;
   }
 
+  function solveCassowaryExpand(neighborW, neighborMaxW, gapW) {
+    if (!global.Kiwi || !neighborW || gapW <= 0) return null;
+    const maxW = neighborMaxW || 1200;
+    if (neighborW >= maxW || gapW > 220) return null;
+    try {
+      const solver = new global.Kiwi.Solver();
+      const vAdj = new global.Kiwi.Variable('adjW');
+      const vGap = new global.Kiwi.Variable('gapW');
+      const total = neighborW + gapW;
+      solver.addConstraint(new global.Kiwi.Constraint(new global.Kiwi.Expression(vAdj, vGap), global.Kiwi.Operator.Eq, total, global.Kiwi.Strength.required));
+      solver.addConstraint(new global.Kiwi.Constraint(new global.Kiwi.Expression(vAdj), global.Kiwi.Operator.Le, maxW, global.Kiwi.Strength.required));
+      solver.addConstraint(new global.Kiwi.Constraint(new global.Kiwi.Expression(vGap), global.Kiwi.Operator.Eq, 0, global.Kiwi.Strength.strong));
+      solver.addConstraint(new global.Kiwi.Constraint(new global.Kiwi.Expression(vAdj), global.Kiwi.Operator.Eq, neighborW, global.Kiwi.Strength.medium));
+      solver.updateVariables();
+      const solvedAdj = Math.round(vAdj.value());
+      if (solvedAdj > neighborW && solvedAdj <= maxW) {
+        return { newNeighborW: solvedAdj, expandMm: solvedAdj - neighborW, remainingGapW: Math.max(0, total - solvedAdj) };
+      }
+    } catch (_e) {
+      return null;
+    }
+    return null;
+  }
+
   function toClosedRing(pts) {
     const ring = pts.map((p) => [p.x, p.y]);
     if (ring.length >= 3) {
@@ -315,6 +339,33 @@
       }
     }
 
+    let kiwiExpand = null;
+    if (w >= 25 && w <= 180) {
+      const wall = (project.walls || []).find((wl) => wl.id === gap.wallId);
+      const G = global.ADekoGeometry;
+      if (wall && G && typeof G.wallMetrics === 'function') {
+        const wm = G.wallMetrics(wall);
+        const halfT = (wall.thickness || 150) / 2;
+        const ix1 = wall.x1 + wm.nx * halfT;
+        const iy1 = wall.y1 + wm.ny * halfT;
+        const tierMods = wallMods.filter((nm) => {
+          if (G.getModuleTier && G.getModuleTier(nm) !== gap.tier) return false;
+          if (/oven|fridge|hood|sink|hob|dw|wash|app_/i.test(nm.code || '')) return false;
+          const along = (nm.x - ix1) * wm.tx + (nm.y - iy1) * wm.ty;
+          const nStart = along - (nm.w || 0) / 2;
+          const nEnd = along + (nm.w || 0) / 2;
+          return Math.abs(nEnd - gap.startMm) <= 30 || Math.abs(gap.endMm - nStart) <= 30;
+        });
+        for (const nm of tierMods) {
+          const exp = solveCassowaryExpand(nm.w, nm.maxW || 1200, w);
+          if (exp && exp.expandMm >= 20) {
+            kiwiExpand = { neighborId: nm.id, neighborCode: nm.code, ...exp };
+            break;
+          }
+        }
+      }
+    }
+
     const cmStr = (w / 10).toFixed(1).replace(/\.0$/, '');
     const bottleW = kiwiFlex ? 200 : Math.min(300, Math.max(150, w));
     const baseCat = gap.tier === 'upper' ? 'wall_1d_45' : (gap.tier === 'tall' ? 'tall_pantry_60' : 'base_1d_45');
@@ -420,13 +471,20 @@
       },
       {
         key: 'eco',
-        badge: 'Ekonomik',
-        title: `10. Hemzemin Kör Kapama / Gölge Derzli Bitiş (${cmStr} cm)`,
-        desc: 'Mevcut dolaplara dokunmadan baza ve tezgâhla sıfır toleranslı bitiş parçası.',
-        gainLiters: 0,
-        estPriceTl: Math.round(180 + (w * h) / 1200),
-        score: w < 80 ? 97 : 72,
-        action: { type: 'filler', gap }
+        badge: kiwiExpand ? 'Sıfır Kör Kapama ★' : 'Ekonomik',
+        title: kiwiExpand
+          ? `10. Sıfır Kör Kapama · ${kiwiExpand.neighborCode} +${(kiwiExpand.expandMm / 10).toFixed(1)} cm Esnet`
+          : `10. Hemzemin Kör Kapama / Gölge Derzli Bitiş (${cmStr} cm)`,
+        desc: kiwiExpand
+          ? `Kiwi.js kısıt çözücü komşu ${kiwiExpand.neighborCode} dolabını ${(kiwiExpand.expandMm / 10).toFixed(1)} cm genişleterek kör kapamasız sıfır boşluk sağlar.`
+          : 'Mevcut dolaplara dokunmadan baza ve tezgâhla sıfır toleranslı bitiş parçası.',
+        gainLiters: kiwiExpand ? liters(kiwiExpand.expandMm, d, h) : 0,
+        estPriceTl: kiwiExpand ? Math.round(kiwiExpand.expandMm * 2.5) : Math.round(180 + (w * h) / 1200),
+        score: kiwiExpand && w < 120 ? 99 : (w < 80 ? 97 : 72),
+        recommended: !!kiwiExpand && w < 120 && !ergo.mepHit,
+        action: kiwiExpand
+          ? { type: 'kiwi_expand', neighborId: kiwiExpand.neighborId, expandMm: kiwiExpand.expandMm, gap }
+          : { type: 'filler', gap }
       }
     ];
 
@@ -497,6 +555,29 @@
     return false;
   }
 
+  function trimModuleToFit(proj, m, wm, ix1, iy1, gap, minW) {
+    if (!wouldCollide(proj, m)) return true;
+    const origW = gap.widthMm;
+    const floorW = Math.max(18, minW || 18);
+    if (origW <= floorW) return false;
+    const tryInterval = (s, e) => {
+      const nw = Math.round(e - s);
+      if (nw < floorW) return false;
+      const c = (s + e) / 2;
+      m.w = nw;
+      m.x = Math.round(ix1 + wm.tx * c);
+      m.y = Math.round(iy1 + wm.ty * c);
+      return !wouldCollide(proj, m);
+    };
+    const maxTrim = Math.min(140, Math.floor(origW - floorW));
+    for (let t = 2; t <= maxTrim; t += (t < 20 ? 2 : 6)) {
+      if (tryInterval(gap.startMm + t, gap.endMm)) return true;
+      if (tryInterval(gap.startMm, gap.endMm - t)) return true;
+      if (tryInterval(gap.startMm + t / 2, gap.endMm - t / 2)) return true;
+    }
+    return false;
+  }
+
   function applyScenarioIntoProject(proj, finding, scenarioKey) {
     if (!proj || !finding) return null;
     const sc = (finding.scenarios || []).find((x) => x.key === scenarioKey);
@@ -505,6 +586,33 @@
     const G = global.ADekoGeometry;
     const W = global.ADekoWizards;
     if (!G || !W) return null;
+
+    if (act.type === 'kiwi_expand') {
+      const gap = act.gap;
+      const wall = (proj.walls || []).find((w) => w.id === gap.wallId);
+      const nm = (proj.modules || []).find((x) => x.id === act.neighborId);
+      if (!wall || !nm) return null;
+      const wm = G.wallMetrics(wall);
+      const halfT = (wall.thickness || 150) / 2;
+      const ix1 = wall.x1 + wm.nx * halfT;
+      const iy1 = wall.y1 + wm.ny * halfT;
+      const oldW = nm.w;
+      const oldX = nm.x;
+      const oldY = nm.y;
+      const along = (oldX - ix1) * wm.tx + (oldY - iy1) * wm.ty;
+      const gapCenter = (gap.startMm + gap.endMm) / 2;
+      const dir = gapCenter > along ? 1 : -1;
+      for (let exp = act.expandMm; exp >= 15; exp -= 5) {
+        nm.w = oldW + exp;
+        nm.x = Math.round(oldX + wm.tx * (exp / 2) * dir);
+        nm.y = Math.round(oldY + wm.ty * (exp / 2) * dir);
+        if (!wouldCollide(proj, nm, [nm.id])) {
+          return { mod: nm, sc };
+        }
+      }
+      nm.w = oldW; nm.x = oldX; nm.y = oldY;
+      return null;
+    }
 
     if (act.type === 'filler' || act.type === 'shelf_niche') {
       const gap = act.gap;
@@ -528,7 +636,7 @@
         m.name = act.label || sc.title;
         m.openShelf = true;
       }
-      if (wouldCollide(proj, m)) return null;
+      if (!trimModuleToFit(proj, m, wm, ix1, iy1, gap, act.type === 'shelf_niche' ? 60 : 18)) return null;
       proj.modules.push(m);
       return { mod: m, sc };
     }
@@ -597,7 +705,7 @@
         }
       }
 
-      if (wouldCollide(proj, m)) return null;
+      if (!trimModuleToFit(proj, m, wm, ix1, iy1, act.gap, Math.min(m.w, 120))) return null;
       proj.modules.push(m);
       return { mod: m, sc };
     }
@@ -847,6 +955,7 @@
     openAdvisorDialog,
     attachLive,
     solveCassowaryFlex,
+    solveCassowaryExpand,
     isAiEnabled,
     setAiEnabled
   };
