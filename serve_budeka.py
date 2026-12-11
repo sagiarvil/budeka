@@ -159,7 +159,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             return str(ROOT/'vendor'/'three-pro-bundle.js')
         return super().translate_path(path)
     def end_headers(self):
-        self.send_header('Cache-Control','no-cache')
+        self.send_header('Cache-Control','no-cache, must-revalidate')
         super().end_headers()
 
 def https_origin(value):
