@@ -2544,6 +2544,59 @@
         }
         body.append(tierRow);
 
+        // Hızlı CM Kapama Oluşturucu (Doğrudan santim girip mıknatısla yerleştir)
+        const quickCard = el('div', 'pro-callout-card');
+        quickCard.style.margin = '10px 0';
+        const qTitle = el('strong', '', 'Özel Santim (CM) ile Hızlı Kapama Oluştur');
+        const qRow = el('div', 'pro-btn-row');
+        qRow.style.marginTop = '8px';
+        const mkCmIn = (lbl, val) => {
+          const w = el('label', 'prop-field');
+          w.style.cssText = 'flex:1;min-width:85px;';
+          w.append(el('span', '', lbl));
+          const inp = el('input', 'studio-search');
+          inp.type = 'number';
+          inp.step = '0.5';
+          inp.min = '1.6';
+          inp.value = String(val);
+          w.append(inp);
+          return { w, inp };
+        };
+        const defZ = activeTier === 'upper' ? 145 : 10;
+        const defH = activeTier === 'tall' ? 207 : 72;
+        const inW = mkCmIn('En (cm)', 10);
+        const inD = mkCmIn('Derinlik (cm)', activeTier === 'upper' ? 34 : 58);
+        const inH = mkCmIn('Boy (cm)', defH);
+        const inZ = mkCmIn('Kot Z (cm)', defZ);
+        const placeCmBtn = el('button', 'studio-primary', '+ CM Kapama Yerleştir');
+        placeCmBtn.type = 'button';
+        placeCmBtn.addEventListener('click', () => {
+          const wMm = Math.max(16, Math.round(Number(inW.inp.value || 10) * 10));
+          const dMm = Math.max(16, Math.round(Number(inD.inp.value || 58) * 10));
+          const hMm = Math.max(16, Math.round(Number(inH.inp.value || 72) * 10));
+          const zMm = Math.max(0, Math.round(Number(inZ.inp.value || 0) * 10));
+          const fillerCatId = activeTier === 'upper' ? 'filler_wall' : (activeTier === 'tall' ? 'filler_tall' : 'filler_base');
+          const placed = store.addModuleFromCatalog(fillerCatId);
+          if (placed) {
+            store.mutate((proj) => {
+              const m = (proj.modules || []).find((x) => x.id === placed.id);
+              if (m) {
+                m.w = wMm;
+                m.d = dMm;
+                m.h = hMm;
+                m.z = zMm;
+                m.name = `Kör Kapama (${(wMm / 10).toFixed(1)}×${(dMm / 10).toFixed(1)}×${(hMm / 10).toFixed(1)} cm)`;
+                global.ADekoGeometry?.snapModule?.(m, proj, { wallThreshold: 360, moduleThreshold: 150 });
+              }
+            });
+            app.toast(`${(wMm / 10).toFixed(1)} cm kapama mıknatısla yerleştirildi.`);
+            renderBody();
+          }
+        });
+        qRow.append(inW.w, inD.w, inH.w, inZ.w, placeCmBtn);
+        quickCard.append(qTitle, qRow);
+        body.append(quickCard);
+
         const walls = store.project.walls || [];
         const orderedWalls = targetWallId
           ? [...walls.filter((w) => w.id === targetWallId), ...walls.filter((w) => w.id !== targetWallId)]

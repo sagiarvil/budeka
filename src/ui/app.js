@@ -1234,6 +1234,9 @@
           rightOffMm = Math.round((wm.len - (along + entity.w / 2)) * 10) / 10;
         }
         const freeMin = (entity.isFiller || entity.category === 'custom') ? 16 : null;
+        const wCm = Math.round((entity.w / 10) * 10) / 10;
+        const dCm = Math.round((entity.d / 10) * 10) / 10;
+        const hCm = Math.round((entity.h / 10) * 10) / 10;
         html += `
           <div class="prop-section">
             <div class="prop-section-title">Seçili Modül · ${escHtml(entity.code)}</div>
@@ -1241,6 +1244,16 @@
               <label>Modül Adı</label>
               <input id="prop-mod-name" value="${escHtml(entity.name)}" />
             </div>
+            <div class="prop-row" style="background:#eff6ff;padding:6px;border-radius:6px;border:1px solid #bfdbfe;margin-bottom:6px;">
+              <div class="prop-field"><label>En (cm)</label><input id="prop-mod-w-cm" type="number" step="0.5" min="${freeMin ? 1.6 : Math.round((entity.minW || 150) / 10)}" max="${Math.round((entity.maxW || 3200) / 10)}" value="${wCm}" /></div>
+              <div class="prop-field"><label>Derinlik (cm)</label><input id="prop-mod-d-cm" type="number" step="0.5" min="${freeMin ? 1.6 : Math.round((entity.minD || 120) / 10)}" max="${Math.round((entity.maxD || 1300) / 10)}" value="${dCm}" /></div>
+              <div class="prop-field"><label>Boy (cm)</label><input id="prop-mod-h-cm" type="number" step="0.5" min="${freeMin ? 1.6 : Math.round((entity.minH || 250) / 10)}" max="${Math.round((entity.maxH || 2800) / 10)}" value="${hCm}" /></div>
+            </div>
+            ${entity.isFiller ? `
+            <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;">
+              ${[3, 5, 10, 15, 20].map((cm) => `<button type="button" class="btn-sec filler-cm-pill" data-cm="${cm}" style="padding:3px 7px;font-size:11px;">${cm} cm</button>`).join('')}
+              <button type="button" class="btn-primary-cad" id="act-filler-autofit" style="flex:1;padding:4px 8px;font-size:11px;">Mıknatısla Boşluğu Doldur</button>
+            </div>` : ''}
             <div class="prop-row">
               <div class="prop-field"><label>Genişlik W (mm)</label><input id="prop-mod-w" type="number" step="0.1" min="${freeMin || entity.minW || 150}" max="${entity.maxW || 3200}" value="${entity.w}" /></div>
               <div class="prop-field"><label>Derinlik D (mm)</label><input id="prop-mod-d" type="number" step="0.1" min="${freeMin || entity.minD || 120}" max="${entity.maxD || 1300}" value="${entity.d}" /></div>
@@ -1457,6 +1470,50 @@
         bindNum('prop-mod-w', 'w');
         bindNum('prop-mod-d', 'd');
         bindNum('prop-mod-h', 'h');
+        const bindCm = (id, key) => {
+          document.getElementById(id)?.addEventListener('change', (e) => {
+            const cm = Number(e.target.value);
+            if (!Number.isFinite(cm) || cm < 1.6) { e.target.value = Math.round((entity[key] / 10) * 10) / 10; return; }
+            const mm = Math.round(cm * 10);
+            this.store.mutate((p) => {
+              const m = p.modules.find((x) => x.id === entity.id);
+              if (m) {
+                m[key] = mm;
+                if (key === 'w' && m.isFiller && this.store.ui.snapEnabled) {
+                  global.ADekoGeometry.snapModule(m, p, { moduleThreshold: 150 });
+                }
+              }
+            });
+          });
+        };
+        bindCm('prop-mod-w-cm', 'w');
+        bindCm('prop-mod-d-cm', 'd');
+        bindCm('prop-mod-h-cm', 'h');
+        document.querySelectorAll('.filler-cm-pill').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const mm = Math.round(Number(btn.dataset.cm) * 10);
+            this.store.mutate((p) => {
+              const m = p.modules.find((x) => x.id === entity.id);
+              if (m) {
+                m.w = mm;
+                if (this.store.ui.snapEnabled) global.ADekoGeometry.snapModule(m, p, { moduleThreshold: 150 });
+              }
+            });
+            this.toast(`Kapama eni ${btn.dataset.cm} cm olarak ayarlandı`);
+          });
+        });
+        document.getElementById('act-filler-autofit')?.addEventListener('click', () => {
+          let ok = false;
+          let finalW = entity.w;
+          this.store.mutate((p) => {
+            const m = p.modules.find((x) => x.id === entity.id);
+            if (m && global.ADekoGeometry?.autoFitFiller) {
+              ok = global.ADekoGeometry.autoFitFiller(m, p);
+              if (ok) finalW = m.w;
+            }
+          });
+          this.toast(ok ? `Kapama mıknatısla ${(finalW / 10).toFixed(1)} cm boşluğa oturtuldu` : 'Boşluk bulunamadı — duvar yakınında deneyin');
+        });
         bindNum('prop-mod-z', 'z');
         bindNum('prop-mod-doors', 'doorCount');
         bindNum('prop-mod-drawers', 'drawerCount');

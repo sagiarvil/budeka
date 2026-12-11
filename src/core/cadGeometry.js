@@ -140,7 +140,8 @@
   }
 
   function snapModule(mod, project, options) {
-    const opts = Object.assign({ wallThreshold: 260, moduleThreshold: 90, gridStep: 10 }, options || {});
+    const baseModThresh = mod.isFiller ? 150 : 105;
+    const opts = Object.assign({ wallThreshold: 260, moduleThreshold: baseModThresh, gridStep: 10 }, options || {});
     const walls = project.walls || [];
     let bestWall = null;
     let bestDist = Infinity;
@@ -251,12 +252,78 @@
         }
         if (dimSnapped) break;
       }
-      if (!dimSnapped && opts.gridStep > 0) {
-        mod.x = Math.round(mod.x / opts.gridStep) * opts.gridStep;
-        mod.y = Math.round(mod.y / opts.gridStep) * opts.gridStep;
+      if (!dimSnapped) {
+        // Serbest alanda diğer modüllere mıknatıs gibi yapışma (kenar-kenara)
+        const tier = getModuleTier(mod);
+        const mSnap = mod.isFiller ? 140 : 95;
+        let snappedFree = false;
+        for (const other of project.modules || []) {
+          if (other.id === mod.id || other.isDecor || !tiersOverlap(tier, getModuleTier(other))) continue;
+          const rad = ((other.rotDeg || 0) * Math.PI) / 180;
+          const tx = Math.cos(rad), ty = Math.sin(rad);
+          const nx = -ty, ny = tx;
+          const dx = mod.x - other.x, dy = mod.y - other.y;
+          const u = dx * tx + dy * ty;
+          const v = dx * nx + dy * ny;
+          const targetU = other.w / 2 + mod.w / 2;
+          if (Math.abs(v) < Math.max(mod.d, other.d) * 0.75) {
+            if (Math.abs(u - targetU) < mSnap) {
+              mod.rotDeg = other.rotDeg || 0;
+              mod.x = Math.round(other.x + tx * targetU + nx * (mod.d / 2 - other.d / 2));
+              mod.y = Math.round(other.y + ty * targetU + ny * (mod.d / 2 - other.d / 2));
+              snappedFree = true;
+              break;
+            }
+            if (Math.abs(u + targetU) < mSnap) {
+              mod.rotDeg = other.rotDeg || 0;
+              mod.x = Math.round(other.x - tx * targetU + nx * (mod.d / 2 - other.d / 2));
+              mod.y = Math.round(other.y - ty * targetU + ny * (mod.d / 2 - other.d / 2));
+              snappedFree = true;
+              break;
+            }
+          }
+        }
+        if (snappedFree) return true;
+        if (opts.gridStep > 0) {
+          mod.x = Math.round(mod.x / opts.gridStep) * opts.gridStep;
+          mod.y = Math.round(mod.y / opts.gridStep) * opts.gridStep;
+        }
       }
       return dimSnapped;
     }
+  }
+
+  function autoFitFiller(mod, project) {
+    if (!mod || !project) return false;
+    snapModule(mod, project, { wallThreshold: 420, moduleThreshold: 180 });
+    const wall = (project.walls || []).find((w) => w.id === mod.wallId);
+    if (!wall) return false;
+    const m = wallMetrics(wall);
+    const halfT = (wall.thickness || 150) / 2;
+    const ix1 = wall.x1 + m.nx * halfT;
+    const iy1 = wall.y1 + m.ny * halfT;
+    const along = (mod.x - ix1) * m.tx + (mod.y - iy1) * m.ty;
+    const tier = getModuleTier(mod);
+    let leftEdge = 0;
+    let rightEdge = m.len;
+    for (const other of project.modules || []) {
+      if (other.id === mod.id || other.wallId !== wall.id || other.isDecor) continue;
+      if (!tiersOverlap(tier, getModuleTier(other))) continue;
+      const oAlong = (other.x - ix1) * m.tx + (other.y - iy1) * m.ty;
+      const oL = oAlong - other.w / 2;
+      const oR = oAlong + other.w / 2;
+      if (oR <= along + 5 && oR > leftEdge) leftEdge = oR;
+      if (oL >= along - 5 && oL < rightEdge) rightEdge = oL;
+    }
+    const newW = Math.round(rightEdge - leftEdge);
+    if (newW >= 16 && newW <= 1200) {
+      mod.w = newW;
+      const center = (leftEdge + rightEdge) / 2;
+      mod.x = Math.round(ix1 + m.tx * center);
+      mod.y = Math.round(iy1 + m.ty * center);
+      return true;
+    }
+    return false;
   }
 
   function getModuleTier(mod) {
@@ -1148,6 +1215,7 @@
     getModuleAABB,
     pointToSegmentDist,
     snapModule,
+    autoFitFiller,
     computeModuleNotches,
     computeModuleSlopeCut,
     detectIssues,
