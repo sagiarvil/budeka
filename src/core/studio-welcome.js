@@ -58,12 +58,32 @@
 
     const badge = document.createElement('span');
     badge.className = 'bw-badge';
-    badge.textContent = 'BUDEKA NX · CAD/CAM ENTERPRISE';
+    badge.textContent = 'BUDEKA NX ENTERPRISE · CAD/BIM/CAM';
     head.append(brand, badge);
     wrap.appendChild(head);
 
     const bodyWrap = document.createElement('div');
     bodyWrap.className = 'bw-body';
+
+    // 1b. 4-Motorlu Kurumsal Yetenek Şeridi (Simetrik 4x1)
+    const pillars = document.createElement('div');
+    pillars.className = 'bw-pillars';
+    for (const [k, v] of [
+      ['2D / DWG Motoru', 'AutoCAD + 32 Blok + IFC'],
+      ['3D Görselleştirme', 'PBR + Cycles + 360° QR'],
+      ['Mekân Zekâsı', 'Kiwi AI + 10 Çözüm/Boşluk'],
+      ['Fabrika & CAM', 'Giyotin + MPR/CIX/NC']
+    ]) {
+      const pItem = document.createElement('div');
+      pItem.className = 'bw-pillar';
+      const pk = document.createElement('small');
+      pk.textContent = k;
+      const pv = document.createElement('strong');
+      pv.textContent = v;
+      pItem.append(pk, pv);
+      pillars.appendChild(pItem);
+    }
+    bodyWrap.appendChild(pillars);
 
     // 2. Dengeli 2x2 Simetrik Ana Kartlar
     const grid = document.createElement('div');
