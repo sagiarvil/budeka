@@ -160,25 +160,105 @@
               maxGainLiters: 145,
               scenarios: [
                 {
-                  key: 'storage',
+                  key: 'lemans',
                   badge: 'Köşe Kurtarma ★',
-                  title: 'LeMans / L-Köşe Dolabı (90×90 cm)',
-                  desc: 'Ölü L-köşe hacmini döner mekanizma ile tamamen erişilebilir hale getirir.',
+                  title: '1. LeMans Fasulye Mekanizma (90×90)',
+                  desc: 'Ölü L-köşeden dışarı tam açılan 2 katlı döner raf; erişim %100.',
                   gainLiters: 145,
-                  estPriceTl: 6500,
-                  score: 97,
+                  estPriceTl: 6800,
+                  score: 98,
                   recommended: true,
-                  action: { type: 'corner_catalog', catalogId: 'base_corner_l90', cornerPt: { x: p1.x, y: p1.y }, wallId: w1.id }
+                  action: { type: 'corner_catalog', catalogId: 'base_corner_l90', cornerPt: { x: p1.x, y: p1.y }, wallId: w1.id, label: 'LeMans L-Köşe (90×90)' }
                 },
                 {
-                  key: 'aesthetic',
+                  key: 'magic_corner',
+                  badge: 'Tam Çekilir',
+                  title: '2. Sihirli Köşe / Magic Corner (105)',
+                  desc: 'Ön kapakla birlikte arka sepetleri öne çeken raylı sistem.',
+                  gainLiters: 135,
+                  estPriceTl: 6200,
+                  score: 96,
+                  action: { type: 'corner_catalog', catalogId: 'base_blind_105', cornerPt: { x: p1.x, y: p1.y }, wallId: w1.id, label: 'Sihirli Köşe (105 cm)' }
+                },
+                {
+                  key: 'diag_corner',
+                  badge: '45° Çapraz',
+                  title: '3. 45° Çapraz Köşe Dolabı (90×90)',
+                  desc: 'Evye veya ocak yerleşimine uygun geniş köşe tezgâhı sağlar.',
+                  gainLiters: 130,
+                  estPriceTl: 5100,
+                  score: 93,
+                  action: { type: 'corner_catalog', catalogId: 'base_corner_l90', cornerPt: { x: p1.x, y: p1.y }, wallId: w1.id, label: '45° Çapraz Köşe (90×90)' }
+                },
+                {
+                  key: 'lazy_susan',
+                  badge: '360° Döner',
+                  title: '4. 360° Döner Sepetli Köşe (Lazy Susan)',
+                  desc: 'Tencere ve küçük ev aletleri için 2 katlı 360° döner mekanizma.',
+                  gainLiters: 125,
+                  estPriceTl: 4600,
+                  score: 91,
+                  action: { type: 'corner_catalog', catalogId: 'base_corner_l90', cornerPt: { x: p1.x, y: p1.y }, wallId: w1.id, label: '360° Döner Köşe (90×90)' }
+                },
+                {
+                  key: 'space_corner',
+                  badge: 'Ergonomi',
+                  title: '5. Space Corner Köşe Çekmece Kulesi',
+                  desc: 'Eğilmeden tam açılır 3 katlı V-profil köşe çekmeceleri.',
+                  gainLiters: 120,
+                  estPriceTl: 7400,
+                  score: 94,
+                  action: { type: 'corner_catalog', catalogId: 'base_corner_l90', cornerPt: { x: p1.x, y: p1.y }, wallId: w1.id, drawers: 3, label: 'Space Corner Çekmece (90×90)' }
+                },
+                {
+                  key: 'blind_drawer',
                   badge: 'Kör Köşe',
-                  title: 'Kör Köşe + Çekmece (105 cm)',
-                  desc: 'Düz kapak düzenini bozmadan köşe derinliğini değerlendirir.',
+                  title: '6. Kör Köşe + Çekmeceli Modül (105)',
+                  desc: 'Düz kapak çizgisini bozmadan yan çekmeceli derin köşe çözümü.',
                   gainLiters: 95,
                   estPriceTl: 4400,
                   score: 88,
-                  action: { type: 'corner_catalog', catalogId: 'base_blind_105', cornerPt: { x: p1.x, y: p1.y }, wallId: w1.id }
+                  action: { type: 'corner_catalog', catalogId: 'base_blind_105', cornerPt: { x: p1.x, y: p1.y }, wallId: w1.id, drawers: 1, label: 'Kör Köşe + Çekmece (105)' }
+                },
+                {
+                  key: 'appliance_garage',
+                  badge: 'Tezgâh Üstü',
+                  title: '7. Köşe Kahve & Cihaz Garajı (Z:85)',
+                  desc: 'Köşe tezgâh üstünde kahve makinesi/tost gizleyen kepenkli niş.',
+                  gainLiters: 85,
+                  estPriceTl: 3900,
+                  score: 89,
+                  action: { type: 'corner_catalog', catalogId: 'wall_corner_60', cornerPt: { x: p1.x, y: p1.y }, wallId: w1.id, zMm: 850, hMm: 600, label: 'Köşe Cihaz Garajı (60×60)' }
+                },
+                {
+                  key: 'corner_open_shelf',
+                  badge: 'Mimari',
+                  title: '8. Köşe LED Açık Vitrin / Kitaplık',
+                  desc: 'Köşeyi hafifleten açık dekoratif raf ve sıcak LED aydınlatma.',
+                  gainLiters: 75,
+                  estPriceTl: 2800,
+                  score: 86,
+                  action: { type: 'corner_catalog', catalogId: 'base_corner_l90', cornerPt: { x: p1.x, y: p1.y }, wallId: w1.id, openShelf: true, doors: 0, shelves: 2, label: 'Köşe Açık Vitrin (90×90)' }
+                },
+                {
+                  key: 'corner_mep_shaft',
+                  badge: 'Tesisat Dostu',
+                  title: '9. Köşe Tesisat / Kolon Servis Şaftı',
+                  desc: 'Köşedeki boru ve vanaları gizleyen arkalıksız müdahale kapağı.',
+                  gainLiters: 40,
+                  estPriceTl: 1650,
+                  score: 84,
+                  action: { type: 'corner_catalog', catalogId: 'base_blind_105', cornerPt: { x: p1.x, y: p1.y }, wallId: w1.id, label: 'Köşe Tesisat Servis Kabini' }
+                },
+                {
+                  key: 'eco_corner_filler',
+                  badge: 'Ekonomik',
+                  title: '10. Köşe Kör Kapama + Kulp Payı (5 cm)',
+                  desc: 'İki duvar dolabının kulplarının çarpmasını önleyen hemzemin bitiş.',
+                  gainLiters: 0,
+                  estPriceTl: 420,
+                  score: 75,
+                  action: { type: 'filler', gap: { wallId: w1.id, wallName: w1.name || w1.id, tier: 'base', startMm: 0, endMm: 100, widthMm: 100, dMm: 580, hMm: 720, zMm: 100 } }
                 }
               ]
             });
@@ -196,21 +276,6 @@
     const wall = (project.walls || []).find((x) => x.id === gap.wallId);
     const ergo = checkErgonomics(project, wall, gap);
     const liters = (ww, dd, hh) => Math.max(0, Math.round((ww * dd * hh) / 1e6));
-    const scenarios = [];
-
-    // 1. Ekonomik Kapama
-    scenarios.push({
-      key: 'eco',
-      badge: 'Ekonomik',
-      title: `${(w / 10).toFixed(1)} cm Kör Kapama`,
-      desc: 'Mevcut dolaplara dokunmadan tam ölçülü bitiş parçası yerleştirir.',
-      gainLiters: 0,
-      estPriceTl: Math.round(180 + (w * h) / 1200),
-      score: w < 140 ? 96 : 72,
-      action: { type: 'filler', gap }
-    });
-
-    // 2. Maksimum Depolama (AI + Cassowary)
     const wallMods = (project.modules || []).filter((m) => m.wallId === gap.wallId && !m.isFiller && !m.isDecor);
     let kiwiFlex = null;
     if (gap.tier === 'base' && w >= 140 && w < 200) {
@@ -223,64 +288,120 @@
       }
     }
 
-    if (gap.tier === 'base' && (w >= 200 || kiwiFlex)) {
-      const targetW = kiwiFlex ? 200 : Math.min(300, w);
-      scenarios.push({
-        key: 'storage',
-        badge: kiwiFlex ? 'AI + Kiwi Çözdü ★' : 'Maks. Depolama ★',
-        title: kiwiFlex
-          ? `Raylı Şişelik (20 cm) · ${kiwiFlex.neighborCode} -${(kiwiFlex.shrinkMm / 10).toFixed(1)} cm`
-          : `Raylı Şişelik / Baharatlık (${(targetW / 10).toFixed(0)} cm)`,
-        desc: (kiwiFlex
-          ? `Cassowary kısıt çözücü komşu ${kiwiFlex.neighborCode} modülünü ${(kiwiFlex.shrinkMm / 10).toFixed(1)} cm daraltıp 20 cm raylı şişelik kazandırır.`
-          : 'Kör kapama yerine tam çekilebilir raylı şişelik/yağlık ile ölü alanı aktif depolamaya çevirir.') + (ergo.tightPassage ? ' (Not: Karşı geçiş dar)' : ''),
-        gainLiters: liters(targetW, d, h),
-        estPriceTl: 1850,
-        score: ergo.tightPassage ? 84 : 98,
-        recommended: !ergo.mepHit && !ergo.tightPassage,
-        action: { type: 'catalog', catalogId: 'base_bottle_20', customW: targetW, gap, kiwiFlex }
-      });
-    } else if (w >= 300 && w < 450) {
-      const catId = gap.tier === 'upper' ? 'wall_open_30' : 'base_1d_45';
-      scenarios.push({
-        key: 'storage',
-        badge: 'Maks. Depolama ★',
-        title: `${gap.tier === 'upper' ? 'Açık Raf / Baharatlık' : 'Dar Kapaklı Dolap'} (${(w / 10).toFixed(0)} cm)`,
-        desc: 'Boşluğu özel ölçülü kullanılabilir kapaklı/raflı modül ile değerlendirir.' + (ergo.mepHit ? ` (Tesisat: ${ergo.mepHit} uyarısı)` : ''),
-        gainLiters: liters(w, d, h),
-        estPriceTl: 2650,
-        score: ergo.mepHit ? 78 : 94,
-        recommended: !ergo.mepHit && !ergo.tightPassage,
-        action: { type: 'catalog', catalogId: catId, customW: w, gap }
-      });
-    } else if (w >= 450) {
-      const catId = gap.tier === 'upper' ? 'wall_1d_45' : (gap.tier === 'tall' ? 'tall_pantry_60' : 'base_1d_45');
-      scenarios.push({
-        key: 'storage',
-        badge: 'Maks. Depolama ★',
-        title: `Tam Modül Yerleştir (${(Math.min(600, w) / 10).toFixed(0)} cm)`,
-        desc: 'Standart modül sığacak kadar geniş alan mevcut; doğrudan tam dolap ekler.',
-        gainLiters: liters(Math.min(600, w), d, h),
-        estPriceTl: 4100,
-        score: ergo.mepHit ? 80 : 97,
-        recommended: !ergo.mepHit && !ergo.tightPassage,
-        action: { type: 'catalog', catalogId: catId, customW: Math.min(600, w), gap }
-      });
-    }
+    const cmStr = (w / 10).toFixed(1).replace(/\.0$/, '');
+    const bottleW = kiwiFlex ? 200 : Math.min(300, Math.max(150, w));
+    const baseCat = gap.tier === 'upper' ? 'wall_1d_45' : (gap.tier === 'tall' ? 'tall_pantry_60' : 'base_1d_45');
 
-    // 3. Mimari / Dik Tepsi veya Açık Niş (MEP veya dar geçişte otomatik öne çıkar)
-    const preferOpen = !!ergo.mepHit || ergo.tightPassage || scenarios.length === 1;
-    scenarios.push({
-      key: 'aesthetic',
-      badge: ergo.mepHit ? 'Tesisat Dostu ★' : (ergo.tightPassage ? 'Dar Geçiş Uygun ★' : 'Mimari'),
-      title: w < 180 ? `Dik Tepsi / Havlu Nişi (${(w / 10).toFixed(1)} cm)` : `Açık Dekoratif Raf (${(w / 10).toFixed(1)} cm)`,
-      desc: (ergo.mepHit ? `Bu bölgede ${ergo.mepHit} tesisatı var; ` : '') + 'Kapak çarpma riski sıfırdır; fırın tepsisi, kesme tahtası veya dekoratif niş olarak kullanılır.',
-      gainLiters: Math.round(liters(w, d, h) * 0.7),
-      estPriceTl: Math.round(750 + w * 2),
-      score: preferOpen ? 95 : 85,
-      recommended: preferOpen,
-      action: { type: 'shelf_niche', gap }
-    });
+    const scenarios = [
+      {
+        key: 'bottle_pullout',
+        badge: kiwiFlex ? 'AI + Kiwi Çözdü ★' : (w >= 150 ? 'Maks. Depolama ★' : 'Dar Raylı'),
+        title: kiwiFlex
+          ? `1. Raylı Şişelik (20 cm) · ${kiwiFlex.neighborCode} -${(kiwiFlex.shrinkMm / 10).toFixed(1)} cm`
+          : `1. Raylı Şişelik / Baharatlık (${(bottleW / 10).toFixed(0)} cm)`,
+        desc: kiwiFlex
+          ? `Kiwi Cassowary çözücü komşu ${kiwiFlex.neighborCode} dolabını ${(kiwiFlex.shrinkMm / 10).toFixed(1)} cm daraltıp 20 cm raylı şişelik kazandırır.`
+          : 'Tam çekilebilir raylı yağlık, sosluk ve baharatlık ile ölü aralığı aktif depolamaya çevirir.',
+        gainLiters: liters(bottleW, d, h),
+        estPriceTl: 1850,
+        score: w >= 150 || kiwiFlex ? 98 : 80,
+        recommended: !ergo.mepHit && !ergo.tightPassage && (w >= 150 || !!kiwiFlex),
+        action: { type: 'catalog', catalogId: 'base_bottle_20', customW: bottleW, gap, kiwiFlex }
+      },
+      {
+        key: 'tray_divider',
+        badge: 'Sıfır Çarpma ★',
+        title: `2. Dik Tepsi & Kesme Tahtası Bölmesi (${cmStr} cm)`,
+        desc: 'Fırın tepsileri, ızgaralar ve kesme tahtaları için dikey bölmeli kapaklı/açık niş.',
+        gainLiters: Math.round(liters(w, d, h) * 0.85),
+        estPriceTl: Math.round(890 + w * 2.2),
+        score: w < 180 ? 95 : 88,
+        recommended: !ergo.mepHit && w < 150 && !kiwiFlex,
+        action: { type: 'catalog', catalogId: baseCat, customW: Math.max(80, w), gap, dividers: 2, shelves: 0, doors: w >= 120 ? 1 : 0, label: `Dik Tepsi Bölmesi (${cmStr} cm)` }
+      },
+      {
+        key: 'towel_pullout',
+        badge: 'Evye Yanı',
+        title: `3. Çekilir Havlu & Deterjan Askılığı (${cmStr} cm)`,
+        desc: 'Teleskopik raylı krom askılık ile el havlusu ve temizlik spreylerini gizler.',
+        gainLiters: Math.round(liters(w, d, h) * 0.75),
+        estPriceTl: 1450,
+        score: 90,
+        action: { type: 'catalog', catalogId: 'base_bottle_20', customW: Math.max(120, w), gap, label: `Çekilir Havlu Askılığı (${cmStr} cm)` }
+      },
+      {
+        key: 'led_niche',
+        badge: 'Mimari LED',
+        title: `4. LED Aydınlatmalı Açık Niş / Şaraplık (${cmStr} cm)`,
+        desc: 'Kapak çarpma riski sıfırdır; sıcak LED şeritli dekoratif raf veya şarap gözü.',
+        gainLiters: Math.round(liters(w, d, h) * 0.7),
+        estPriceTl: Math.round(1150 + w * 2.5),
+        score: ergo.tightPassage ? 96 : 87,
+        recommended: ergo.tightPassage && !ergo.mepHit,
+        action: { type: 'shelf_niche', gap, label: `LED Açık Niş / Şaraplık (${cmStr} cm)` }
+      },
+      {
+        key: 'slim_cabinet',
+        badge: 'Kapaklı',
+        title: `5. Dar Kapaklı & 3 Raflı Dolap (${cmStr} cm)`,
+        desc: 'Boşluğu özel ölçülü menteşeli kapak ve ayarlanabilir 3 iç rafla değerlendirir.',
+        gainLiters: liters(w, d, h),
+        estPriceTl: Math.round(1950 + w * 3),
+        score: w >= 250 ? 94 : 78,
+        action: { type: 'catalog', catalogId: baseCat, customW: Math.max(180, w), gap, doors: 1, shelves: 3, label: `Dar Kapaklı Dolap (${cmStr} cm)` }
+      },
+      {
+        key: 'drawer_bank',
+        badge: 'Ergonomi',
+        title: `6. Frenli 3 Çekmeceli Dar Kule (${cmStr} cm)`,
+        desc: 'Eğilmeden erişilen tam açılır tandem raylı dar çekmece bloğu.',
+        gainLiters: Math.round(liters(w, d, h) * 0.92),
+        estPriceTl: Math.round(2850 + w * 3.5),
+        score: w >= 300 ? 96 : 74,
+        action: { type: 'catalog', catalogId: 'base_3dr_60', customW: Math.max(250, w), gap, drawers: 3, doors: 0, label: `Dar Çekmece Kulesi (${cmStr} cm)` }
+      },
+      {
+        key: 'appliance_niche',
+        badge: 'Cihaz Nişi',
+        title: `7. Şarap Soğutucu / Kahve / Mikrodalga Nişi`,
+        desc: 'Tezgâh altı veya üstü elektrik beslemeli özel cihaz veya kahve istasyonu yuvası.',
+        gainLiters: Math.round(liters(w, d, h) * 0.8),
+        estPriceTl: 2400,
+        score: w >= 300 ? 91 : 70,
+        action: { type: 'catalog', catalogId: baseCat, customW: Math.max(300, Math.min(600, w)), gap, openShelf: true, doors: 0, shelves: 1, label: `Cihaz & Kahve Nişi (${cmStr} cm)` }
+      },
+      {
+        key: 'waste_pullout',
+        badge: 'Hijyen',
+        title: `8. Ayrıştırılmış Atık & Geri Dönüşüm Ünitesi`,
+        desc: 'Raylı çift kovalı çöp + temizlik tableti organizatörü.',
+        gainLiters: Math.round(liters(w, d, h) * 0.88),
+        estPriceTl: 2350,
+        score: w >= 280 ? 92 : 72,
+        action: { type: 'catalog', catalogId: 'base_1d_45', customW: Math.max(250, w), gap, doors: 1, shelves: 0, label: `Atık & Geri Dönüşüm (${cmStr} cm)` }
+      },
+      {
+        key: 'mep_service',
+        badge: ergo.mepHit ? 'Tesisat Dostu ★' : 'Servis Erişim',
+        title: `9. Tesisat & Vana Müdahale Kabini (Arkalıksız)`,
+        desc: (ergo.mepHit ? `Bölgede ${ergo.mepHit} tespit edildi; ` : '') + 'Vana, priz ve borulara kolay erişim sağlayan sökülebilir servis kabini.',
+        gainLiters: Math.round(liters(w, d, h) * 0.5),
+        estPriceTl: 1250,
+        score: ergo.mepHit ? 99 : 81,
+        recommended: !!ergo.mepHit,
+        action: { type: 'shelf_niche', gap, label: `Tesisat Servis Kabini (${cmStr} cm)` }
+      },
+      {
+        key: 'eco',
+        badge: 'Ekonomik',
+        title: `10. Hemzemin Kör Kapama / Gölge Derzli Bitiş (${cmStr} cm)`,
+        desc: 'Mevcut dolaplara dokunmadan baza ve tezgâhla sıfır toleranslı bitiş parçası.',
+        gainLiters: 0,
+        estPriceTl: Math.round(180 + (w * h) / 1200),
+        score: w < 80 ? 97 : 72,
+        action: { type: 'filler', gap }
+      }
+    ];
 
     return scenarios;
   }
@@ -349,7 +470,7 @@
         store.mutate((proj) => {
           const m = (proj.modules || []).find((x) => x.id === placed.id);
           if (m) {
-            m.name = sc.title;
+            m.name = act.label || sc.title;
             m.openShelf = true;
           }
         });
@@ -364,7 +485,16 @@
       if (placed) {
         store.mutate((proj) => {
           const m = (proj.modules || []).find((x) => x.id === placed.id);
-          if (m) global.ADekoGeometry?.snapModule?.(m, proj, { wallThreshold: 400, moduleThreshold: 150 });
+          if (m) {
+            if (act.label) m.name = act.label;
+            if (act.zMm !== undefined) m.z = act.zMm;
+            if (act.hMm !== undefined) m.h = act.hMm;
+            if (act.drawers !== undefined) m.drawerCount = act.drawers;
+            if (act.doors !== undefined) m.doorCount = act.doors;
+            if (act.shelves !== undefined) m.shelfCount = act.shelves;
+            if (act.openShelf !== undefined) m.openShelf = act.openShelf;
+            global.ADekoGeometry?.snapModule?.(m, proj, { wallThreshold: 400, moduleThreshold: 150 });
+          }
         });
         app?.toast?.(`${sc.title} köşe noktasına yerleştirildi!`);
         return true;
@@ -408,6 +538,12 @@
             m.z = act.gap.zMm;
             m.h = act.gap.hMm;
             m.d = act.gap.dMm;
+            if (act.label) m.name = act.label;
+            if (act.dividers !== undefined) m.dividerCount = act.dividers;
+            if (act.shelves !== undefined) m.shelfCount = act.shelves;
+            if (act.doors !== undefined) m.doorCount = act.doors;
+            if (act.drawers !== undefined) m.drawerCount = act.drawers;
+            if (act.openShelf !== undefined) m.openShelf = act.openShelf;
             m.wallId = wall.id;
             m.rotDeg = wm.angleDeg;
             global.ADekoGeometry.snapModule(m, proj, { wallThreshold: 360, moduleThreshold: 150 });
