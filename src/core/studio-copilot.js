@@ -10,38 +10,54 @@
 
   function autoAlignUppersFromBase(store) {
     const p = store.project;
-    if (!p || !global.ADekoGeometry) return 0;
-    const baseMods = (p.modules || []).filter((m) => m.category === 'base' && m.wallId && !m.isFiller && !m.corner);
-    const existingUppers = (p.modules || []).filter((m) => (m.z || 0) >= 1200 && m.wallId);
+    if (!p || !global.ADekoGeometry || !global.ADekoWizards) return 0;
+    const G = global.ADekoGeometry;
+    const W = global.ADekoWizards;
     let added = 0;
 
-    for (const bm of baseMods) {
-      const hasUpperAbove = existingUppers.some(
-        (u) => u.wallId === bm.wallId && Math.hypot(u.x - bm.x, u.y - bm.y) < Math.max(bm.w, u.w) * 0.55
-      );
-      if (hasUpperAbove) continue;
-
-      const isOven = bm.id.includes('oven') || String(bm.code || '').includes('FR');
-      const isSink = bm.id.includes('sink') || String(bm.code || '').includes('EV');
-      const catId = isOven ? 'app_hood_60' : (bm.w >= 750 ? 'wall_2d_80' : 'wall_1d_45');
-
-      const placed = store.addModuleFromCatalog(catId, bm.x, bm.y);
-      if (placed) {
-        store.mutate((proj) => {
-          const m = (proj.modules || []).find((x) => x.id === placed.id);
-          if (m) {
-            m.w = Math.min(m.maxW || 1200, Math.max(m.minW || 300, bm.w));
-            m.z = isOven ? 1500 : 1450;
-            m.wallId = bm.wallId;
-            m.rotDeg = bm.rotDeg;
-            if (isSink) m.name = `Bulaşıklık Üst Dolap (${Math.round(m.w / 10)} cm)`;
-            global.ADekoGeometry.snapModule(m, proj, { wallThreshold: 360, moduleThreshold: 120 });
-          }
-        });
-        existingUppers.push(placed);
-        added++;
+    const overlaps = (proj, cand) => {
+      const ca = G.getModuleAABB(cand);
+      const cz0 = cand.z || 0, cz1 = cz0 + (cand.h || 720);
+      for (const other of proj.modules || []) {
+        if (other.isDecor) continue;
+        if (global.BudekaPlacement) {
+          if (global.BudekaPlacement.overlap(cand, other)) return true;
+        } else {
+          const oz0 = other.z || 0, oz1 = oz0 + (other.h || 720);
+          if (Math.min(cz1, oz1) - Math.max(cz0, oz0) <= 25) continue;
+          const oa = G.getModuleAABB(other);
+          if (Math.min(ca.maxX, oa.maxX) - Math.max(ca.minX, oa.minX) > 15 &&
+              Math.min(ca.maxY, oa.maxY) - Math.max(ca.minY, oa.minY) > 15) return true;
+        }
       }
-    }
+      return false;
+    };
+
+    store.mutate((proj) => {
+      const baseMods = (proj.modules || []).filter((m) => m.category === 'base' && m.wallId && !m.isFiller && !m.corner);
+      for (const bm of baseMods) {
+        const hasUpperAbove = (proj.modules || []).some(
+          (u) => !u.isDecor && (u.z || 0) >= 1200 && u.wallId === bm.wallId && Math.hypot(u.x - bm.x, u.y - bm.y) < Math.max(bm.w, u.w) * 0.55
+        );
+        if (hasUpperAbove) continue;
+
+        const isOven = bm.id.includes('oven') || String(bm.code || '').includes('FR');
+        const isSink = bm.id.includes('sink') || String(bm.code || '').includes('EV');
+        const catId = isOven ? 'app_hood_60' : (bm.w >= 750 ? 'wall_2d_80' : 'wall_1d_45');
+
+        const m = W.createModuleFromCatalog(catId, { x: bm.x, y: bm.y });
+        if (!m) continue;
+        m.w = Math.min(m.maxW || 1200, Math.max(m.minW || 300, bm.w));
+        m.z = isOven ? 1500 : 1450;
+        m.wallId = bm.wallId;
+        m.rotDeg = bm.rotDeg;
+        if (isSink) m.name = `Bulaşıklık Üst Dolap (${Math.round(m.w / 10)} cm)`;
+        if (!overlaps(proj, m)) {
+          proj.modules.push(m);
+          added++;
+        }
+      }
+    }, { reason: 'copilot_align_uppers' });
     return added;
   }
 

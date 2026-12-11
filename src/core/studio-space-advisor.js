@@ -437,9 +437,10 @@
     const p = project || {};
     const S = global.BudekaProSuite;
     const walls = p.walls || [];
+    const nonDecorMods = (p.modules || []).filter((m) => !m.isDecor);
     const findings = [];
 
-    if (S && typeof S.findWallGaps === 'function') {
+    if (nonDecorMods.length > 0 && S && typeof S.findWallGaps === 'function') {
       for (const w of walls) {
         for (const tier of ['base', 'upper', 'tall']) {
           const gaps = S.findWallGaps(p, w.id, { tier, minWidthMm: 30, maxWidthMm: 750 });
@@ -461,9 +462,8 @@
           }
         }
       }
+      for (const c of detectCornerOpportunities(p)) findings.push(c);
     }
-
-    for (const c of detectCornerOpportunities(p)) findings.push(c);
 
     const freeAreaM2 = computeRoomFreeArea(p);
     const totalRecoverableLiters = findings.reduce((s, f) => s + (f.maxGainLiters || 0), 0);
@@ -475,111 +475,147 @@
     };
   }
 
-  function applyScenario(store, app, finding, scenarioKey) {
-    if (!store || !finding) return false;
+  function wouldCollide(proj, candidate, ignoreIds) {
+    const G = global.ADekoGeometry;
+    if (!G || !candidate) return false;
+    const ca = G.getModuleAABB(candidate);
+    const cz0 = candidate.z || 0, cz1 = cz0 + (candidate.h || 720);
+    for (const other of proj.modules || []) {
+      if (other.id === candidate.id || other.isDecor) continue;
+      if (ignoreIds && ignoreIds.has(other.id)) continue;
+      if (global.BudekaPlacement) {
+        if (global.BudekaPlacement.overlap(candidate, other)) return true;
+      } else {
+        const oz0 = other.z || 0, oz1 = oz0 + (other.h || 720);
+        if (Math.min(cz1, oz1) - Math.max(cz0, oz0) <= 25) continue;
+        const oa = G.getModuleAABB(other);
+        const ox = Math.min(ca.maxX, oa.maxX) - Math.max(ca.minX, oa.minX);
+        const oy = Math.min(ca.maxY, oa.maxY) - Math.max(ca.minY, oa.minY);
+        if (ox > 15 && oy > 15) return true;
+      }
+    }
+    return false;
+  }
+
+  function applyScenarioIntoProject(proj, finding, scenarioKey) {
+    if (!proj || !finding) return null;
     const sc = (finding.scenarios || []).find((x) => x.key === scenarioKey);
-    if (!sc) return false;
+    if (!sc) return null;
     const act = sc.action;
-    const S = global.BudekaProSuite;
+    const G = global.ADekoGeometry;
+    const W = global.ADekoWizards;
+    if (!G || !W) return null;
 
-    if (act.type === 'filler' && S?.fillWallGapWithPanel) {
-      const placed = S.fillWallGapWithPanel(store, act.gap);
-      if (placed) {
-        app?.toast?.(`${finding.wallName}: ${sc.title} yerleştirildi`);
-        return true;
-      }
-      return false;
-    }
-
-    if (act.type === 'shelf_niche' && S?.fillWallGapWithPanel) {
-      const placed = S.fillWallGapWithPanel(store, act.gap);
-      if (placed) {
-        store.mutate((proj) => {
-          const m = (proj.modules || []).find((x) => x.id === placed.id);
-          if (m) {
-            m.name = act.label || sc.title;
-            m.openShelf = true;
-          }
-        });
-        app?.toast?.(`${finding.wallName}: ${sc.title} eklendi`);
-        return true;
-      }
-      return false;
-    }
-
-    if (act.type === 'corner_catalog') {
-      const placed = store.addModuleFromCatalog(act.catalogId, act.cornerPt.x, act.cornerPt.y);
-      if (placed) {
-        store.mutate((proj) => {
-          const m = (proj.modules || []).find((x) => x.id === placed.id);
-          if (m) {
-            if (act.label) m.name = act.label;
-            if (act.zMm !== undefined) m.z = act.zMm;
-            if (act.hMm !== undefined) m.h = act.hMm;
-            if (act.drawers !== undefined) m.drawerCount = act.drawers;
-            if (act.doors !== undefined) m.doorCount = act.doors;
-            if (act.shelves !== undefined) m.shelfCount = act.shelves;
-            if (act.openShelf !== undefined) m.openShelf = act.openShelf;
-            global.ADekoGeometry?.snapModule?.(m, proj, { wallThreshold: 400, moduleThreshold: 150 });
-          }
-        });
-        app?.toast?.(`${sc.title} köşe noktasına yerleştirildi!`);
-        return true;
-      }
-      return false;
-    }
-
-    if (act.type === 'catalog') {
-      const wall = (store.project.walls || []).find((w) => w.id === act.gap.wallId);
-      if (!wall || !global.ADekoGeometry) return false;
-      const wm = global.ADekoGeometry.wallMetrics(wall);
+    if (act.type === 'filler' || act.type === 'shelf_niche') {
+      const gap = act.gap;
+      const wall = (proj.walls || []).find((w) => w.id === gap.wallId);
+      if (!wall) return null;
+      const wm = G.wallMetrics(wall);
       const halfT = (wall.thickness || 150) / 2;
       const ix1 = wall.x1 + wm.nx * halfT;
       const iy1 = wall.y1 + wm.ny * halfT;
+      const center = (gap.startMm + gap.endMm) / 2;
+      const catId = gap.tier === 'upper' ? 'filler_wall' : (gap.tier === 'tall' ? 'filler_tall' : 'filler_base');
+      const m = W.createModuleFromCatalog(catId, { x: Math.round(ix1 + wm.tx * center), y: Math.round(iy1 + wm.ty * center) });
+      if (!m) return null;
+      m.w = Math.max(18, Math.round(gap.widthMm));
+      m.d = gap.dMm;
+      m.h = gap.hMm;
+      m.z = gap.zMm;
+      m.wallId = wall.id;
+      m.rotDeg = wm.angleDeg;
+      if (act.type === 'shelf_niche') {
+        m.name = act.label || sc.title;
+        m.openShelf = true;
+      }
+      if (wouldCollide(proj, m)) return null;
+      proj.modules.push(m);
+      return { mod: m, sc };
+    }
+
+    if (act.type === 'corner_catalog') {
+      const m = W.createModuleFromCatalog(act.catalogId, { x: act.cornerPt.x, y: act.cornerPt.y });
+      if (!m) return null;
+      if (act.label) m.name = act.label;
+      if (act.zMm !== undefined) m.z = act.zMm;
+      if (act.hMm !== undefined) m.h = act.hMm;
+      if (act.drawers !== undefined) m.drawerCount = act.drawers;
+      if (act.doors !== undefined) m.doorCount = act.doors;
+      if (act.shelves !== undefined) m.shelfCount = act.shelves;
+      if (act.openShelf !== undefined) m.openShelf = act.openShelf;
+      G.snapModule(m, proj, { wallThreshold: 400, moduleThreshold: 150 });
+      if (wouldCollide(proj, m)) return null;
+      proj.modules.push(m);
+      return { mod: m, sc };
+    }
+
+    if (act.type === 'catalog') {
+      const wall = (proj.walls || []).find((w) => w.id === act.gap.wallId);
+      if (!wall) return null;
+      const wm = G.wallMetrics(wall);
+      const halfT = (wall.thickness || 150) / 2;
+      const ix1 = wall.x1 + wm.nx * halfT;
+      const iy1 = wall.y1 + wm.ny * halfT;
+      const centerAlong = (act.gap.startMm + act.gap.endMm) / 2;
+      const m = W.createModuleFromCatalog(act.catalogId, {
+        x: Math.round(ix1 + wm.tx * centerAlong),
+        y: Math.round(iy1 + wm.ty * centerAlong)
+      });
+      if (!m) return null;
+      m.w = Math.min(act.customW, act.kiwiFlex ? act.customW : act.gap.widthMm);
+      m.z = act.gap.zMm;
+      m.h = act.gap.hMm;
+      m.d = act.gap.dMm;
+      if (act.label) m.name = act.label;
+      if (act.dividers !== undefined) m.dividerCount = act.dividers;
+      if (act.shelves !== undefined) m.shelfCount = act.shelves;
+      if (act.doors !== undefined) m.doorCount = act.doors;
+      if (act.drawers !== undefined) m.drawerCount = act.drawers;
+      if (act.openShelf !== undefined) m.openShelf = act.openShelf;
+      m.wallId = wall.id;
+      m.rotDeg = wm.angleDeg;
 
       if (act.kiwiFlex) {
-        store.mutate((proj) => {
-          const nm = (proj.modules || []).find((x) => x.id === act.kiwiFlex.neighborId);
-          if (nm) {
-            const oldW = nm.w;
-            nm.w = act.kiwiFlex.newNeighborW;
-            const along = (nm.x - ix1) * wm.tx + (nm.y - iy1) * wm.ty;
-            const shift = (oldW - nm.w) / 2;
-            const gapCenter = (act.gap.startMm + act.gap.endMm) / 2;
-            const dir = gapCenter > along ? -1 : 1;
-            nm.x = Math.round(nm.x + wm.tx * shift * dir);
-            nm.y = Math.round(nm.y + wm.ty * shift * dir);
+        const nm = (proj.modules || []).find((x) => x.id === act.kiwiFlex.neighborId);
+        if (nm) {
+          const oldW = nm.w;
+          const oldX = nm.x;
+          const oldY = nm.y;
+          nm.w = act.kiwiFlex.newNeighborW;
+          const along = (nm.x - ix1) * wm.tx + (nm.y - iy1) * wm.ty;
+          const shift = (oldW - nm.w) / 2;
+          const dir = centerAlong > along ? -1 : 1;
+          nm.x = Math.round(nm.x + wm.tx * shift * dir);
+          nm.y = Math.round(nm.y + wm.ty * shift * dir);
+          G.snapModule(m, proj, { wallThreshold: 360, moduleThreshold: 150 });
+          if (wouldCollide(proj, m)) {
+            nm.w = oldW; nm.x = oldX; nm.y = oldY;
+            return null;
           }
-        });
+          proj.modules.push(m);
+          return { mod: m, sc };
+        }
       }
 
-      const centerAlong = (act.gap.startMm + act.gap.endMm) / 2;
-      const px = ix1 + wm.tx * centerAlong;
-      const py = iy1 + wm.ty * centerAlong;
-      const placed = store.addModuleFromCatalog(act.catalogId, px, py);
-      if (placed) {
-        store.mutate((proj) => {
-          const m = (proj.modules || []).find((x) => x.id === placed.id);
-          if (m) {
-            m.w = act.customW;
-            m.z = act.gap.zMm;
-            m.h = act.gap.hMm;
-            m.d = act.gap.dMm;
-            if (act.label) m.name = act.label;
-            if (act.dividers !== undefined) m.dividerCount = act.dividers;
-            if (act.shelves !== undefined) m.shelfCount = act.shelves;
-            if (act.doors !== undefined) m.doorCount = act.doors;
-            if (act.drawers !== undefined) m.drawerCount = act.drawers;
-            if (act.openShelf !== undefined) m.openShelf = act.openShelf;
-            m.wallId = wall.id;
-            m.rotDeg = wm.angleDeg;
-            global.ADekoGeometry.snapModule(m, proj, { wallThreshold: 360, moduleThreshold: 150 });
-          }
-        });
-        app?.toast?.(`${sc.title} (${sc.gainLiters} L kazanım) uygulandı!`);
-        return true;
-      }
+      if (wouldCollide(proj, m)) return null;
+      proj.modules.push(m);
+      return { mod: m, sc };
     }
+    return null;
+  }
+
+  function applyScenario(store, app, finding, scenarioKey) {
+    if (!store || !finding) return false;
+    let applied = null;
+    store.mutate((proj) => {
+      applied = applyScenarioIntoProject(proj, finding, scenarioKey);
+    }, { reason: 'space_advisor_apply' });
+    if (applied) {
+      store.select?.('module', applied.mod.id);
+      app?.toast?.(`${finding.wallName}: ${applied.sc.title} uygulandı`);
+      return true;
+    }
+    app?.toast?.('Bu seçenek komşu dolapla çakışacağı için uygulanmadı — başka bir alternatif seçin.');
     return false;
   }
 
@@ -690,12 +726,19 @@
       solveAllBtn.textContent = 'Hepsini Tek Tıkla En İyi Seçimle Çöz';
       solveAllBtn.onclick = () => {
         let solved = 0;
-        const snapshot = analyze(store.project).findings;
-        for (const f of snapshot) {
-          const best = f.scenarios.find((s) => s.recommended) || f.scenarios[0];
-          if (best && applyScenario(store, app, f, best.key)) solved++;
-        }
-        app?.toast?.(solved ? `${solved} boşluk/köşe tek seferde çözüldü` : 'Uygulanacak yeni çözüm bulunamadı');
+        store.mutate((proj) => {
+          const snapshot = analyze(proj).findings;
+          for (const f of snapshot) {
+            const ordered = [...f.scenarios].sort((a, b) => (b.recommended ? 1 : 0) - (a.recommended ? 1 : 0) || b.score - a.score);
+            for (const cand of ordered) {
+              if (applyScenarioIntoProject(proj, f, cand.key)) {
+                solved++;
+                break;
+              }
+            }
+          }
+        }, { reason: 'space_advisor_solve_all' });
+        app?.toast?.(solved ? `${solved} boşluk/köşe çakışmasız çözüldü (Geri Al: Ctrl+Z)` : 'Uygulanacak yeni çözüm bulunamadı');
         render();
       };
       topActions.appendChild(solveAllBtn);
