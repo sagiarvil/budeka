@@ -7,6 +7,35 @@
   'use strict';
 
   const AI_PREF_KEY = 'BUDEKA_AI_ENABLED_V1';
+  const OFFICE_PREF_KEY = 'BUDEKA_OFFICE_PREFS_V1';
+
+  function getOfficePrefs() {
+    try {
+      const raw = global.localStorage.getItem(OFFICE_PREF_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch (_e) {
+      return {};
+    }
+  }
+
+  function recordOfficePreference(key) {
+    if (!key) return;
+    try {
+      const prefs = getOfficePrefs();
+      prefs[key] = (Number(prefs[key]) || 0) + 1;
+      global.localStorage.setItem(OFFICE_PREF_KEY, JSON.stringify(prefs));
+    } catch (_e) {}
+  }
+
+  function getOfficeBoost(key) {
+    if (!key) return 0;
+    const count = Number(getOfficePrefs()[key]) || 0;
+    return Math.min(12, count * 2);
+  }
+
+  function resetOfficePrefs() {
+    try { global.localStorage.removeItem(OFFICE_PREF_KEY); } catch (_e) {}
+  }
 
   function isAiEnabled() {
     try {
@@ -488,6 +517,11 @@
       }
     ];
 
+    scenarios.forEach((s) => {
+      const boost = getOfficeBoost(s.key);
+      if (boost > 0) s.score = Math.min(100, s.score + boost);
+    });
+
     return scenarios;
   }
 
@@ -719,6 +753,7 @@
       applied = applyScenarioIntoProject(proj, finding, scenarioKey);
     }, { reason: 'space_advisor_apply' });
     if (applied) {
+      recordOfficePreference(scenarioKey);
       store.select?.('module', applied.mod.id);
       app?.toast?.(`${finding.wallName}: ${applied.sc.title} uygulandı`);
       return true;
@@ -957,6 +992,8 @@
     solveCassowaryFlex,
     solveCassowaryExpand,
     isAiEnabled,
-    setAiEnabled
+    setAiEnabled,
+    getOfficePrefs,
+    resetOfficePrefs
   };
 })(window);

@@ -81,6 +81,69 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 png=studio_cycles.render(self.rfile.read(n),w,h,s)
                 self.send_response(200);self.send_header('Content-Type','image/png');self.send_header('Content-Length',str(len(png)));self.end_headers();self.wfile.write(png);return
             except Exception as e:return self._asset_json(400,{'error':str(e)})
+        if path=='/api/ai/plan-from-image':
+            if self.headers.get('Content-Type','').split(';')[0]!='application/json':
+                return self._asset_json(415,{'error':'JSON gerekli'})
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 16<=n<=12*1024*1024:return self._asset_json(400,{'error':'Görsel boyutu sınırı'})
+                body=json.loads(self.rfile.read(n))
+                data_url=str(body.get('imageDataUrl') or '')
+                if ';base64,' not in data_url:return self._asset_json(400,{'error':'Base64 görsel gerekli'})
+                header_part,b64_part=data_url.split(';base64,',1)
+                mime=header_part.replace('data:','') or 'image/jpeg'
+                gemini_key=os.environ.get('GEMINI_API_KEY','').strip()
+                openai_key=os.environ.get('OPENAI_API_KEY','').strip()
+                if not gemini_key and not openai_key:
+                    return self._asset_json(200,{'ok':False,'fallback':True,'reason':'vision_key_missing'})
+                import urllib.request
+                prompt_txt=(
+                    'Bu bir mimari oda krokisi veya şantiye fotoğrafıdır. '
+                    'Sadece geçerli JSON döndür: {"widthCm": sayı, "depthCm": sayı, "heightCm": sayı, '
+                    '"shape": "rect"|"l_shape", "notes": "kısa Türkçe özet"}. '
+                    'Ölçü okunamıyorsa makul standart mutfak/oda tahmini ver (ör. 360x280x270).'
+                )
+                if gemini_key:
+                    payload=json.dumps({
+                        'contents':[{'parts':[
+                            {'text':prompt_txt},
+                            {'inline_data':{'mime_type':mime,'data':b64_part}}
+                        ]}],
+                        'generationConfig':{'response_mime_type':'application/json'}
+                    }).encode('utf-8')
+                    out=None; last_err=None
+                    for g_model in ('gemini-2.5-flash','gemini-2.0-flash'):
+                        try:
+                            req=urllib.request.Request(
+                                f'https://generativelanguage.googleapis.com/v1beta/models/{g_model}:generateContent?key={gemini_key}',
+                                data=payload,headers={'Content-Type':'application/json'},method='POST'
+                            )
+                            with urllib.request.urlopen(req,timeout=25) as resp:
+                                out=json.loads(resp.read().decode('utf-8'))
+                            break
+                        except Exception as ge:
+                            last_err=ge
+                    if out is None:raise last_err or RuntimeError('Gemini Vision hatası')
+                    txt=out['candidates'][0]['content']['parts'][0]['text']
+                    return self._asset_json(200,{'ok':True,'engine':'gemini-vision','plan':json.loads(txt)})
+                payload=json.dumps({
+                    'model':'gpt-4o-mini',
+                    'messages':[{'role':'user','content':[
+                        {'type':'text','text':prompt_txt},
+                        {'type':'image_url','image_url':{'url':data_url}}
+                    ]}],
+                    'response_format':{'type':'json_object'}
+                }).encode('utf-8')
+                req=urllib.request.Request(
+                    'https://api.openai.com/v1/chat/completions',
+                    data=payload,headers={'Content-Type':'application/json','Authorization':f'Bearer {openai_key}'},method='POST'
+                )
+                with urllib.request.urlopen(req,timeout=25) as resp:
+                    out=json.loads(resp.read().decode('utf-8'))
+                txt=out['choices'][0]['message']['content']
+                return self._asset_json(200,{'ok':True,'engine':'openai-vision','plan':json.loads(txt)})
+            except Exception as e:
+                return self._asset_json(200,{'ok':False,'fallback':True,'reason':str(e)})
         if path not in ('/api/assets/install','/api/assets/catalog'):return self._asset_json(404,{'error':'İşlem yok'})
         if self.headers.get('Content-Type','').split(';')[0]!='application/json':
             return self._asset_json(415,{'error':'JSON gerekli'})
@@ -190,6 +253,15 @@ class HostedStudioHandler(StudioHandler, team.BudekaHandler):
                 self.login_slots.release()
         if path in self.shared_routes or path.startswith('/api/projects/'):
             return self.dispatch('POST')
+        if path == '/api/ai/plan-from-image':
+            if not (os.environ.get('GEMINI_API_KEY', '').strip() or os.environ.get('OPENAI_API_KEY', '').strip()):
+                return self._asset_json(200, {'ok': False, 'fallback': True, 'reason': 'vision_key_missing'})
+            try:
+                with team.db() as connection:
+                    self.user(connection)
+            except team.APIError as exc:
+                return self._asset_json(exc.code, {'error': 'Projeler menüsünden merkezi oturum açın.'})
+            return super().do_POST()
         if path in ('/api/cad/convert-dwg', '/api/render/cycles', '/api/assets/install', '/api/assets/catalog'):
             try:
                 with team.db() as connection:

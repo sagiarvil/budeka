@@ -681,6 +681,8 @@ function furniture(){
     tileBtn('magic','Oto. Kurulum',openSmartForCurrentDomain,{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Otomatik Mutfak, Banyo ve Dolap Kurulumu'}),
     tileBtn('spark','Mekân Zekâsı',()=>g.BudekaSpaceAdvisor?.openAdvisorDialog?.(app,store),{cls:'studio-btn studio-icon-tile studio-btn-advisor',aria:'Akıllı Köşe ve Ölü Boşluk Değerlendirme Zekâsı'}),
     tileBtn('magic','Mimar Aklı',()=>g.BudekaArchitectCopilot?.openCopilotDialog?.(app,store),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Mimar Aklı — Üst Dolap, Davlumbaz & MEP Otomasyonu'}),
+    tileBtn('spark','Komutla Tasarla',()=>g.BudekaCommandAI?.openCommandDialog?.(app,store),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Türkçe doğal dil ile oda ve dolap oluştur'}),
+    tileBtn('wall','Krokiden Oda',()=>g.BudekaCommandAI?.openPlanFromImageDialog?.(app,store),{aria:'Kroki veya şantiye fotoğrafından oda çıkar'}),
     tileBtn('hatch','Kapama Ekle',()=>proUI?.openFillerGapModal?.(),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Duvar ve köşe boşluklarına otomatik veya özel kapama ekle'}),
     tileBtn('panels','Hücre İçi Böl',()=>proUI?.openCellSplitterModal?.(),{aria:'ADeko Hücre Bazlı Dolap İçi Bölücü'}),
     tileBtn('carcass','Gövde/Arkalık',()=>proUI?.openCarcassConfigurator(),{aria:'ADeko 22 Gövde & Arkalık'}),
@@ -1127,7 +1129,9 @@ function renderFlowBar(){
     renderFlowBar();
   },'studio-flow-step');
   aiToggle.title='Mekân Zekâsı ve Mimar Aklını açıp kapatın';
-  rightFlow.append(aiToggle);
+  const cmdBtn=button('Komut',()=>g.BudekaCommandAI?.openCommandDialog?.(app,store),'studio-btn');
+  cmdBtn.title='Türkçe komutla tasarla veya krokiden oda çıkar';
+  rightFlow.append(cmdBtn,aiToggle);
   if(aiOn){
     const adv=store.ui?.spaceAdvisorReport;
     const advLabel=adv&&adv.count>0?`Boşluk Çöz: ${adv.count}`:'Tam Uyum ✓';
