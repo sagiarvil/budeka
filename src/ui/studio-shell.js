@@ -190,7 +190,8 @@ right.replaceChildren(
 );
 
 const nav=el('nav','studio-nav');nav.setAttribute('aria-label','Çalışma alanları');header.after(nav);
-const bar=el('div','studio-actionbar');nav.after(bar);
+const flowBar=el('div','studio-flow-bar');flowBar.setAttribute('aria-label','Önerilen iş akışı');nav.after(flowBar);
+const bar=el('div','studio-actionbar');flowBar.after(bar);
 const group1=el('div','studio-inline'),groupMid=el('div','studio-dim-capsule'),group2=el('div','studio-inline');
 
 const focusButton=iconAction('full','Tam ekran',toggleFocus,'studio-btn studio-ico-only');
@@ -467,6 +468,7 @@ function activate(id,fromBack){
   if(id==='materials'&&g.innerWidth>1100)app.toggleRightPanel('style',true);
   else q('#right-panel').classList.add('collapsed');
   app._renderToolbarState();
+  renderFlowBar();
   resize();
 }
 
@@ -557,45 +559,99 @@ function thumb(m){
 
 const catalogPreview=g.BudekaCatalogPreview(app),assetUI=g.BudekaAssetUI(app,store),realLibraryUI=g.BudekaRealLibraryUI(app,store);
 
-/* 2. MOBİLYA — Mutfak · Banyo · Dolap/TV 1-Tık Filtre + 6 Temel İkon Karosu */
+/* 2. MOBİLYA — Kategorize Edilmiş Kütüphane (Alt, Üst, Boy, Beyaz Eşya…) + Arama Butonu + Kesintisiz Akış */
 let domainFilter='all';
+const FURNITURE_GROUPS=[
+  {id:'all',label:'Tümü',cats:null},
+  {id:'base',label:'Alt Dolaplar',cats:['base']},
+  {id:'wall',label:'Üst Dolaplar',cats:['wall']},
+  {id:'tall',label:'Boy & Kiler',cats:['tall']},
+  {id:'appliance',label:'Beyaz Eşya',cats:['appliance']},
+  {id:'island',label:'Ada & Bar',cats:['island']},
+  {id:'bath',label:'Banyo',cats:['bath']},
+  {id:'wardrobe_living',label:'Gardırop & Ev',cats:['wardrobe','living','decor']},
+  {id:'custom',label:'Özel',cats:['custom']}
+];
+const CAT_TITLES={
+  base:'Alt Dolaplar',
+  wall:'Üst Dolaplar',
+  tall:'Boy & Kiler Dolapları',
+  appliance:'Beyaz Eşya & Ankastre',
+  island:'Ada & Bar Modülleri',
+  bath:'Banyo & Vitrifiye',
+  wardrobe:'Gardırop & Giyinme',
+  living:'Vestiyer & Yaşam',
+  decor:'Dekor & Aksesuar',
+  custom:'Özel Modüller'
+};
+
 function furniture(){
   const domainBar=el('div','studio-domain-pills');
   const domains=[['all','Tümü'],['kitchen','Mutfak'],['bath','Banyo'],['furniture','Dolap']];
   const domainCats={kitchen:['base','wall','tall','island','appliance'],bath:['bath'],furniture:['wardrobe','living','decor','custom']};
 
+  const searchRow=el('div','studio-search-row');
   const input=el('input','studio-search');
-  input.type='search';input.placeholder='Modül ara (EV80, BN100, GD…)';input.value=search;input.setAttribute('aria-label','Ürün ara');
+  input.type='search';input.placeholder='Modül ara (Alt, Üst, Boy, Fırın, EV80…)';input.value=search;input.setAttribute('aria-label','Ürün ara');
+  const searchBtn=button('Ara',()=>{search=input.value;fill();},'studio-search-btn');
+  searchRow.append(input,searchBtn);
+
+  const catPills=el('div','studio-cat-pills');
+  const countNote=el('div','studio-cat-count','');
 
   const select=el('select','studio-search');
   select.setAttribute('aria-label','Ürün grubu');
   for(const c of g.ADekoCatalog.MODULE_CATEGORIES){const o=el('option','',c.name);o.value=c.id;select.append(o);}
   select.value=category;
 
-  const list=el('div','studio-catalog');
+  const listWrap=el('div');
   function syncDomainPills(){
     domainBar.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.dom===domainFilter));
+    catPills.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.cat===category));
+  }
+  function makeCard(m){
+    const card=button('',()=>{
+      const placed=store.addModuleFromCatalog(m.id);
+      if(placed)app.toast(m.name+' yerleştirildi');
+      else app.toast('Sahneye sürükleyerek yerleştirin');
+    },'studio-product');
+    card.draggable=true;
+    card.addEventListener('dragstart',e=>e.dataTransfer.setData('text/adeko-module',m.id));
+    card.append(thumb(m),el('strong','',m.code||m.name),el('small','',(m.w/10)+'×'+(m.d/10)+'×'+(m.h/10)+' cm'));
+    card.title=m.name+' ('+m.w+'×'+m.d+'×'+m.h+' mm)';
+    catalogPreview.observe(card,m);
+    return card;
   }
   function fill(){
-    list.replaceChildren();
+    listWrap.replaceChildren();
+    const grp=FURNITURE_GROUPS.find(x=>x.id===category);
+    const needle=search.trim().toLocaleLowerCase('tr');
     const items=g.ADekoCatalog.getAllModules().filter(m=>{
-      const catOk=category!=='all'?m.category===category:(domainFilter==='all'||(domainCats[domainFilter]||[]).includes(m.category));
-      const srchOk=!search||(m.name+' '+m.code).toLocaleLowerCase('tr').includes(search.toLocaleLowerCase('tr'));
+      const catOk=category==='all'
+        ?(domainFilter==='all'||(domainCats[domainFilter]||[]).includes(m.category))
+        :(grp?.cats?grp.cats.includes(m.category):m.category===category);
+      const catLabel=(CAT_TITLES[m.category]||'').toLocaleLowerCase('tr');
+      const srchOk=!needle||(m.name+' '+m.code+' '+(m.desc||'')+' '+catLabel).toLocaleLowerCase('tr').includes(needle);
       return catOk&&srchOk;
     });
-    if(!items.length)list.append(note('Sonuç yok'));
-    for(const m of items){
-      const card=button('',()=>{
-        const placed=store.addModuleFromCatalog(m.id);
-        if(placed)app.toast(m.name+' yerleştirildi');
-        else app.toast('Sahneye sürükleyerek yerleştirin');
-      },'studio-product');
-      card.draggable=true;
-      card.addEventListener('dragstart',e=>e.dataTransfer.setData('text/adeko-module',m.id));
-      card.append(thumb(m),el('strong','',m.code||m.name),el('small','',(m.w/10)+'×'+(m.d/10)+'×'+(m.h/10)+' cm'));
-      card.title=m.name+' ('+m.w+'×'+m.d+'×'+m.h+' mm)';
-      list.append(card);
-      catalogPreview.observe(card,m);
+    countNote.textContent=items.length+' modül listeleniyor';
+    if(!items.length){listWrap.append(note('Aramaya uygun modül bulunamadı'));return;}
+
+    if(category==='all'&&!needle){
+      const order=['base','wall','tall','appliance','island','bath','wardrobe','living','decor','custom'];
+      for(const cid of order){
+        const groupItems=items.filter(m=>m.category===cid);
+        if(!groupItems.length)continue;
+        const head=el('div','studio-cat-head');
+        head.append(el('span','',CAT_TITLES[cid]||cid),el('span','',groupItems.length+' adet'));
+        const gridEl=el('div','studio-catalog');
+        for(const m of groupItems)gridEl.append(makeCard(m));
+        listWrap.append(head,gridEl);
+      }
+    }else{
+      const gridEl=el('div','studio-catalog');
+      for(const m of items)gridEl.append(makeCard(m));
+      listWrap.append(gridEl);
     }
   }
   for(const [did,dlbl] of domains){
@@ -603,9 +659,15 @@ function furniture(){
     db.dataset.dom=did;
     domainBar.append(db);
   }
+  for(const fg of FURNITURE_GROUPS){
+    const pb=button(fg.label,()=>{category=fg.id;if(fg.id!=='all')domainFilter='all';if([...select.options].some(o=>o.value===fg.id))select.value=fg.id;syncDomainPills();fill();},'studio-cat-pill');
+    pb.dataset.cat=fg.id;
+    catPills.append(pb);
+  }
   syncDomainPills();
 
   input.addEventListener('input',()=>{search=input.value;fill();});
+  input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();search=input.value;fill();}});
   select.addEventListener('change',()=>{category=select.value;if(category!=='all')domainFilter='all';syncDomainPills();fill();});
 
   const openSmartForCurrentDomain=()=>{
@@ -622,10 +684,12 @@ function furniture(){
     tileBtn('carcass','Gövde/Arkalık',()=>proUI?.openCarcassConfigurator(),{aria:'ADeko 22 Gövde & Arkalık'}),
     tileBtn('sliders','Panel / Raf',showPanels,{aria:'Panel ve raf düzenle'}),
     tileBtn('cubePlus','Özel Parça',()=>app.openModuleBuilder(),{aria:'Özel modül veya serbest ölçülü kapama parçası tanımla'}),
+    tileBtn('door','Kapı/Pencere',()=>{app.setActiveTool('door');app.toast('Duvar üzerine tıklayarak kapı ekleyin');},{aria:'Sayfa değiştirmeden kapı ekle'}),
+    tileBtn('palette','Renk/Kapak',()=>colorUI.open(),{aria:'Sayfa değiştirmeden renk & malzeme değiştir'}),
     tileBtn('library','3D Kütüphane',()=>realLibraryUI.open(),{cls:'studio-primary studio-icon-tile',aria:'Gerçek 3D kütüphane'})
   );
 
-  sidebar.append(domainBar,input,select,actions,list);
+  sidebar.append(domainBar,searchRow,catPills,countNote,actions,listWrap);
   fill();
 }
 
@@ -1001,10 +1065,53 @@ g.addEventListener('keydown',e=>{
   app.setActiveTool(toolEntry[0]);}
 },true);
 
+function renderFlowBar(){
+  const p=store.project||{};
+  const walls=(p.walls||[]).length;
+  const openings=(p.openings||[]).length+(p.mepPoints||[]).length;
+  const mods=p.modules||[];
+  const hasBase=mods.some(m=>m.category==='base');
+  const hasWallOrTall=mods.some(m=>m.category==='wall'||m.category==='tall'||m.category==='appliance');
+  const hasQuotes=(p.commercial?.quotes||[]).length>0;
+
+  let nextAction={label:'Sıradaki: Alt Dolap Yerleştir →',fn:()=>{category='base';activate('furniture');}};
+  if(walls<3){
+    nextAction={label:'Sıradaki: Oda / Şablon Kur →',fn:()=>openEasyBlank()};
+  }else if(mods.length===0){
+    nextAction={label:'Sıradaki: Alt Dolap & Oto. Kurulum →',fn:()=>{category='base';activate('furniture');}};
+  }else if(hasBase&&!hasWallOrTall){
+    nextAction={label:'Sıradaki: Üst Dolap & Beyaz Eşya →',fn:()=>{category='wall';activate('furniture');}};
+  }else if(stage==='furniture'){
+    nextAction={label:'Sıradaki: Malzeme & 3D Kontrol →',fn:()=>{app.setViewMode('3d');activate('materials');}};
+  }else if(stage==='materials'){
+    nextAction={label:'Sıradaki: 3D Sunum & 360° Tur →',fn:()=>{app.setViewMode('3d');activate('presentation');}};
+  }else if(stage==='presentation'||!hasQuotes){
+    nextAction={label:'Sıradaki: Teklif & WhatsApp Gönder →',fn:()=>g.BudekaWhatsApp?.openDialog?.(app,store)};
+  }
+
+  const steps=[
+    {id:'s1',label:'1. Oda & Ölçü',done:walls>=3,current:walls<3,fn:()=>activate('space')},
+    {id:'s2',label:'2. Kapı & Tesisat',done:openings>0,current:walls>=3&&openings===0&&mods.length===0,fn:()=>{activate('space');app.setActiveTool('door');}},
+    {id:'s3',label:'3. Alt/Üst/Boy/Eşya',done:mods.length>0,current:walls>=3&&mods.length===0||stage==='furniture',fn:()=>activate('furniture')},
+    {id:'s4',label:'4. Malzeme & Renk',done:false,current:stage==='materials',fn:()=>activate('materials')},
+    {id:'s5',label:'5. 3D & 360°',done:false,current:stage==='presentation',fn:()=>{app.setViewMode('3d');activate('presentation');}},
+    {id:'s6',label:'6. Teklif & WP',done:hasQuotes,current:stage==='delivery'||stage==='work',fn:()=>g.BudekaWhatsApp?.openDialog?.(app,store)}
+  ];
+
+  const stepsWrap=el('div','studio-flow-steps');
+  steps.forEach((st,idx)=>{
+    if(idx>0)stepsWrap.append(el('span','studio-flow-arrow','›'));
+    const b=button((st.done?'✓ ':'')+st.label,st.fn,'studio-flow-step'+(st.done?' done':'')+(st.current?' current':''));
+    stepsWrap.append(b);
+  });
+  const nextBtn=button(nextAction.label,nextAction.fn,'studio-flow-next');
+  flowBar.replaceChildren(stepsWrap,nextBtn);
+}
+
 store.subscribe((_s,reason)=>{
   const r=String(reason||'');
   const lightweight=r==='selection'||r==='ui'||r.startsWith('drag_');
-  if(!lightweight)refreshRooms();
+  if(!lightweight){refreshRooms();renderFlowBar();}
   syncQuickBar();
   if(!lightweight&&store.ui.activeRightTab==='tray'){const ib=q('#inspector-body');if(ib)proUI?.renderSketchUpTray(ib);}
   if(reason==='custom_catalog'&&stage==='furniture'){category='custom';furniture();}
@@ -1018,6 +1125,7 @@ store.subscribe((_s,reason)=>{
 D.body.classList.add('studio-modern');
 refreshRooms();
 syncQuickBar();
+renderFlowBar();
 activate('space');
 q('.budeka-icon-17')?.addEventListener('click',()=>g.BudekaWelcome?.openWelcomeHub?.(app,store,{force:true}));
 
