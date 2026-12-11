@@ -236,15 +236,16 @@ g.addEventListener('keydown',e=>{
 },true);
 
 const stageHistory=[];
-const backBtn=button('← Geri',()=>{
+const goBack=()=>{
   const prev=stageHistory.pop();
   if(prev){activate(prev.stage,true);app.setViewMode(prev.view);}
-  else{app.setViewMode('2d');activate('space',true);}
-  backBtn.disabled=!stageHistory.length;
-},'studio-btn');
+  else if(stage!=='space'){activate('space',true);app.setViewMode('2d');}
+  else{g.BudekaWelcome?.openWelcomeHub?.(app,store,{force:true});}
+};
+const backBtn=button('← Geri',goBack,'studio-btn studio-btn-back');
 backBtn.id='studio-back-btn';
 backBtn.title='Önceki çalışma alanına dön';
-backBtn.disabled=true;
+backBtn.disabled=false;
 
 const undoBtn=iconAction('undo','Geri Al (Ctrl+Z)',()=>store.undo(),'studio-btn');
 undoBtn.textContent='';undoBtn.append(svgIcon('undo',14),el('span','','Geri Al'));
@@ -255,7 +256,7 @@ const fitBtn=iconAction('v2d','Ekrana Sığdır',()=>{app.canvas2d?.fitView();ap
 const syncHistoryButtons=()=>{
   undoBtn.disabled=!(store.undoStack&&store.undoStack.length);
   redoBtn.disabled=!(store.redoStack&&store.redoStack.length);
-  backBtn.disabled=!stageHistory.length;
+  backBtn.disabled=false;
 };
 store.subscribe(syncHistoryButtons);
 syncHistoryButtons();
@@ -852,6 +853,9 @@ const operationsUI=g.BudekaOperationsUI(app,store,uid);
 
 function workSidebar(){
   sidebar.append(
+    section('Gezinme',
+      button('← Geri Dön',goBack,'studio-btn studio-btn-back studio-full')
+    ),
     section('Proje ve teklif',
       button('Anahtar teslim yönetimi',()=>operationsUI.open(),'studio-primary studio-full'),
       button('Müşteri / teklif / tahsilat',showCommercial,'studio-primary studio-full'),
@@ -901,7 +905,7 @@ function editWork(existing){
 
 function renderWork(){
   workDirty=false;const rows=jobs(),tot=W.summary(rows);work.replaceChildren();
-  const head=el('div','studio-work-head');const left=el('div');left.append(el('h2','','İş ve uygulama planı'),note(store.project.meta?.name||'Proje'));head.append(left,button('Yeni iş kalemi',()=>editWork(null),'studio-primary'));work.append(head);
+  const head=el('div','studio-work-head');const left=el('div');left.append(el('h2','','İş ve uygulama planı'),note(store.project.meta?.name||'Proje'));const headBtns=el('div','studio-inline');headBtns.append(button('← Geri',goBack,'studio-btn studio-btn-back'),button('Yeni iş kalemi',()=>editWork(null),'studio-primary'));head.append(left,headBtns);work.append(head);
   const money=v=>v.toLocaleString('tr-TR',{style:'currency',currency:'TRY'});
   const metrics=el('div','studio-metrics');
   const known=rows.length>0&&!tot.missing;
@@ -1016,6 +1020,37 @@ refreshRooms();
 syncQuickBar();
 activate('space');
 q('.budeka-icon-17')?.addEventListener('click',()=>g.BudekaWelcome?.openWelcomeHub?.(app,store,{force:true}));
+
+// Guarantee an eye-catching yellow Back button inside EVERY dialog & modal module
+(function installUniversalBackButtons(){
+  function ensureBackInDialog(dlg){
+    if(!dlg||dlg.id==='budeka-welcome-dlg'||dlg.querySelector('.studio-btn-back'))return;
+    const bar=el('div','studio-dlg-back-bar');
+    const b=button('← Geri',()=>{try{dlg.close();}catch(_e){}},'studio-btn studio-btn-back');
+    bar.append(b);
+    dlg.prepend(bar);
+  }
+  if(g.HTMLDialogElement&&!g.HTMLDialogElement.prototype._budekaBackHooked){
+    g.HTMLDialogElement.prototype._budekaBackHooked=true;
+    const origShowModal=g.HTMLDialogElement.prototype.showModal;
+    g.HTMLDialogElement.prototype.showModal=function(){
+      ensureBackInDialog(this);
+      return origShowModal.apply(this,arguments);
+    };
+  }
+  for(const mh of D.querySelectorAll('.modal-card > .modal-head')){
+    if(mh.querySelector('.studio-btn-back'))continue;
+    const backdrop=mh.closest('.modal-backdrop');
+    const b=button('← Geri',()=>{
+      if(backdrop){
+        const closeBtn=backdrop.querySelector('.modal-head button[aria-label], .modal-head button');
+        if(closeBtn&&closeBtn!==b)closeBtn.click();
+        else backdrop.classList.add('hidden');
+      }
+    },'studio-btn studio-btn-back');
+    mh.prepend(b);
+  }
+})();
 g.BudekaWelcome?.openWelcomeHub?.(app,store);
 });
 })(window);

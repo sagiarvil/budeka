@@ -489,6 +489,36 @@ body.studio-modern .studio-primary{background-color:#0284c7;color:#ffffff}
 body.studio-modern .studio-btn.active{background-color:#0284c7;color:#ffffff}
 body.studio-modern .budeka-icon-17{background-color:#f59e0b;color:#0f172a}
 
+/* Eye-Catching Yellow Back Button Across Every Module, Page & Dialog */
+.studio-btn-back,
+body.studio-modern .studio-btn-back,
+body.studio-modern .studio-actionbar .studio-btn-back,
+body.studio-modern .studio-sidebar .studio-btn-back,
+body.studio-modern .studio-help .studio-btn-back,
+body.studio-modern .modal-card .studio-btn-back{
+  display:inline-flex;align-items:center;gap:5px;
+  background:linear-gradient(180deg,#fde047 0%,#eab308 100%)!important;
+  background-color:#eab308!important;
+  border:1px solid #fef08a!important;
+  color:#0f172a!important;
+  font-weight:800!important;
+  font-size:12px!important;
+  padding:5px 12px!important;
+  border-radius:5px!important;
+  cursor:pointer;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 6px rgba(234,179,8,.28);
+  white-space:nowrap;
+}
+.studio-btn-back:hover,
+body.studio-modern .studio-btn-back:hover{
+  background:linear-gradient(180deg,#fef08a 0%,#facc15 100%)!important;
+  background-color:#facc15!important;
+  border-color:#ffffff!important;
+  color:#0f172a!important;
+}
+.studio-dlg-back-bar{display:flex;align-items:center;justify-content:flex-start;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #e2e8f0}
+
+
 
 
 
