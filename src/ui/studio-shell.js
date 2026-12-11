@@ -70,7 +70,8 @@ const ICONS={
   pdf:'M6 3h9l4 4v14H6z M15 3v4h4 M9 13h6 M9 17h4',
   check:'M5 12.5l4.5 4.5L19 7.5',
   reno:'M14 4l6 6-2 2-6-6z M11 7L4 14v6h6l7-7 M15 16h6 M18 13v6',
-  calc:'M5 3h14v18H5z M8 7h8v3H8z M8 14h2 M11 14h2 M14 14h2 M8 17h2 M11 17h2 M14 17h2'
+  calc:'M5 3h14v18H5z M8 7h8v3H8z M8 14h2 M11 14h2 M14 14h2 M8 17h2 M11 17h2 M14 17h2',
+  whatsapp:'M21 11.5a8.5 8.5 0 0 1-12.5 7.5L3 20.5l1.6-5.1A8.5 8.5 0 1 1 21 11.5z M9.5 8.5c.3-.6.7-.6 1-.6h.7c.2 0 .5.1.6.4l.8 1.9c.1.2 0 .5-.1.7l-.5.6c.5.9 1.3 1.7 2.2 2.2l.6-.5c.2-.1.5-.2.7-.1l1.9.8c.3.1.4.4.4.6v.7c0 .3 0 .7-.6 1-.6.3-1.9.4-3.7-.4-1.8-.8-3.4-2.4-4.2-4.2-.8-1.8-.7-3.1-.4-3.7z'
 };
 
 function svgIcon(name,size=17){
@@ -184,6 +185,7 @@ right.replaceChildren(
   projectMenu,
   iconAction('sliders','Özellikler',()=>app.toggleRightPanel('tray'),'studio-btn','Özellikler'),
   iconAction('kbd','Kısayollar',showHelp,'studio-btn studio-ico-only'),
+  iconAction('whatsapp','WhatsApp ile Final Çıktı Gönder',()=>g.BudekaWhatsApp?.openDialog?.(app,store),'studio-btn studio-btn-wp','WhatsApp'),
   iconAction('save','Kaydet / indir',()=>app.saveProjectJSON(),'studio-primary','Kaydet')
 );
 
@@ -825,7 +827,8 @@ function delivery(){
       tileBtn('pdf','MEP Usta PDF',()=>{try{const cnt=g.BudekaCadPro.generateMepElevationPDF(store.project);app.toast(cnt+' duvarlı MEP Cephe Paftası indirildi');}catch(e){app.toast(e.message);}},{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Usta İçin MEP Kotlu Cephe Paftası PDF'}),
       tileBtn('velev','Cephe PDF',()=>wallFinishUI.open(),{aria:'Ölçekli duvar cephesi'}),
       tileBtn('cut','Kesit PDF',()=>sectionUI.open(),{aria:'Düşey kesit PDF'}),
-      tileBtn('v2d','AutoCAD DXF',()=>app.exportDXF(),{aria:'DXF'})
+      tileBtn('v2d','AutoCAD DXF',()=>app.exportDXF(),{aria:'DXF'}),
+      tileBtn('whatsapp','WhatsApp Gönder',()=>g.BudekaWhatsApp?.openDialog?.(app,store),{cls:'studio-btn studio-icon-tile studio-btn-wp',aria:'Final çıktıları WhatsApp ile gönder'})
     )),
     section('Metraj & Üretim',grid(
       tileBtn('panels','Kesim Listesi',()=>app.openBTOOL('cutlist'),{aria:'Kesim listesi'}),
