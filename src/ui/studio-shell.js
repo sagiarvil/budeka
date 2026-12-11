@@ -994,14 +994,15 @@ g.addEventListener('keydown',e=>{
   const scMap=g.BudekaProSuite?g.BudekaProSuite.loadShortcuts():{select:'v',wall:'w',measure:'m',pushpull:'p',tape_guide:'t',line:'l',rect:'k',circle:'c'};
   const toolEntry=Object.entries(scMap).find(([act,keyCh])=>keyCh===k&&['select','wall','measure','pushpull','tape_guide','line','rect','circle'].includes(act));
   if(toolEntry){e.preventDefault();e.stopImmediatePropagation();if(!['space','furniture','materials'].includes(stage))activate('space');
-q('.budeka-icon-17')?.addEventListener('click',()=>g.BudekaWelcome?.openWelcomeHub?.(app,store,{force:true}));
-g.BudekaWelcome?.openWelcomeHub?.(app,store);app.setActiveTool(toolEntry[0]);}
+  app.setActiveTool(toolEntry[0]);}
 },true);
 
 store.subscribe((_s,reason)=>{
-  refreshRooms();
+  const r=String(reason||'');
+  const lightweight=r==='selection'||r==='ui'||r.startsWith('drag_');
+  if(!lightweight)refreshRooms();
   syncQuickBar();
-  if(store.ui.activeRightTab==='tray'){const ib=q('#inspector-body');if(ib)proUI?.renderSketchUpTray(ib);}
+  if(!lightweight&&store.ui.activeRightTab==='tray'){const ib=q('#inspector-body');if(ib)proUI?.renderSketchUpTray(ib);}
   if(reason==='custom_catalog'&&stage==='furniture'){category='custom';furniture();}
   if(reason==='selection'&&store.ui.selectedId&&stage!=='work'){
     const rp=q('#right-panel');

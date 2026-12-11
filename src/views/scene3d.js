@@ -218,13 +218,15 @@
       this.measurePoints = [];
       this.isDisposed = false;
       this._rebuildPending = false;
-      this._needsRender = true;
+      this._dirtyWhileHidden = false;
+      this._rafId = 0;
+      this.__needsRender = true;
       this.keyState = {};
 
       this._initThree();
       this.rebuildScene();
       this.setCameraPreset('iso');
-      this._animate();
+      this._scheduleFrame();
     }
 
     _initThree() {
@@ -247,7 +249,7 @@
 
       this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
       this.renderer.setSize(w, h);
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFShadowMap;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -270,7 +272,7 @@
       this.controls.maxPolarAngle = Math.PI * 0.495;
       this.controls.minDistance = 0.6;
       this.controls.maxDistance = 24;
-      this.controls.addEventListener('change', () => { this._needsRender = true; });
+      this.controls.addEventListener('change', () => { this._needsRender = true; this._scheduleFrame(); });
 
       // Işıklar
       this.hemiLight = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 0.72);
@@ -304,7 +306,7 @@
           this.transformControls = new window.TransformControls(this.camera, this.renderer.domElement);
           this.transformControls.showY = false;
           this.transformControls.setSize(0.75);
-          this.transformControls.addEventListener('change', () => { this._needsRender = true; });
+          this.transformControls.addEventListener('change', () => { this._needsRender = true; this._scheduleFrame(); });
           this.transformControls.addEventListener('dragging-changed', (ev) => {
             if (this.controls) this.controls.enabled = !ev.value;
           });
@@ -834,11 +836,18 @@
     }
 
     requestRebuild() {
+      if (!this.container.clientWidth || !this.container.clientHeight) {
+        this._dirtyWhileHidden = true;
+        return;
+      }
+      this._dirtyWhileHidden = false;
       if (this._rebuildPending) return;
       this._rebuildPending = true;
       requestAnimationFrame(() => {
         this._rebuildPending = false;
         this.rebuildScene();
+        this._needsRender = true;
+        this._scheduleFrame();
       });
     }
 
@@ -1031,6 +1040,7 @@
 
     updateSelectionHighlight() {
       this._needsRender = true;
+      this._scheduleFrame();
       if (this.selectionBox) {
         this.rootGroup.remove(this.selectionBox);
         this.selectionBox.dispose();
@@ -2103,10 +2113,30 @@
       }
     }
 
+    get _needsRender() {
+      return !!this.__needsRender;
+    }
+
+    set _needsRender(v) {
+      this.__needsRender = !!v;
+      if (this.__needsRender && !this.isDisposed) this._scheduleFrame();
+    }
+
+    _scheduleFrame() {
+      if (this.isDisposed || this._rafId) return;
+      this._rafId = requestAnimationFrame(() => {
+        this._rafId = 0;
+        this._animate();
+      });
+    }
+
     _animate() {
       if (this.isDisposed) return;
-      requestAnimationFrame(() => this._animate());
       if (!this.container.clientWidth || !this.container.clientHeight || document.hidden) return;
+      if (this._dirtyWhileHidden) {
+        this._dirtyWhileHidden = false;
+        this.rebuildScene();
+      }
       if (this._camAnim) {
         const t = Math.min(1, (performance.now() - this._camAnim.start) / this._camAnim.duration);
         const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
@@ -2132,15 +2162,20 @@
         if (changed) this.rebuildScene();
         if (this._doorTweens.size) this._needsRender = true;
       }
-      if (this.controls) this.controls.update();
-      if (!this._needsRender) return;
-      this._needsRender = false;
-      this._updateWallCutaways();
-      this.selectionBox?.update();
-      if (this.composer && this.store.ui.renderMode === 'render') {
-        this.composer.render();
-      } else {
-        this.renderer.render(this.scene, this.camera);
+      const dampingMoved = this.controls ? this.controls.update() : false;
+      if (dampingMoved) this._needsRender = true;
+      if (this._needsRender) {
+        this._needsRender = false;
+        this._updateWallCutaways();
+        this.selectionBox?.update();
+        if (this.composer && this.store.ui.renderMode === 'render') {
+          this.composer.render();
+        } else {
+          this.renderer.render(this.scene, this.camera);
+        }
+      }
+      if (this._needsRender || this._camAnim || (this._doorTweens && this._doorTweens.size) || dampingMoved) {
+        this._scheduleFrame();
       }
     }
 

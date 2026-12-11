@@ -86,6 +86,11 @@
         this.project = global.ADekoWizards.getPresetProjects()[0].build();
       }
       this._recomputeDerived();
+      if (!this._unloadBound && typeof global.addEventListener === 'function') {
+        this._unloadBound = true;
+        global.addEventListener('beforeunload', () => this.flushStorage());
+        global.addEventListener('pagehide', () => this.flushStorage());
+      }
     }
 
     _loadFromStorage() {
@@ -102,13 +107,29 @@
       return null;
     }
 
-    _saveToStorage() {
+    _saveToStorage(immediate) {
+      if (!immediate) {
+        if (this._saveTimer) clearTimeout(this._saveTimer);
+        this._saveTimer = setTimeout(() => {
+          this._saveTimer = null;
+          this._saveToStorage(true);
+        }, 450);
+        return;
+      }
+      if (this._saveTimer) {
+        clearTimeout(this._saveTimer);
+        this._saveTimer = null;
+      }
       try {
         global.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.project));
         this.storageError = false;
       } catch (_e) {
         this.storageError = true;
       }
+    }
+
+    flushStorage() {
+      if (this._saveTimer) this._saveToStorage(true);
     }
 
     subscribe(fn) {

@@ -408,6 +408,16 @@
 
     _bindEvents() {
       const c = this.canvas;
+      if (typeof ResizeObserver === 'function') {
+        this._ro2d = new ResizeObserver((entries) => {
+          const r = entries[0]?.contentRect;
+          if (r && r.width > 0 && r.height > 0) {
+            this._viewW = Math.floor(r.width);
+            this._viewH = Math.floor(r.height);
+          }
+        });
+        this._ro2d.observe(c);
+      }
       c.addEventListener('pointerdown', (e) => this._onPointerDown(e));
       window.addEventListener('pointermove', (e) => this._onPointerMove(e));
       window.addEventListener('pointerup', (e) => this._onPointerUp(e));
@@ -1618,10 +1628,16 @@
 
     draw() {
       const c = this.canvas;
-      const rect = c.getBoundingClientRect();
+      let w = this._viewW;
+      let h = this._viewH;
+      if (!w || !h) {
+        const rect = c.getBoundingClientRect();
+        w = Math.max(100, Math.floor(rect.width));
+        h = Math.max(100, Math.floor(rect.height));
+        this._viewW = w;
+        this._viewH = h;
+      }
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = Math.max(100, Math.floor(rect.width));
-      const h = Math.max(100, Math.floor(rect.height));
       if (c.width !== w * dpr || c.height !== h * dpr) {
         c.width = w * dpr;
         c.height = h * dpr;
