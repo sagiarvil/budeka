@@ -16,6 +16,7 @@ import { MaxRectsPacker } from 'maxrects-packer';
 import { jsPDF } from 'jspdf';
 import Flatten from '@flatten-js/core';
 import * as martinez from 'martinez-polygon-clipping';
+import * as kiwi from '@lume/kiwi';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -35,3 +36,4 @@ window.MaxRectsPacker = MaxRectsPacker;
 window.jsPDF = jsPDF;
 window.Flatten = Flatten;
 window.Martinez = martinez;
+window.Kiwi = kiwi;

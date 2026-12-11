@@ -679,6 +679,7 @@ function furniture(){
 
   const actions=grid(
     tileBtn('magic','Oto. Kurulum',openSmartForCurrentDomain,{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Otomatik Mutfak, Banyo ve Dolap Kurulumu'}),
+    tileBtn('spark','Mekân Zekâsı',()=>g.BudekaSpaceAdvisor?.openAdvisorDialog?.(app,store),{cls:'studio-btn studio-icon-tile studio-btn-advisor',aria:'Akıllı Köşe ve Ölü Boşluk Değerlendirme Zekâsı'}),
     tileBtn('hatch','Kapama Ekle',()=>proUI?.openFillerGapModal?.(),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Duvar ve köşe boşluklarına otomatik veya özel kapama ekle'}),
     tileBtn('panels','Hücre İçi Böl',()=>proUI?.openCellSplitterModal?.(),{aria:'ADeko Hücre Bazlı Dolap İçi Bölücü'}),
     tileBtn('carcass','Gövde/Arkalık',()=>proUI?.openCarcassConfigurator(),{aria:'ADeko 22 Gövde & Arkalık'}),
@@ -1104,8 +1105,13 @@ function renderFlowBar(){
     const b=button((st.done?'✓ ':'')+st.label,st.fn,'studio-flow-step'+(st.done?' done':'')+(st.current?' current':''));
     stepsWrap.append(b);
   });
+  const adv=store.ui?.spaceAdvisorReport;
+  const advLabel=adv&&adv.count>0?`Zekâ: ${adv.count} Fırsat (+${adv.totalRecoverableLiters} L)`:'Zekâ: Tam Uyum ✓';
+  const advBtn=button(advLabel,()=>g.BudekaSpaceAdvisor?.openAdvisorDialog?.(app,store),'studio-advisor-pill'+(adv&&adv.count>0?' has-tips':''));
   const nextBtn=button(nextAction.label,nextAction.fn,'studio-flow-next');
-  flowBar.replaceChildren(stepsWrap,nextBtn);
+  const rightFlow=el('div','studio-inline');
+  rightFlow.append(advBtn,nextBtn);
+  flowBar.replaceChildren(stepsWrap,rightFlow);
 }
 
 store.subscribe((_s,reason)=>{
@@ -1125,6 +1131,7 @@ store.subscribe((_s,reason)=>{
 D.body.classList.add('studio-modern');
 refreshRooms();
 syncQuickBar();
+g.BudekaSpaceAdvisor?.attachLive?.(store,app,()=>renderFlowBar());
 renderFlowBar();
 activate('space');
 q('.budeka-icon-17')?.addEventListener('click',()=>g.BudekaWelcome?.openWelcomeHub?.(app,store,{force:true}));
