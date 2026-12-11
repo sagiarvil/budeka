@@ -1,0 +1,11 @@
+{
+  "name": "BUDEKA Studio",
+  "short_name": "BUDEKA",
+  "description": "Mutfak, Banyo, Mobilya & Anahtar Teslim Mimari Tasarım + CNC Üretim Stüdyosu",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "lang": "tr",
+  "icons": []
+}

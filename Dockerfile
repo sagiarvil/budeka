@@ -34,7 +34,7 @@ ARG BUDEKA_BUILD_SHA=local
 LABEL org.opencontainers.image.revision=$BUDEKA_BUILD_SHA
 ENV BUDEKA_RELEASE=$BUDEKA_BUILD_SHA
 WORKDIR /app
-COPY package.json package-lock.json prepare_studio_pro.py serve_budeka.py studio_assets.py studio_cycles.py studio_cycles_worker.py index.html ./
+COPY package.json package-lock.json prepare_studio_pro.py serve_budeka.py studio_assets.py studio_cycles.py studio_cycles_worker.py index.html manifest.webmanifest sw.js ./
 COPY src/ src/
 COPY assets/ assets/
 COPY backend/server.py backend/server.py

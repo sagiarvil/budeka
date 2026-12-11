@@ -14,5 +14,22 @@ const camera=view.camera.clone();camera.aspect=width/height;if(room){if(!keepCam
 camera.updateProjectionMatrix();camera.name='BUDEKA_RenderCamera';scene.add(camera);scene.updateMatrixWorld(true);
 return {scene,camera,skipped,dispose(){for(const geo of geos)geo.dispose();for(const m of mats)m.dispose();}};}
 async function render(view,project,{room=null,keepCamera=false,width=1920,height=1080,samples=128,onStatus=()=>{}}={}){onStatus('Model ve dokular doğrulanıyor');await g.BudekaPro.waitForAssets(view,project,null,onStatus);const b=build(view,project,room,width,height,keepCamera);try{onStatus('Gerçek 3D sahne Blender için hazırlanıyor');const raw=await new g.ThreeExporters.GLTFExporter().parseAsync(b.scene,{binary:true,maxTextureSize:2048,onlyVisible:true,trs:false});if(!(raw instanceof ArrayBuffer)||raw.byteLength>64*1024*1024)throw Error('Render sahnesi 64 MB sınırını aşıyor');onStatus('Blender Cycles ışık hesaplaması · '+samples+' örnek');const r=await fetch('/api/render/cycles?width='+width+'&height='+height+'&samples='+samples,{method:'POST',headers:{...g.BUDEKAAppInstance?.teamUI?.authHeaders(),'Content-Type':'model/gltf-binary'},body:raw});if(!r.ok){if(r.status===401)g.BUDEKAAppInstance?.teamUI?.clearSession();const e=await r.json().catch(()=>({}));throw Error(e.error||'Cycles HTTP '+r.status);}const blob=await r.blob(),uri=URL.createObjectURL(blob);try{const image=new Image();image.src=uri;await image.decode();if(image.naturalWidth!==width||image.naturalHeight!==height)throw Error('Cycles PNG ölçüsü hatalı');const c=document.createElement('canvas');c.width=c.height=32;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(image,0,0,32,32);const data=x.getImageData(0,0,32,32).data;let lo=255,hi=0;for(let i=0;i<data.length;i+=4){const v=(data[i]+data[i+1]+data[i+2])/3;lo=Math.min(lo,v);hi=Math.max(hi,v);}if(hi-lo<2)throw Error('Cycles çıktısı boş veya tek renk');return{uri,width,height,samples,skipped:b.skipped,contrast:hi-lo};}catch(e){URL.revokeObjectURL(uri);throw e;}}finally{b.dispose();}}
-g.BudekaCycles=Object.freeze({pose,build,render});
+async function renderHybrid(view,project,{room=null,keepCamera=false,width=1920,height=1080,samples=128,onStatus=()=>{}}={}){
+  const hasAuth=!!(g.BUDEKAAppInstance?.teamUI?.authHeaders?.()?.Authorization);
+  if(navigator.onLine!==false&&hasAuth){
+    try{
+      const res=await render(view,project,{room,keepCamera,width,height,samples,onStatus});
+      return {...res,engine:'cycles-server'};
+    }catch(e){
+      onStatus('Sunucu Cycles yerine yerel GPU Pathtracer başlatılıyor...');
+    }
+  }else{
+    onStatus('Çevrimdışı / yerel GPU Pathtracer başlatılıyor...');
+  }
+  if(!g.BudekaPro?.trace)throw Error('Yerel GPU Pathtracer modülü hazır değil');
+  const gw=Math.min(width,1280),gh=Math.min(height,720),gs=Math.min(samples,32);
+  const res=await g.BudekaPro.trace(view,{width:gw,height:gh,samples:gs,onProgress:(cur,tot)=>onStatus(`Yerel GPU Pathtracer · ${cur}/${tot} örnek`)});
+  return {...res,engine:'gpu-pathtracer'};
+}
+g.BudekaCycles=Object.freeze({pose,build,render,renderHybrid});
 })(window);

@@ -199,7 +199,7 @@ class HostedStudioHandler(StudioHandler, team.BudekaHandler):
         pass
 
     def read_public(self, path):
-        if path in ('/', '/index.html', '/vendor/three-bundle.js') or self.public_files.fullmatch(path):
+        if path in ('/', '/index.html', '/manifest.webmanifest', '/sw.js', '/vendor/three-bundle.js') or self.public_files.fullmatch(path):
             if self.command == 'HEAD':
                 super().do_HEAD()
             else:
