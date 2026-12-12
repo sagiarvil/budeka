@@ -373,17 +373,177 @@
 
   /* ---------- 6B. DIRECT INSTRUCTION EXECUTOR (WITH QUESTION & SAFETY GUARDS) ---------- */
   const COLOR_MAP = [
-    { id: 'lake_white', label: 'Beyaz (AGT 734)', keys: ['beyaz', 'white', 'ak'] },
-    { id: 'silk_anthracite', label: 'Antrasit / Fırtına Gri', keys: ['antrasit', 'koyu gri', 'firtina', 'anthracite'] },
-    { id: 'silk_cashmere', label: 'Mat Kaşmir Gri', keys: ['kasmir', 'gri', 'cashmere'] },
-    { id: 'sage_green', label: 'Adaçayı Yeşil', keys: ['adacayi', 'yesil', 'sage'] },
-    { id: 'agt_sahra', label: 'Sahra Krem / Bej', keys: ['sahra', 'bej'] },
-    { id: 'acrylic_cream', label: 'Parlak Akrilik Krem', keys: ['krem', 'cream', 'ekru'] },
-    { id: 'navy_blue', label: 'Gece Mavisi / Lacivert', keys: ['lacivert', 'mavi', 'navy'] },
-    { id: 'natural_oak', label: 'Doğal Kanyon Meşe', keys: ['mese', 'ahsap', 'oak'] },
-    { id: 'american_walnut', label: 'Amerikan Ceviz', keys: ['ceviz', 'walnut'] },
-    { id: 'cappuccino', label: 'Kapuçino / Vizon', keys: ['kapucino', 'vizon', 'kahve', 'cappuccino'] }
+    { id: 'lake_white', hex: '#F4F4F0', label: 'Beyaz', keys: ['beyaz', 'white', 'ak'] },
+    { id: 'silk_anthracite', hex: '#374151', label: 'Antrasit', keys: ['antrasit', 'koyu gri', 'firtina', 'anthracite'] },
+    { id: 'silk_cashmere', hex: '#CFC6B8', label: 'Kaşmir', keys: ['kasmir', 'cashmere'] },
+    { id: 'sage_green', hex: '#7D9281', label: 'Adaçayı Yeşil', keys: ['adacayi', 'sage'] },
+    { id: 'agt_sahra', hex: '#D8CCB8', label: 'Sahra Bej', keys: ['sahra', 'bej'] },
+    { id: 'acrylic_cream', hex: '#EDE6D6', label: 'Krem', keys: ['krem', 'cream', 'ekru'] },
+    { id: 'navy_blue', hex: '#23324A', label: 'Lacivert', keys: ['lacivert', 'navy', 'gece mavisi'] },
+    { id: 'natural_oak', hex: '#B89464', label: 'Meşe', keys: ['mese', 'ahsap', 'oak'] },
+    { id: 'american_walnut', hex: '#6B4A32', label: 'Ceviz', keys: ['ceviz', 'walnut'] },
+    { id: 'cappuccino', hex: '#8F7B6C', label: 'Vizon / Kapuçino', keys: ['kapucino', 'vizon', 'cappuccino'] },
+    { id: null, hex: '#1F2937', label: 'Siyah', keys: ['siyah', 'mat siyah', 'black'] },
+    { id: null, hex: '#9CA3AF', label: 'Gri', keys: ['gri', 'gray', 'grey'] },
+    { id: null, hex: '#3B6E4C', label: 'Yeşil', keys: ['yesil', 'green', 'zeytin'] },
+    { id: null, hex: '#2563EB', label: 'Mavi', keys: ['mavi', 'blue'] },
+    { id: null, hex: '#14B8A6', label: 'Turkuaz', keys: ['turkuaz', 'petrol'] },
+    { id: null, hex: '#7A4E33', label: 'Kahverengi', keys: ['kahverengi', 'kahve'] },
+    { id: null, hex: '#7F1D1D', label: 'Bordo', keys: ['bordo'] },
+    { id: null, hex: '#DC2626', label: 'Kırmızı', keys: ['kirmizi', 'red'] },
+    { id: null, hex: '#C69214', label: 'Hardal / Gold', keys: ['hardal', 'gold', 'altin', 'pirinc'] },
+    { id: null, hex: '#EAB308', label: 'Sarı', keys: ['sari', 'yellow'] },
+    { id: null, hex: '#E8B4BC', label: 'Pudra / Pembe', keys: ['pudra', 'pembe', 'pink'] },
+    { id: null, hex: '#7E22CE', label: 'Mor / Lila', keys: ['mor', 'lila'] },
+    { id: null, hex: '#B4B9C2', label: 'İnox / Gümüş', keys: ['inox', 'gumus', 'krom'] },
+    { id: null, hex: '#B87333', label: 'Bakır', keys: ['bakir'] },
+    { id: null, hex: '#EFECE6', label: 'Mermer Beyaz', keys: ['mermer', 'calacatta'] }
   ];
+
+  function extractColor(raw) {
+    const hexM = String(raw || '').match(/#[0-9a-f]{3,6}\b/i);
+    if (hexM) {
+      const h = g.BudekaColors?.safe?.(hexM[0]) || hexM[0].toUpperCase();
+      return { id: null, hex: h, label: h };
+    }
+    const n = norm(raw);
+    for (const c of COLOR_MAP) {
+      for (const k of c.keys) {
+        if (new RegExp(`\\b${norm(k)}\\b`).test(n)) return c;
+      }
+    }
+    return null;
+  }
+
+  function applyTargetedColor(raw, app, store) {
+    const n = norm(raw);
+    const col = extractColor(raw);
+    if (!col || !store?.mutate) return null;
+
+    // Require either color assignment intent ("olsun/yap/boya/rengi/renk") OR a specific surface/category + color
+    const hasSurface = /\b(alt\s*dolap\w*|ust\s*dolap\w*|boy\s*dolap\w*|kiler\w*|ada\w*|gardirop\w*|banyo\s*dolap\w*|govde\w*|kulp\w*|tezgah\s*arasi|seramik\w*|tezgah\w*|zemin\w*|yer\w*|duvar\w*|kapak\w*|bunu|secili\w*)\b/.test(n);
+    const hasVerb = /\b(yap|olsun|boya|degistir|renk|rengi)\b/.test(n);
+    if (!hasSurface && !hasVerb) return null;
+    if (/\b(oda|mutfak|banyo|salon)\b/.test(n) && /(\d+)\s*[x*]\s*(\d+)/.test(n)) return null;
+
+    const catTargets = [
+      { re: /\balt\s*dolap\w*|\balt\s*kabin\w*/, cat: 'base', label: 'Alt dolaplar' },
+      { re: /\bust\s*dolap\w*|\bust\s*kabin\w*/, cat: 'wall', label: 'Üst dolaplar' },
+      { re: /\bboy\s*dolap\w*|\bkiler\w*/, cat: 'tall', label: 'Boy & kiler dolapları' },
+      { re: /\bada\b|\bada\s*modul\w*/, cat: 'island', label: 'Ada modülleri' },
+      { re: /\bgardirop\w*|\bray\s*dolap\w*/, cat: 'wardrobe', label: 'Gardırop dolapları' },
+      { re: /\bbanyo\s*dolap\w*/, cat: 'bath', label: 'Banyo dolapları' }
+    ];
+
+    // 1) Specific module code in sentence (e.g. "EV80 yeşil olsun")
+    const codeHit = (store.project?.modules || []).filter(m => m.code && new RegExp(`\\b${norm(m.code)}\\b`).test(n));
+    if (codeHit.length) {
+      store.mutate(p => {
+        for (const t of codeHit) {
+          const m = p.modules.find(x => x.id === t.id);
+          if (m && (!g.BudekaColors || g.BudekaColors.supported(m))) {
+            m.customColors = { ...(m.customColors || {}), door: col.hex };
+          }
+        }
+      }, { reason: 'chat_color_code' });
+      return {
+        badge: 'Yapıldı ✓',
+        title: `${codeHit.map(m => m.code).join(', ')} → ${col.label}`,
+        answer: `${codeHit.length} modülün kapak rengi (${col.hex}) doğrudan uygulandı.`,
+        intentId: 'cmd:color_code',
+        actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }, { label: '3D Gör', run: () => app.setViewMode?.('3d') }]
+      };
+    }
+
+    // 2) Category target (alt dolap / üst dolap / boy dolap / ada / gardırop / banyo)
+    for (const ct of catTargets) {
+      if (ct.re.test(n)) {
+        const isBody = /\bgovde\w*/.test(n);
+        const field = isBody ? 'body' : 'door';
+        let count = 0;
+        store.mutate(p => {
+          for (const m of (p.modules || [])) {
+            if (m.category === ct.cat && (!g.BudekaColors || g.BudekaColors.supported(m))) {
+              m.customColors = { ...(m.customColors || {}), [field]: col.hex };
+              count++;
+            }
+          }
+        }, { reason: 'chat_color_cat' });
+        if (count === 0) {
+          return { badge: 'Bilgi', title: `${ct.label} bulunamadı`, answer: `Sahnede henüz ${ct.label.toLowerCase()} yok. Ekledikten sonra tekrar söyleyebilirsin.`, intentId: 'cmd:color_cat_empty', actions: [] };
+        }
+        return {
+          badge: 'Yapıldı ✓',
+          title: `${ct.label} → ${col.label}`,
+          answer: `${count} adet modülün ${isBody ? 'gövde' : 'kapak'} rengi (${col.hex}) doğrudan uygulandı.`,
+          intentId: 'cmd:color_cat:' + ct.cat,
+          actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }, { label: '3D Gör', run: () => app.setViewMode?.('3d') }]
+        };
+      }
+    }
+
+    // 3) Selected module ("bunu yeşil yap", "seçili dolap krem olsun")
+    const sel = store.getSelectedEntity?.();
+    if (/\b(bunu|secili\w*)\b/.test(n) && sel && store.ui?.selectedType === 'module') {
+      const isBody = /\bgovde\w*/.test(n);
+      const field = isBody ? 'body' : 'door';
+      store.mutate(p => {
+        const m = p.modules.find(x => x.id === sel.id);
+        if (m) m.customColors = { ...(m.customColors || {}), [field]: col.hex };
+      }, { reason: 'chat_color_sel' });
+      return {
+        badge: 'Yapıldı ✓',
+        title: `${sel.code || 'Seçili modül'} → ${col.label}`,
+        answer: `${isBody ? 'Gövde' : 'Kapak'} rengi (${col.hex}) uygulandı.`,
+        intentId: 'cmd:color_sel',
+        actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }]
+      };
+    }
+
+    // 4) Global surface targets (tezgah arası, tezgah, kulp, gövde, zemin, duvar, kapak)
+    const globals = [
+      { re: /\btezgah\s*arasi\b|\bbacksplash\b/, key: 'backsplash', label: 'Tezgah arası' },
+      { re: /\btezgah\w*/, key: 'counter', label: 'Tezgah' },
+      { re: /\bkulp\w*/, key: 'handle', label: 'Kulplar' },
+      { re: /\bgovde\w*/, key: 'body', label: 'Gövdeler' },
+      { re: /\bzemin\w*|\byer\b/, key: 'floor', label: 'Zemin' },
+      { re: /\bduvar\w*/, key: 'wall', label: 'Duvarlar' },
+      { re: /\bkapak\w*/, key: 'door', label: 'Tüm kapaklar' }
+    ];
+    for (const gt of globals) {
+      if (gt.re.test(n)) {
+        store.mutate(p => {
+          p.globalStyle = { ...(p.globalStyle || {}) };
+          p.globalStyle.customColors = { ...(p.globalStyle.customColors || {}), [gt.key]: col.hex };
+          if (gt.key === 'door' && col.id) p.globalStyle.doorColorId = col.id;
+          if (gt.key === 'wall') p.globalStyle.wallColor = col.hex;
+        }, { reason: 'chat_color_global' });
+        return {
+          badge: 'Yapıldı ✓',
+          title: `${gt.label} → ${col.label}`,
+          answer: `Rengi (${col.hex}) projeye doğrudan uygulandı.`,
+          intentId: 'cmd:color_' + gt.key + ':' + (col.id || col.hex),
+          actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }, { label: '3D Gör', run: () => app.setViewMode?.('3d') }]
+        };
+      }
+    }
+
+    // 5) Fallback: if user just said "antrasit yap" / "beyaz olsun" apply to door
+    if (hasVerb && col.id) {
+      store.mutate(p => {
+        p.globalStyle = { ...(p.globalStyle || {}), doorColorId: col.id };
+        p.globalStyle.customColors = { ...(p.globalStyle.customColors || {}), door: col.hex };
+      }, { reason: 'chat_color' });
+      return {
+        badge: 'Yapıldı ✓',
+        title: `Kapak rengi → ${col.label}`,
+        answer: `Tüm dolap kapaklarına (${col.hex}) uygulandı.`,
+        intentId: 'cmd:color:' + col.id,
+        actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }, { label: '3D Gör', run: () => app.setViewMode?.('3d') }]
+      };
+    }
+    return null;
+  }
 
   function isQuestionText(raw) {
     const n = norm(raw);
@@ -510,28 +670,9 @@
       return { badge: 'Yapıldı ✓', title: 'Menteşe yönü çevrildi', answer: `${sel.code || 'Modül'} kapak açılış yönü değiştirildi.`, intentId: 'cmd:mirror', actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }] };
     }
 
-    // 3) Global door color shortcut ("kapakları antrasit yap", "beyaz yap", "meşe yap")
-    if (/\b(yap|olsun|boya|degistir)\b/.test(n) && !/\b(oda|mutfak|banyo|duvar|cm|mm|kapi|pencere)\b/.test(n)) {
-      for (const c of COLOR_MAP) {
-        if (c.keys.some(k => new RegExp(`\\b${norm(k)}\\b`).test(n))) {
-          if (store?.mutate) {
-            store.mutate(p => {
-              p.globalStyle = { ...(p.globalStyle || {}), doorColorId: c.id };
-            }, { reason: 'chat_color' });
-            return {
-              badge: 'Yapıldı ✓',
-              title: `Kapak rengi: ${c.label}`,
-              answer: 'Tüm dolap kapakları güncellendi. Farklı ton için Malzeme → Kartela kullanabilirsin.',
-              intentId: 'cmd:color:' + c.id,
-              actions: [
-                { label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() },
-                { label: '3D Gör', run: () => app.setViewMode?.('3d') }
-              ]
-            };
-          }
-        }
-      }
-    }
+    // 3) Targeted or global color application ("alt dolap antrasit, üst dolap beyaz, tezgah mermer")
+    const colorRes = applyTargetedColor(raw, app, store);
+    if (colorRes) return colorRes;
 
     // 4) Instant safe commands
     if (/^(geri\s*al|undo)$/.test(n)) {
