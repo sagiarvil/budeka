@@ -270,6 +270,105 @@
       doorCount: 0, drawerCount: 2, shelfCount: 0, dividerCount: 1, hasPlinth: false, countertopEligible: false,
       appliance: null, desc: 'Çekmeceli çalışma veya yatak odası makyaj masası'
     },
+    /* --- Yatak Odası Eksiksiz Set (Baza, Yatak, Komodin, Şifonyer) --- */
+    {
+      id: 'bed_double_160', code: 'YTK160', category: 'living', name: 'Çift Kişilik Baza + Yatak + Başlık (160×200)',
+      w: 1680, d: 2120, h: 520, z: 0, minW: 1400, maxW: 2200, minD: 1900, maxD: 2300, minH: 380, maxH: 1300,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: true, countertopEligible: false,
+      appliance: null, desc: 'Standart çift kişilik sandıklı baza, yatak ve başlık (karyola)'
+    },
+    {
+      id: 'bed_single_100', code: 'YTK100', category: 'living', name: 'Tek Kişilik Baza + Yatak (100×200)',
+      w: 1050, d: 2080, h: 500, z: 0, minW: 900, maxW: 1300, minD: 1850, maxD: 2200, minH: 380, maxH: 1200,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: true, countertopEligible: false,
+      appliance: null, desc: 'Genç ve çocuk odası tek kişilik sandıklı baza ve yatak'
+    },
+    {
+      id: 'bed_bunk_90', code: 'RNZ90', category: 'living', name: 'Ranza (Çift Katlı Yatak 90×200)',
+      w: 1000, d: 2080, h: 1750, z: 0, minW: 900, maxW: 1200, minD: 1900, maxD: 2200, minH: 1550, maxH: 1950,
+      doorCount: 0, drawerCount: 2, shelfCount: 1, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      appliance: null, desc: 'Çocuk odası alt çekmeceli çift katlı ranza'
+    },
+    {
+      id: 'bed_nightstand_50', code: 'KMD50', category: 'living', name: 'Komodin (2 Çekmeceli 50)',
+      w: 500, d: 420, h: 480, z: 0, minW: 350, maxW: 700, minD: 350, maxD: 550, minH: 380, maxH: 650,
+      doorCount: 0, drawerCount: 2, shelfCount: 0, dividerCount: 0, hasPlinth: true, countertopEligible: false,
+      appliance: null, desc: 'Yatak yanı 2 çekmeceli komodin'
+    },
+    {
+      id: 'bed_dresser_100', code: 'ŞFN100', category: 'living', name: 'Şifonyer (4 Çekmeceli 100)',
+      w: 1000, d: 480, h: 920, z: 0, minW: 600, maxW: 1500, minD: 400, maxD: 600, minH: 750, maxH: 1300,
+      doorCount: 0, drawerCount: 4, shelfCount: 0, dividerCount: 0, hasPlinth: true, countertopEligible: false,
+      appliance: null, desc: 'Yatak odası 4 derin çekmeceli şifonyer'
+    },
+    /* --- Salon, Yemek & Oturma Odası Eksiksiz Set --- */
+    {
+      id: 'living_sofa_3s', code: 'KLT220', category: 'living', name: '3\'lü Kanepe / Koltuk (220)',
+      w: 2200, d: 920, h: 820, z: 0, minW: 1600, maxW: 3000, minD: 800, maxD: 1150, minH: 680, maxH: 980,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      appliance: null, desc: 'Salon üçlü oturma koltuğu / kanepe'
+    },
+    {
+      id: 'living_sofa_l', code: 'LKLT260', category: 'living', name: 'L-Koltuk / Köşe Kanepe (260×170)',
+      w: 2600, d: 1700, h: 820, z: 0, minW: 2000, maxW: 3600, minD: 1400, maxD: 2400, minH: 680, maxH: 980,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      corner: 'L', armDepth: 920, appliance: null, desc: 'Salon L tipi köşe koltuk takımı'
+    },
+    {
+      id: 'living_armchair_85', code: 'BRJ85', category: 'living', name: 'Tekli Koltuk / Berjer (85)',
+      w: 850, d: 820, h: 840, z: 0, minW: 650, maxW: 1100, minD: 650, maxD: 1000, minH: 700, maxH: 1050,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      appliance: null, desc: 'Tekli berjer / dinlenme koltuğu'
+    },
+    {
+      id: 'living_coffee_table', code: 'SHP110', category: 'living', name: 'Orta Sehpa (110×65)',
+      w: 1100, d: 650, h: 420, z: 0, minW: 600, maxW: 1500, minD: 450, maxD: 900, minH: 300, maxH: 550,
+      doorCount: 0, drawerCount: 0, shelfCount: 1, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      appliance: null, desc: 'Salon alt raflı dikdörtgen orta sehpa'
+    },
+    {
+      id: 'living_dining_160', code: 'YMK160', category: 'living', name: 'Yemek Masası 6 Kişilik (160×90)',
+      w: 1600, d: 900, h: 750, z: 0, minW: 1000, maxW: 2600, minD: 750, maxD: 1150, minH: 720, maxH: 790,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      appliance: null, desc: 'Mutfak veya salon yemek masası'
+    },
+    {
+      id: 'living_chair_48', code: 'SND48', category: 'living', name: 'Yemek / Çalışma Sandalyesi (48)',
+      w: 480, d: 520, h: 860, z: 0, minW: 420, maxW: 620, minD: 440, maxD: 650, minH: 760, maxH: 980,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      appliance: null, desc: 'Standart yemek veya çalışma sandalyesi'
+    },
+    /* --- Beyaz Eşya, İklim & Dekor Eksikleri --- */
+    {
+      id: 'app_dryer_60', code: 'KRT60', category: 'appliance', name: 'Çamaşır / Kurutma Makinesi (60)',
+      w: 600, d: 600, h: 850, z: 0, minW: 580, maxW: 650, minD: 500, maxD: 680, minH: 820, maxH: 900,
+      doorCount: 1, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isStandaloneAppliance: true, appliance: 'washer', desc: 'Solo çamaşır veya ısı pompalı kurutma makinesi'
+    },
+    {
+      id: 'app_microwave_60', code: 'MKR60', category: 'appliance', name: 'Ankastre Mikrodalga Fırın (60)',
+      w: 595, d: 380, h: 388, z: 1450, minW: 550, maxW: 620, minD: 320, maxD: 450, minH: 340, maxH: 450,
+      doorCount: 1, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isStandaloneAppliance: true, appliance: 'tall_oven_mw', desc: 'Gömme ankastre mikrodalga fırın'
+    },
+    {
+      id: 'decor_ac_90', code: 'KLM90', category: 'decor', name: 'Duvar Tipi Split Klima İç Ünite (90)',
+      w: 900, d: 220, h: 300, z: 2250, minW: 700, maxW: 1200, minD: 180, maxD: 280, minH: 250, maxH: 360,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'ac_unit', desc: 'Duvara monte split klima iç ünitesi'
+    },
+    {
+      id: 'decor_radiator_120', code: 'PTK120', category: 'decor', name: 'Kalorifer Peteği / Radyatör (120)',
+      w: 1200, d: 105, h: 600, z: 120, minW: 500, maxW: 2400, minD: 80, maxD: 160, minH: 400, maxH: 900,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'radiator', desc: 'Panel kalorifer peteği / radyatör'
+    },
+    {
+      id: 'decor_rug_200', code: 'HLI200', category: 'decor', name: 'Halı / Kilim (200×300)',
+      w: 2000, d: 3000, h: 16, z: 0, minW: 800, maxW: 4000, minD: 1200, maxD: 5000, minH: 8, maxH: 30,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'rug', desc: 'Salon ve yatak odası halısı'
+    },
     {
       id: 'decor_stool', code: 'TAB1', category: 'decor', name: 'Bar Taburesi (Ada Oturma)',
       w: 420, d: 420, h: 760, z: 0, minW: 350, maxW: 550, minD: 350, maxD: 550, minH: 600, maxH: 850,
