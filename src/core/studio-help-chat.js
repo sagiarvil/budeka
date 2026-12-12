@@ -839,6 +839,23 @@
         actions: [{ label: wantOpen ? 'Kapakları Kapat' : 'Kapakları Aç', run: () => store.toggleDoorsGlobal?.(!wantOpen) }]
       };
     }
+    if (/^(?:cycles\s*)?render\s*(yap|al|ac|baslat|goster)?$|^fotograf\s*(cek|al)$|^3d\s*goruntu(\s*al)?$/.test(n)) {
+      app.setViewMode?.('3d');
+      app.setRenderMode?.('render');
+      clickStage('presentation');
+      const wantsCycles = /cycles/.test(n);
+      if (wantsCycles) clickSidebarBtn('Cycles Render');
+      return {
+        badge: 'Yapıldı ✓',
+        title: wantsCycles ? 'Cycles Render açıldı' : '3D Işıklı Render modu açıldı',
+        answer: 'Sahne render önizleme moduna geçti. Stüdyo kalitesinde fotoğraf için aşağıdan seçebilirsin.',
+        intentId: 'cmd:render',
+        actions: [
+          { label: 'Cycles Render (Stüdyo)', run: () => { clickStage('presentation'); clickSidebarBtn('Cycles Render'); } },
+          { label: 'Hızlı PNG İndir', run: () => { clickStage('presentation'); clickSidebarBtn('3D Görüntü'); } }
+        ]
+      };
+    }
     if (/^(ic\s*gorunum|kapaksiz)\s*(ac|goster)?$/.test(n)) {
       app.setViewMode?.('3d');
       app.setRenderMode?.('inside');
