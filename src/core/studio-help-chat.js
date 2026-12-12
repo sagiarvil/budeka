@@ -2592,7 +2592,7 @@
             const zMm = Math.max(0, Math.round(Number(m.zCm ?? 12) * 10));
             const xMm = m.xCm != null ? startX + Math.round(Number(m.xCm) * scaleX * 10) : curX;
             curX = xMm + wMm;
-            const doorHex = g.BudekaColors?.safe?.(m.colorHex) || '#374151';
+            const doorHex = g.BudekaColors?.safe?.(m.colorHex) || '#B08968';
             const bodyHex = g.BudekaColors?.safe?.(m.bodyHex) || '#2F3437';
             built.push({
               id: g.ADekoWizards?.uid?.('mod') || ('mod_' + Date.now() + '_' + idx),
@@ -2624,7 +2624,7 @@
             });
           }
           proj.modules = built;
-          proj.globalStyle = { ...(proj.globalStyle || {}), customColors: { ...(proj.globalStyle?.customColors || {}), counter: '#C8C5BE', floor: '#E5DCCF', wall: '#F3F4F6' } };
+          proj.globalStyle = { ...(proj.globalStyle || {}), customColors: { ...(proj.globalStyle?.customColors || {}), counter: '#3F464E', floor: '#DDD4C6', wall: '#E5E7EB' } };
           store.loadProjectObject(proj);
           app.setViewMode?.('split');
           setTimeout(() => { app.canvas2d?.fitView?.(); app.scene3d?.setCameraPreset?.('front'); }, 100);

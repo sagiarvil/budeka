@@ -116,6 +116,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                     '250–400 cm gibi bir ölçü dikeyde görünüyorsa fotoğraf yan çekilmiştir: bu ölçü widthCm, 80–110 cm ise heightCm olmalıdır. '
                     'Çizimdeki her dikey bölmeyi/gözü soldan sağa modules listesine ayrı modül olarak xCm ile ekle (ör. 320 cm = 4×80 cm). '
                     'Üstte yatay çekmece bandı varsa drawers alanını 1 yap. Arka pano yoksa backPanel=null döndür. '
+                    'Çizim beyaz kâğıda kalemle çizilmiş renksiz bir krokiyse colorHex/bodyHex için ASLA #FFFFFF/#F5F5F5 verme; kapakların, bölmelerin ve kulpların ayrışması için kontrastlı malzeme renkleri seç (ör. kapak #B08968 veya #52606D, gövde #2F3437). '
                     'Ölçü okunamıyorsa makul standart ölçü tahmini ver (ör. 320x60x90 veya 360x280x270).'
                 )
                 if gemini_key:
@@ -218,6 +219,26 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 }
                 for i in range(bays)
             ]
+        # Prevent white-on-white washout from pencil/pen sketches on white paper
+        def _is_too_light(hx):
+            s = str(hx or '').strip().lstrip('#')
+            if len(s) != 6:
+                return True
+            try:
+                r, g, b = int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
+                return (0.299 * r + 0.587 * g + 0.114 * b) > 222
+            except ValueError:
+                return True
+        for m in (parsed.get('modules') or []):
+            if isinstance(m, dict):
+                if _is_too_light(m.get('colorHex')) and _is_too_light(m.get('bodyHex')):
+                    m['colorHex'] = '#B08968'
+                    m['bodyHex'] = '#2F3437'
+                elif _is_too_light(m.get('bodyHex')):
+                    m['bodyHex'] = '#374151'
+        bp = parsed.get('backPanel')
+        if isinstance(bp, dict) and _is_too_light(bp.get('colorHex')):
+            bp['colorHex'] = '#262B31'
         return parsed
 
     def translate_path(self,path):
