@@ -641,7 +641,45 @@
       };
     }
 
-    // 2C) Quick-add Work Item into İş takibi ("iş ekle boya badana", "tadilat ekle parke")
+    // 2D) Relative shift / move commands ("bunu sağa 20 cm kaydır", "sola 10 cm taşı", "yukarı 5 cm")
+    const moveM = n.match(/^(?:bunu\s*|seciliyi\s*)?(saga|sola|ileri|geri|yukari|asagi)\s*(\d+(?:[.,]\d+)?)\s*(cm|mm)?\s*(?:kaydir|tasi|cek|gotur|it)?$/);
+    if (moveM) {
+      if (!sel || selType !== 'module') return { badge: 'Bilgi', title: 'Önce bir ürün seç', answer: 'Kaydırmak istediğin dolap veya mobilyaya tıkla.', intentId: 'cmd:move', actions: [] };
+      const rawV = parseFloat(moveM[2].replace(',', '.'));
+      const dMm = Math.round(moveM[3] === 'mm' ? rawV : rawV * 10);
+      const dir = moveM[1];
+      store.mutate(p => {
+        const m = p.modules.find(x => x.id === sel.id);
+        if (!m) return;
+        if (dir === 'saga') m.x = (m.x || 0) + dMm;
+        else if (dir === 'sola') m.x = (m.x || 0) - dMm;
+        else if (dir === 'ileri') m.y = (m.y || 0) + dMm;
+        else if (dir === 'geri') m.y = (m.y || 0) - dMm;
+        else if (dir === 'yukari') m.z = (m.z || 0) + dMm;
+        else if (dir === 'asagi') m.z = Math.max(0, (m.z || 0) - dMm);
+      }, { reason: 'chat_move' });
+      return { badge: 'Yapıldı ✓', title: `${sel.code || 'Modül'} ${dir} ${(dMm / 10).toFixed(1)} cm kaydırıldı`, answer: 'Geri almak için Ctrl+Z veya butona basabilirsin.', intentId: 'cmd:move', actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }] };
+    }
+
+    // 2E) Bulk count placement ("2 tane sandalye ekle", "3 adet bar taburesi koy")
+    const bulkM = n.match(/^(\d{1,2})\s*(?:tane|adet)?\s+(.+?)\s+(ekle|koy|yerlestir|kur)$/);
+    if (bulkM && Number(bulkM[1]) >= 2 && Number(bulkM[1]) <= 12) {
+      const cnt = Number(bulkM[1]);
+      const prodTxt = bulkM[2].trim();
+      const alias = findAliasInText(prodTxt);
+      const catItem = alias ? (g.ADekoCatalog?.getAllModules?.() || []).find(m => m.id === alias.targetId) : (searchCatalog(prodTxt)[0] || null);
+      if (catItem) {
+        store.mutate(p => {
+          if (!Array.isArray(p.modules)) p.modules = [];
+          for (let i = 0; i < cnt; i++) {
+            const placed = makeModFromCat(catItem.id, 300 + i * ((catItem.w || 500) + 120), 400, 0, { z: catItem.z ?? 0 });
+            if (placed) p.modules.push(placed);
+          }
+        }, { reason: 'chat_bulk_place' });
+        app.setViewMode?.('3d');
+        return { badge: 'Yapıldı ✓', title: `${cnt} adet ${catItem.name} eklendi`, answer: `Kod: ${catItem.code}. Yerlerini plan veya 3D üzerinde sürükleyip ayarlayabilirsin.`, intentId: 'cmd:bulk_place', actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }] };
+      }
+    }
     const workAddMatch = String(raw || '').trim().match(/^(?:i[sş]|tadilat)\s*ekle\s+(.{2,80})$/i);
     if (workAddMatch && store?.mutate) {
       const title = workAddMatch[1].trim();
@@ -894,7 +932,8 @@
       const toRemove = mods.filter(m =>
         (remAlias && remAlias.match(m)) ||
         (m.code && new RegExp(`\\b${norm(m.code)}\\b`).test(remText)) ||
-        norm(m.name || '').includes(remText)
+        norm(m.name || '').includes(remText) ||
+        (remText.length >= 4 && tokenize(remText).every(t => tokenize(m.name || '').some(mw => tokenScore(t, mw) >= 0.78)))
       );
       if (!toRemove.length) {
         return {
