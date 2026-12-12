@@ -2463,26 +2463,29 @@
       }
 
       if (apiRes?.ok && isCustomFurniture) {
-        const buildFurnBtn = document.createElement('button');
-        buildFurnBtn.type = 'button'; buildFurnBtn.className = 'bdk-act-btn'; buildFurnBtn.textContent = '→ 3D Modelle';
-        buildFurnBtn.addEventListener('click', () => {
-          const totalW = Math.max(2400, Math.round((Number(plan.widthCm) || customMods.reduce((s, m) => s + Number(m.wCm || 0), 0)) * 10) + 1600);
-          const totalD = Math.max(2800, Math.round((Number(plan.depthCm) || 70) * 10) + 2200);
-          const roomH = Math.max(2700, Math.round((Number(plan.heightCm) || 215) * 10) + 600);
+        const applyCustomFurniture = (overrideW, overrideD, overrideH) => {
+          const origW = Number(plan.widthCm) || customMods.reduce((s, m) => s + Number(m.wCm || 0), 0) || 320;
+          const targetW = overrideW > 0 ? overrideW : origW;
+          const scaleX = targetW / origW;
+          const targetD = overrideD > 0 ? overrideD : (Number(plan.depthCm) || 70);
+          const targetH = overrideH > 0 ? overrideH : (Number(plan.heightCm) || 215);
+          const totalW = Math.max(2400, Math.round(targetW * 10) + 1600);
+          const totalD = Math.max(2800, Math.round(targetD * 10) + 2200);
+          const roomH = Math.max(2700, Math.round(targetH * 10) + 600);
           const proj = g.ADekoWizards?.buildEmptyRoomProject?.({
             name: plan.title || 'Çizimden 3D Model',
             width: totalW, depth: totalD, height: roomH, thickness: 150
           });
-          if (!proj) return;
-          const startX = Math.round((totalW - (Number(plan.widthCm || 320) * 10)) / 2);
+          if (!proj) return 0;
+          const startX = Math.round((totalW - (targetW * 10)) / 2);
           let curX = startX;
           const built = [];
           customMods.forEach((m, idx) => {
-            const wMm = Math.max(150, Math.round(Number(m.wCm || 60) * 10));
-            const dMm = Math.max(120, Math.round(Number(m.dCm || plan.depthCm || 65) * 10));
+            const wMm = Math.max(150, Math.round(Number(m.wCm || 60) * scaleX * 10));
+            const dMm = Math.max(120, Math.round((overrideD > 0 ? targetD : Number(m.dCm || targetD)) * 10));
             const hMm = Math.max(120, Math.round(Number(m.hCm || 78) * 10));
             const zMm = Math.max(0, Math.round(Number(m.zCm ?? 12) * 10));
-            const xMm = m.xCm != null ? startX + Math.round(Number(m.xCm) * 10) : curX;
+            const xMm = m.xCm != null ? startX + Math.round(Number(m.xCm) * scaleX * 10) : curX;
             curX = xMm + wMm;
             const doorHex = g.BudekaColors?.safe?.(m.colorHex) || '#374151';
             const bodyHex = g.BudekaColors?.safe?.(m.bodyHex) || '#2F3437';
@@ -2507,7 +2510,7 @@
               id: g.ADekoWizards?.uid?.('mod') || ('bp_' + Date.now()),
               catalogId: 'custom_vision_panel',
               code: 'PANO', name: 'Arka Pano', category: 'wall',
-              w: Math.round((Number(plan.widthCm) || 320) * 10), d: 40, h: bpH,
+              w: Math.round(targetW * 10), d: 40, h: bpH,
               x: startX, y: 120, z: 900, rotDeg: 0, wallId: null,
               minW: 100, maxW: 6000, minD: 20, maxD: 300, minH: 100, maxH: 3500,
               doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0,
@@ -2520,10 +2523,36 @@
           store.loadProjectObject(proj);
           app.setViewMode?.('split');
           setTimeout(() => { app.canvas2d?.fitView?.(); app.scene3d?.setCameraPreset?.('front'); }, 100);
-          addBotMessage({ badge: 'Modellendi ✓', title: `${plan.title || '3D Model'} kuruldu (${built.length} parça)`, text: 'Üzerinde renk, ölçü veya yer değiştirme komutlarıyla düzenleyebilirsin.', actions: [{ label: '3D Tam Gör', run: () => app.setViewMode?.('3d') }, { label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }] });
+          return built.length;
+        };
+
+        // Parse optional dimensions from user hint text ("320x60x90")
+        const dm = String(hintText || '').match(/(\d{2,3})\s*[x×*]\s*(\d{2,3})(?:\s*[x×*]\s*(\d{2,3}))?/i);
+        const autoW = dm ? Number(dm[1]) : Number(plan.widthCm || 320);
+        const autoD = dm ? Number(dm[2]) : Number(plan.depthCm || 70);
+        const autoH = dm && dm[3] ? Number(dm[3]) : Number(plan.heightCm || 215);
+        const countBuilt = applyCustomFurniture(autoW, autoD, autoH);
+        badge.textContent = `Modellendi (${countBuilt} parça)`;
+
+        const gridOpt = document.createElement('div'); gridOpt.className = 'bdk-plan-grid';
+        const mkO = (lbl, val) => { const l = document.createElement('label'); l.textContent = lbl; const i = document.createElement('input'); i.type = 'number'; i.value = String(Math.round(Number(val) || 0)); l.appendChild(i); return { l, i }; };
+        const oW = mkO('En (cm)', autoW), oD = mkO('Derinlik (cm)', autoD), oH = mkO('Yüks. (cm)', autoH);
+        gridOpt.append(oW.l, oD.l, oH.l);
+
+        const updBtn = document.createElement('button');
+        updBtn.type = 'button'; updBtn.className = 'bdk-act-btn'; updBtn.textContent = '→ Ölçüyü Güncelle (İsteğe Bağlı)';
+        updBtn.addEventListener('click', () => {
+          applyCustomFurniture(Number(oW.i.value) || autoW, Number(oD.i.value) || autoD, Number(oH.i.value) || autoH);
+          app.toast?.('3D model yeni ölçülerle güncellendi');
         });
-        acts.appendChild(buildFurnBtn);
-        box.append(top, note, acts);
+        const v3Btn = document.createElement('button');
+        v3Btn.type = 'button'; v3Btn.className = 'bdk-act-btn'; v3Btn.textContent = '→ 3D Tam Gör';
+        v3Btn.addEventListener('click', () => app.setViewMode?.('3d'));
+        const uBtn = document.createElement('button');
+        uBtn.type = 'button'; uBtn.className = 'bdk-act-btn'; uBtn.textContent = '→ Geri Al (Ctrl+Z)';
+        uBtn.addEventListener('click', () => store?.undo?.());
+        acts.append(updBtn, v3Btn, uBtn);
+        box.append(top, note, gridOpt, acts);
         msgs.appendChild(box);
         msgs.scrollTop = msgs.scrollHeight;
         return;
