@@ -712,6 +712,66 @@
       app.saveProjectJSON?.();
       return { badge: 'Yapıldı ✓', title: 'Proje indirildi (.bdk.json)', answer: 'Dosya Windows İndirilenler klasörüne kaydedildi.', intentId: 'cmd:save', actions: [] };
     }
+    const accMap = [
+      { re: /\b(bardak|kupa|fincan)\w*/, id: 'acc_glasses_set', target: 'wall' },
+      { re: /\b(tabak|servis)\w*/, id: 'acc_plates_set', target: 'wall' },
+      { re: /\b(canak|comlek|kase)\w*/, id: 'acc_bowls_set', target: 'wall' },
+      { re: /\btencere\w*/, id: 'acc_pots_set', target: 'base' },
+      { re: /\btava\w*/, id: 'acc_pans_set', target: 'base' },
+      { re: /\b(caydanlik|kettle|su isitici)\w*/, id: 'acc_teapot_kettle', target: 'base' },
+      { re: /\bbaharat\w*/, id: 'acc_spice_jars', target: 'wall' },
+      { re: /\b(kavanoz|erzak)\w*/, id: 'acc_storage_jars', target: 'wall' },
+      { re: /\b(bicak|kesme tahta)\w*/, id: 'acc_knife_board', target: 'base' },
+      { re: /\b(kasiklik|catal|kasik)\w*/, id: 'acc_cutlery_tray', target: 'base' },
+      { re: /\b(sise|zeytinyagi|yag|sirke)\w*/, id: 'acc_oil_bottles', target: 'base' },
+      { re: /\b(blender|tost)\w*/, id: 'acc_blender_toaster', target: 'base' },
+      { re: /\bkahve\w*/, id: 'decor_coffee', target: 'base' }
+    ];
+    const wantsIntoCab = /\b(dolap\w*|ic\w*|rafl?\w*)\b/.test(n) && /\b(ekle|koy|yerlestir|diz|doldur|at)\b/.test(n);
+    const matchedAccs = wantsIntoCab ? accMap.filter(a => a.re.test(n)) : [];
+    if (matchedAccs.length || /(?:dolap\s*ic\w*|icini|raflari)\s*(doldur|aksesuar\w*|esya\w*)|\b(aksesuar|bardak|tabak|tencere|canak|comlek)\w*\s*(doldur|yerlestir|diz)/.test(n)) {
+      const mods = store.project?.modules || [];
+      const bases = mods.filter(m => m.category === 'base' && !m.isDecor && !m.isStandaloneAppliance);
+      const uppers = mods.filter(m => m.category === 'wall' && !m.isDecor);
+      if (!bases.length && !uppers.length) {
+        return { badge: 'Bilgi', title: 'Önce mutfak dolabı ekle', answer: 'Dolap içlerine aksesuar eklemek için sahnede en az bir alt veya üst dolap olmalı.', intentId: 'cmd:fill_empty', actions: [{ label: 'Mobilya Sekmesi', run: () => clickStage('furniture') }] };
+      }
+      const forceBase = /\balt\s*dolap\w*/.test(n);
+      const forceWall = /\bust\s*dolap\w*/.test(n);
+      const added = [];
+      store.mutate(p => {
+        const pushAcc = (catId, target, zOff) => {
+          const xOff = Math.round(Math.max(30, ((target.w || 600) - 280) / 2));
+          const acc = makeModFromCat(catId, (target.x || 0) + xOff, (target.y || 0) + Math.min(80, Math.round((target.d || 330) * 0.2)), target.rotDeg || 0, { z: (target.z || 0) + zOff });
+          if (acc) { p.modules.push(acc); added.push(acc.code); }
+        };
+        if (matchedAccs.length) {
+          for (const item of matchedAccs) {
+            const pool = forceBase ? bases : forceWall ? uppers : (item.target === 'wall' ? (uppers.length ? uppers : bases) : (bases.length ? bases : uppers));
+            pool.slice(0, 4).forEach(m => pushAcc(item.id, m, item.target === 'wall' ? 36 : 24));
+            for (const m of pool) m.openAngle = 65;
+          }
+        } else {
+          const upperCycle = ['acc_glasses_set', 'acc_plates_set', 'acc_bowls_set', 'acc_spice_jars', 'acc_storage_jars'];
+          uppers.slice(0, 5).forEach((m, i) => pushAcc(upperCycle[i % upperCycle.length], m, 36));
+          const baseCycle = ['acc_pots_set', 'acc_pans_set', 'acc_oil_bottles', 'acc_pots_set'];
+          bases.slice(0, 4).forEach((m, i) => pushAcc(baseCycle[i % baseCycle.length], m, 24));
+          for (const m of p.modules) { if (m.category === 'base' || m.category === 'wall') m.openAngle = 65; }
+        }
+      }, { reason: 'chat_fill_accessories' });
+      store.ui.doorsOpenGlobal = true;
+      app.setViewMode?.('3d');
+      return {
+        badge: 'Yapıldı ✓',
+        title: `Dolap içlerine ${added.length} aksesuar eklendi`,
+        answer: `Eklenenler: ${added.join(', ')}\nKapaklar (65°) açıldı, böylece eklenen aksesuarları 3D sahnede görebilirsin.`,
+        intentId: 'cmd:fill_accessories',
+        actions: [
+          { label: 'Kapakları Kapat', run: () => store.toggleDoorsGlobal?.(false) },
+          { label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }
+        ]
+      };
+    }
     if (/(?:tum\s+|butun\s+)?kapak\w*\s*(ac|arala|kapat)$|\b(kapaklari|kapklari|kapak)\s*(ac|kapat)\b/.test(n)) {
       const wantOpen = !/\bkapat\b/.test(n);
       const isBase = /\balt\s*dolap\w*/.test(n);

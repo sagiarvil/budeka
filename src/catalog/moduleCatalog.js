@@ -381,6 +381,79 @@
       doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
       isDecor: true, decorType: 'coffee_station', desc: 'Tezgah üstü kahve köşesi dekor objesi'
     },
+    /* --- Dolap İçi Mutfak Aksesuarları (Bardak, Tabak, Çanak, Çömlek, Tencere, Tava) --- */
+    {
+      id: 'acc_glasses_set', code: 'BRDK1', category: 'decor', name: 'Bardak & Kupa Seti (6\'lı)',
+      w: 280, d: 180, h: 120, z: 1470, minW: 150, maxW: 550, minD: 120, maxD: 300, minH: 80, maxH: 220,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'glasses_set', desc: 'Üst dolap rafı için su bardağı ve kupa seti'
+    },
+    {
+      id: 'acc_plates_set', code: 'TBK1', category: 'decor', name: 'Tabak & Servis Seti (İstifli)',
+      w: 280, d: 280, h: 160, z: 1470, minW: 180, maxW: 450, minD: 180, maxD: 400, minH: 80, maxH: 260,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'plates_set', desc: 'Dolap içi yemek ve servis tabağı istifi'
+    },
+    {
+      id: 'acc_bowls_set', code: 'KSE1', category: 'decor', name: 'Çanak, Kase & Çömlek Seti',
+      w: 260, d: 240, h: 150, z: 1470, minW: 150, maxW: 450, minD: 150, maxD: 350, minH: 90, maxH: 260,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'bowls_set', desc: 'Seramik ve ahşap çanak, kase, çömlek takımı'
+    },
+    {
+      id: 'acc_pots_set', code: 'TNC1', category: 'decor', name: 'Tencere Takımı (3\'lü Çelik)',
+      w: 420, d: 300, h: 210, z: 120, minW: 220, maxW: 650, minD: 200, maxD: 480, minH: 120, maxH: 320,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'pots_set', desc: 'Alt dolap ve derin çekmece için çelik/emaye tencere seti'
+    },
+    {
+      id: 'acc_pans_set', code: 'TAV1', category: 'decor', name: 'Tava Seti (2\'li)',
+      w: 360, d: 280, h: 100, z: 120, minW: 220, maxW: 550, minD: 200, maxD: 450, minH: 50, maxH: 180,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'pans_set', desc: 'Alt dolap ve çekmece içi kızartma/sote tava seti'
+    },
+    {
+      id: 'acc_teapot_kettle', code: 'CYD1', category: 'decor', name: 'Çaydanlık & Kettle Seti',
+      w: 240, d: 220, h: 280, z: 858, minW: 160, maxW: 360, minD: 160, maxD: 340, minH: 180, maxH: 360,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'kettle_set', desc: 'Tezgah üstü veya dolap içi çaydanlık ve su ısıtıcısı'
+    },
+    {
+      id: 'acc_spice_jars', code: 'BHR1', category: 'decor', name: 'Baharatlık & Küçük Kavanoz Seti',
+      w: 320, d: 120, h: 130, z: 1470, minW: 180, maxW: 600, minD: 80, maxD: 220, minH: 90, maxH: 200,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'spice_set', desc: 'Üst dolap veya baharatlık rafı için cam kavanoz seti'
+    },
+    {
+      id: 'acc_storage_jars', code: 'KAV1', category: 'decor', name: 'Erzak Kavanozları (3\'lü Cam)',
+      w: 340, d: 150, h: 220, z: 1470, minW: 180, maxW: 600, minD: 100, maxD: 280, minH: 140, maxH: 320,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'jars_set', desc: 'Kiler ve üst dolap için makarna/bakliyat cam kavanozları'
+    },
+    {
+      id: 'acc_knife_board', code: 'BCK1', category: 'decor', name: 'Ahşap Bıçak Bloğu & Kesme Tahtası',
+      w: 340, d: 240, h: 280, z: 858, minW: 200, maxW: 500, minD: 160, maxD: 380, minH: 160, maxH: 360,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'knife_board', desc: 'Tezgah üstü şef bıçağı bloğu ve kesme tahtası'
+    },
+    {
+      id: 'acc_cutlery_tray', code: 'KSK1', category: 'decor', name: 'Çatal-Kaşık-Bıçak Organizeri',
+      w: 480, d: 420, h: 55, z: 620, minW: 280, maxW: 900, minD: 320, maxD: 540, minH: 40, maxH: 90,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'cutlery_tray', desc: 'Çekmece içi bölmeli kaşıklık'
+    },
+    {
+      id: 'acc_oil_bottles', code: 'YGB1', category: 'decor', name: 'Zeytinyağı & Sos Şişe Seti',
+      w: 180, d: 140, h: 280, z: 120, minW: 120, maxW: 320, minD: 100, maxD: 260, minH: 180, maxH: 360,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'bottles_set', desc: 'Şişelik veya tezgah üstü yağ/sirke şişe seti'
+    },
+    {
+      id: 'acc_blender_toaster', code: 'BLD1', category: 'decor', name: 'Blender & Tost Makinesi Seti',
+      w: 380, d: 240, h: 340, z: 858, minW: 220, maxW: 550, minD: 180, maxD: 380, minH: 200, maxH: 420,
+      doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      isDecor: true, decorType: 'blender_toaster', desc: 'Tezgah üstü küçük ev aleti seti'
+    },
     {
       id: 'decor_plant', code: 'BTK1', category: 'decor', name: 'Seramik Saksıda Monstera Bitkisi',
       w: 340, d: 340, h: 680, z: 0, minW: 240, maxW: 550, minD: 240, maxD: 550, minH: 350, maxH: 1300,
