@@ -569,6 +569,7 @@ const FURNITURE_GROUPS=[
   {id:'appliance',label:'Beyaz Eşya',cats:['appliance']},
   {id:'island',label:'Ada & Bar',cats:['island']},
   {id:'bath',label:'Banyo',cats:['bath']},
+  {id:'coffee',label:'Kahve Köşesi',cats:['coffee']},
   {id:'wardrobe_living',label:'Gardırop & Ev',cats:['wardrobe','living','decor']},
   {id:'custom',label:'Özel',cats:['custom']}
 ];
@@ -580,6 +581,7 @@ const CAT_TITLES={
   island:'Ada & Bar Modülleri',
   bath:'Banyo & Vitrifiye',
   wardrobe:'Gardırop & Giyinme',
+  coffee:'Kahve Köşesi & İstasyon',
   living:'Vestiyer & Yaşam',
   decor:'Dekor & Aksesuar',
   custom:'Özel Modüller'
@@ -587,8 +589,8 @@ const CAT_TITLES={
 
 function furniture(){
   const domainBar=el('div','studio-domain-pills');
-  const domains=[['all','Tümü'],['kitchen','Mutfak'],['bath','Banyo'],['furniture','Dolap']];
-  const domainCats={kitchen:['base','wall','tall','island','appliance'],bath:['bath'],furniture:['wardrobe','living','decor','custom']};
+  const domains=[['all','Tümü'],['kitchen','Mutfak'],['bath','Banyo'],['furniture','Dolap'],['coffee','Kahve Köşesi']];
+  const domainCats={kitchen:['base','wall','tall','island','appliance'],bath:['bath'],furniture:['wardrobe','living','decor','custom'],coffee:['coffee']};
 
   const searchRow=el('div','studio-search-row');
   const input=el('input','studio-search');
@@ -638,7 +640,7 @@ function furniture(){
     if(!items.length){listWrap.append(note('Aramaya uygun modül bulunamadı'));return;}
 
     if(category==='all'&&!needle){
-      const order=['base','wall','tall','appliance','island','bath','wardrobe','living','decor','custom'];
+      const order=['base','wall','tall','appliance','island','bath','coffee','wardrobe','living','decor','custom'];
       for(const cid of order){
         const groupItems=items.filter(m=>m.category===cid);
         if(!groupItems.length)continue;

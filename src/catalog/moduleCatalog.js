@@ -15,6 +15,7 @@
     { id: 'appliance', name: 'Beyaz Eşya & Evye' },
     { id: 'bath', name: 'Banyo & Islak Hacim' },
     { id: 'wardrobe', name: 'Gardırop & Giyinme' },
+    { id: 'coffee', name: 'Kahve Köşesi' },
     { id: 'living', name: 'TV, Vestiyer & Oda' },
     { id: 'decor', name: 'Aksesuar & Işık' },
     { id: 'custom', name: 'Özel Modüllerim' }
@@ -376,10 +377,59 @@
       isDecor: true, decorType: 'bar_stool', desc: 'Ada önüne yerleştirilen ahşap/metal bar taburesi'
     },
     {
-      id: 'decor_coffee', code: 'KAH1', category: 'decor', name: 'Espresso Makinesi & Fincan Seti',
-      w: 320, d: 340, h: 360, z: 858, minW: 250, maxW: 450, minD: 250, maxD: 450, minH: 250, maxH: 450,
+      id: 'decor_coffee', code: 'KAH1', category: 'coffee', name: 'Espresso Makinesi & Fincan Seti',
+      w: 320, d: 340, h: 360, z: 900, minW: 250, maxW: 450, minD: 250, maxD: 450, minH: 250, maxH: 450,
       doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: false, countertopEligible: false,
       isDecor: true, decorType: 'coffee_station', desc: 'Tezgah üstü kahve köşesi dekor objesi'
+    },
+    /* --- Kahve Köşesi & Kurumsal Çay/Kahve İstasyonu Modülleri --- */
+    {
+      id: 'coffee_station_320', code: 'KHV320', category: 'coffee', name: 'Kahve Köşesi 4 Bölmeli (320×60×90)',
+      w: 3200, d: 600, h: 780, z: 120, minW: 1600, maxW: 4800, minD: 450, maxD: 850, minH: 680, maxH: 1050,
+      doorCount: 4, drawerCount: 4, shelfCount: 4, dividerCount: 3, hasPlinth: true, countertopEligible: true,
+      appliance: null, desc: '4×80 cm bölmeli, üst çekmece bantlı ve tezgâhlı uzun kahve köşesi'
+    },
+    {
+      id: 'coffee_station_220', code: 'KHV220', category: 'coffee', name: 'Kurumsal Çay & Kahve İstasyonu (220×70×90)',
+      w: 2200, d: 700, h: 780, z: 120, minW: 1600, maxW: 3200, minD: 550, maxD: 900, minH: 700, maxH: 1000,
+      doorCount: 3, drawerCount: 1, shelfCount: 3, dividerCount: 2, hasPlinth: true, countertopEligible: true,
+      appliance: null, desc: 'Makine alanı + damacana çekmecesi + atık bölmeli kurumsal istasyon'
+    },
+    {
+      id: 'coffee_station_160', code: 'KHV160', category: 'coffee', name: 'Çift Bölmeli Kahve & Çay Modülü (160×65×90)',
+      w: 1600, d: 650, h: 780, z: 120, minW: 1200, maxW: 2400, minD: 500, maxD: 850, minH: 680, maxH: 1000,
+      doorCount: 2, drawerCount: 0, shelfCount: 2, dividerCount: 1, hasPlinth: true, countertopEligible: true,
+      appliance: null, desc: 'Modüler çift kapaklı çay/kahve servis alt modülü'
+    },
+    {
+      id: 'coffee_bar_120', code: 'KHV120', category: 'coffee', name: 'Kompakt Ev Kahve Barı (120×55×90)',
+      w: 1200, d: 550, h: 780, z: 120, minW: 800, maxW: 1800, minD: 400, maxD: 700, minH: 680, maxH: 1000,
+      doorCount: 2, drawerCount: 1, shelfCount: 2, dividerCount: 0, hasPlinth: true, countertopEligible: true,
+      appliance: null, desc: 'Ev tipi şık kahve köşesi alt dolabı'
+    },
+    {
+      id: 'coffee_panel_320', code: 'KHV-Ü320', category: 'coffee', name: 'Kahve Köşesi Işıklı Arka Pano & Raf (320)',
+      w: 3200, d: 280, h: 1250, z: 900, minW: 1600, maxW: 4800, minD: 180, maxD: 400, minH: 800, maxH: 1600,
+      doorCount: 0, drawerCount: 0, shelfCount: 1, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      openShelf: true, appliance: null, desc: 'Logo alanlı, LED raf aydınlatmalı 320 cm arka pano'
+    },
+    {
+      id: 'coffee_panel_160', code: 'KHV-Ü160', category: 'coffee', name: 'Kahve Köşesi Arka Pano & Raf (160)',
+      w: 1600, d: 280, h: 1250, z: 900, minW: 1000, maxW: 2400, minD: 180, maxD: 400, minH: 800, maxH: 1600,
+      doorCount: 0, drawerCount: 0, shelfCount: 1, dividerCount: 0, hasPlinth: false, countertopEligible: false,
+      openShelf: true, appliance: null, desc: '160 cm modüler ışıklı arka pano ve fincan rafı'
+    },
+    {
+      id: 'coffee_waste_40', code: 'KHV-AT40', category: 'coffee', name: 'Atık & Bardak Dispenser Modülü (40)',
+      w: 400, d: 600, h: 780, z: 120, minW: 300, maxW: 650, minD: 450, maxD: 750, minH: 680, maxH: 950,
+      doorCount: 1, drawerCount: 0, shelfCount: 0, dividerCount: 0, hasPlinth: true, countertopEligible: true,
+      appliance: null, desc: 'Tezgâh üstü çöp girişli çift atık ve dispenser ünitesi'
+    },
+    {
+      id: 'coffee_dispenser_60', code: 'KHV-DM60', category: 'coffee', name: 'Damacana Çekmecesi & Servis Modülü (60)',
+      w: 600, d: 600, h: 780, z: 120, minW: 450, maxW: 900, minD: 500, maxD: 800, minH: 680, maxH: 950,
+      doorCount: 0, drawerCount: 2, shelfCount: 1, dividerCount: 0, hasPlinth: true, countertopEligible: true,
+      appliance: null, desc: 'Ağır raylı damacana çekmecesi ve üst bardaklık nişi'
     },
     /* --- Dolap İçi Mutfak Aksesuarları (Bardak, Tabak, Çanak, Çömlek, Tencere, Tava) --- */
     {
