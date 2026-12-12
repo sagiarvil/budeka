@@ -2588,7 +2588,7 @@
           customMods.forEach((m, idx) => {
             const wMm = Math.max(150, Math.round(Number(m.wCm || 60) * scaleX * 10));
             const dMm = Math.max(120, Math.round((overrideD > 0 ? targetD : Number(m.dCm || targetD)) * 10));
-            const hMm = Math.max(120, Math.round(Number(m.hCm || 78) * 10));
+            const hMm = Math.max(120, Math.round((overrideH > 0 ? Math.max(50, targetH - (Number(m.zCm ?? 12) > 0 ? 12 : 0)) : Number(m.hCm || 78)) * 10));
             const zMm = Math.max(0, Math.round(Number(m.zCm ?? 12) * 10));
             const xMm = m.xCm != null ? startX + Math.round(Number(m.xCm) * scaleX * 10) : curX;
             curX = xMm + wMm;
@@ -2608,7 +2608,7 @@
               customColors: { door: doorHex, body: bodyHex }
             });
           });
-          if (plan.backPanel && Number(plan.backPanel.hCm) > 0) {
+          if (plan.backPanel && Number(plan.backPanel.hCm) > 0 && Number(plan.backPanel.hCm) <= 180) {
             const bpH = Math.round(Number(plan.backPanel.hCm) * 10);
             const bpHex = g.BudekaColors?.safe?.(plan.backPanel.colorHex) || '#24292E';
             built.push({
@@ -2638,6 +2638,17 @@
         const autoH = dm && dm[3] ? Number(dm[3]) : Number(plan.heightCm || 215);
         const countBuilt = applyCustomFurniture(autoW, autoD, autoH);
         badge.textContent = `Modellendi (${countBuilt} parça)`;
+        const flipBtn = document.createElement('button');
+        flipBtn.type = 'button'; flipBtn.className = 'bdk-act-btn'; flipBtn.textContent = '↺ En↔Yük. Çevir';
+        flipBtn.addEventListener('click', () => {
+          const nw = Number(oH.i.value) || autoH;
+          const nh = Number(oW.i.value) || autoW;
+          oW.i.value = String(nw);
+          oH.i.value = String(nh);
+          const c = applyCustomFurniture(nw, Number(oD.i.value) || autoD, nh);
+          badge.textContent = `Çevrildi (${c} parça)`;
+        });
+        acts.appendChild(flipBtn);
 
         const gridOpt = document.createElement('div'); gridOpt.className = 'bdk-plan-grid';
         const mkO = (lbl, val) => { const l = document.createElement('label'); l.textContent = lbl; const i = document.createElement('input'); i.type = 'number'; i.value = String(Math.round(Number(val) || 0)); l.appendChild(i); return { l, i }; };

@@ -111,8 +111,12 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                     '"modules":[{"name":"kısa Türkçe ad","wCm":sayı,"dCm":sayı,"hCm":sayı,"zCm":sayı,"xCm":sayı,"doors":sayı,"drawers":sayı,"colorHex":"#RRGGBB","bodyHex":"#RRGGBB"}], '
                     '"openings":[{"type":"door"|"window","widthCm": sayı}], '
                     '"notes": "kısa Türkçe özet"}. '
-                    'Özel bir mobilya/istasyon/tezgâh/stand ise kind="furniture" yap ve her bölme/modülü modules listesine soldan sağa xCm ile ekle (toplam genişlik=widthCm). '
-                    'Ölçü okunamıyorsa makul standart ölçü tahmini ver (ör. 320x70x90 veya 360x280x270).'
+                    'Önemli: Fotoğraf 90°, 180° veya 270° yan/döndürülmüş olabilir! Önce çizimdeki yazı yönüne ve mobilya ergonomisine bakarak yatay/dikey ekseni zihninde düzelt. '
+                    'Bir tezgâh, kahve köşesi, mutfak alt dolabı veya konsolda yükseklik normalde 75–110 cm (en fazla 220 cm boy dolap), genişlik ise 80–400 cm arasındadır. '
+                    '250–400 cm gibi bir ölçü dikeyde görünüyorsa fotoğraf yan çekilmiştir: bu ölçü widthCm, 80–110 cm ise heightCm olmalıdır. '
+                    'Çizimdeki her dikey bölmeyi/gözü soldan sağa modules listesine ayrı modül olarak xCm ile ekle (ör. 320 cm = 4×80 cm). '
+                    'Üstte yatay çekmece bandı varsa drawers alanını 1 yap. Arka pano yoksa backPanel=null döndür. '
+                    'Ölçü okunamıyorsa makul standart ölçü tahmini ver (ör. 320x60x90 veya 360x280x270).'
                 )
                 if gemini_key:
                     payload=json.dumps({
@@ -136,7 +140,8 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                             last_err=ge
                     if out is None:raise last_err or RuntimeError('Gemini Vision hatası')
                     txt=out['candidates'][0]['content']['parts'][0]['text']
-                    return self._asset_json(200,{'ok':True,'engine':'gemini-vision','plan':json.loads(txt)})
+                    parsed=self._normalize_vision_plan(json.loads(txt))
+                    return self._asset_json(200,{'ok':True,'engine':'gemini-vision','plan':parsed})
                 payload=json.dumps({
                     'model':'gpt-4o-mini',
                     'messages':[{'role':'user','content':[
@@ -152,7 +157,8 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 with urllib.request.urlopen(req,timeout=25) as resp:
                     out=json.loads(resp.read().decode('utf-8'))
                 txt=out['choices'][0]['message']['content']
-                return self._asset_json(200,{'ok':True,'engine':'openai-vision','plan':json.loads(txt)})
+                parsed=self._normalize_vision_plan(json.loads(txt))
+                return self._asset_json(200,{'ok':True,'engine':'openai-vision','plan':parsed})
             except Exception as e:
                 return self._asset_json(200,{'ok':False,'fallback':True,'reason':str(e)})
         if path not in ('/api/assets/install','/api/assets/catalog'):return self._asset_json(404,{'error':'İşlem yok'})
@@ -165,6 +171,55 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             if path.endswith('/install'):return self._asset_json(200,studio_assets.install(body['id']))
             return self._asset_json(200,{'rows':studio_assets.catalogue(refresh=True)})
         except Exception as e:return self._asset_json(400,{'error':str(e)})
+    def _normalize_vision_plan(self, parsed):
+        if not isinstance(parsed, dict) or parsed.get('kind') != 'furniture':
+            return parsed
+        w_cm = float(parsed.get('widthCm') or 0)
+        h_cm = float(parsed.get('heightCm') or 0)
+        d_cm = float(parsed.get('depthCm') or 60)
+        if h_cm >= 240 and 50 <= w_cm <= 135:
+            parsed['widthCm'] = round(h_cm)
+            parsed['heightCm'] = round(w_cm)
+            w_cm, h_cm = parsed['widthCm'], parsed['heightCm']
+            bp = parsed.get('backPanel')
+            if isinstance(bp, dict) and float(bp.get('hCm') or 0) >= 200:
+                parsed['backPanel'] = None
+            new_mods = []
+            cur_x = 0.0
+            for m in (parsed.get('modules') or []):
+                if isinstance(m, dict):
+                    mw, mh = float(m.get('wCm') or 0), float(m.get('hCm') or 0)
+                    if mh >= 200 and 50 <= mw <= 135:
+                        m['wCm'] = round(mh)
+                        m['hCm'] = round(mw)
+                    m['xCm'] = round(cur_x)
+                    cur_x += float(m.get('wCm') or 0)
+                    new_mods.append(m)
+            parsed['modules'] = new_mods
+            parsed['notes'] = (str(parsed.get('notes') or '') + ' (Yan çekilmiş çizim otomatik 90° düzeltildi.)').strip()
+        mods = parsed.get('modules') or []
+        if w_cm >= 160 and h_cm <= 120 and len(mods) == 1 and float(mods[0].get('wCm') or 0) >= w_cm * 0.85:
+            bays = max(2, min(6, round(w_cm / 80.0)))
+            bay_w = round(w_cm / bays, 1)
+            base_col = mods[0].get('colorHex') or '#4B5563'
+            body_col = mods[0].get('bodyHex') or '#2F3437'
+            parsed['modules'] = [
+                {
+                    'name': f'Bölme {i + 1}',
+                    'wCm': bay_w,
+                    'dCm': d_cm,
+                    'hCm': max(68, h_cm - 12),
+                    'zCm': 12,
+                    'xCm': round(i * bay_w, 1),
+                    'doors': 1,
+                    'drawers': 1 if int(mods[0].get('drawers') or 0) > 0 else 0,
+                    'colorHex': base_col,
+                    'bodyHex': body_col
+                }
+                for i in range(bays)
+            ]
+        return parsed
+
     def translate_path(self,path):
         if urlsplit(path).path=='/vendor/three-bundle.js' and available():
             return str(ROOT/'vendor'/'three-pro-bundle.js')
