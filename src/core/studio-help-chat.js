@@ -661,7 +661,7 @@
       return { badge: 'Yapıldı ✓', title: `${sel.code || 'Modül'} ${dir} ${(dMm / 10).toFixed(1)} cm kaydırıldı`, answer: 'Geri almak için Ctrl+Z veya butona basabilirsin.', intentId: 'cmd:move', actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }] };
     }
 
-    // 2E) Bulk count placement ("2 tane sandalye ekle", "3 adet bar taburesi koy")
+    // 2E) Bulk count placement with collision-free wall alignment ("2 tane sandalye ekle", "3 adet bar taburesi koy")
     const bulkM = n.match(/^(\d{1,2})\s*(?:tane|adet)?\s+(.+?)\s+(ekle|koy|yerlestir|kur)$/);
     if (bulkM && Number(bulkM[1]) >= 2 && Number(bulkM[1]) <= 12) {
       const cnt = Number(bulkM[1]);
@@ -671,13 +671,15 @@
       if (catItem) {
         store.mutate(p => {
           if (!Array.isArray(p.modules)) p.modules = [];
+          const wMax = (p.walls || []).reduce((mx, w) => Math.max(mx, w.x1 || 0, w.x2 || 0), 4000);
           for (let i = 0; i < cnt; i++) {
-            const placed = makeModFromCat(catItem.id, 300 + i * ((catItem.w || 500) + 120), 400, 0, { z: catItem.z ?? 0 });
+            const x = findNextFreeX(p.modules, catItem.w || 500, 400, wMax);
+            const placed = makeModFromCat(catItem.id, x, 400, 0, { z: catItem.z ?? 0 });
             if (placed) p.modules.push(placed);
           }
         }, { reason: 'chat_bulk_place' });
         app.setViewMode?.('3d');
-        return { badge: 'Yapıldı ✓', title: `${cnt} adet ${catItem.name} eklendi`, answer: `Kod: ${catItem.code}. Yerlerini plan veya 3D üzerinde sürükleyip ayarlayabilirsin.`, intentId: 'cmd:bulk_place', actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }] };
+        return { badge: 'Yapıldı ✓', title: `${cnt} adet ${catItem.name} eklendi`, answer: `Kod: ${catItem.code}. Çakışma olmadan yan yana hizalandı.`, intentId: 'cmd:bulk_place', actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }] };
       }
     }
     const workAddMatch = String(raw || '').trim().match(/^(?:i[sş]|tadilat)\s*ekle\s+(.{2,80})$/i);
@@ -1025,6 +1027,15 @@
     { key: 'vizon', label: 'Vizon / Krem', wall: '#F7F4F0', door: '#8F7B6C', body: '#EDE6D6', rug: '#CFC6B8' }
   ];
 
+  function findNextFreeX(existingMods, w, rowY, roomMaxW) {
+    const row = (existingMods || []).filter(m => Math.abs((m.y || 0) - rowY) < 400 && !m.isDecor);
+    if (!row.length) return 180;
+    const maxRight = Math.max(...row.map(m => (m.x || 0) + (m.w || 600)));
+    const nextX = maxRight + 20;
+    if (roomMaxW && nextX + w > roomMaxW - 100) return 180;
+    return nextX;
+  }
+
   function detectRoomWizardType(raw) {
     const n = norm(raw);
     if (isQuestionText(raw)) return null;
@@ -1037,6 +1048,12 @@
     }
     if (/\bsalon\b|\boturma\s*odas?\w*/.test(n)) {
       return { type: 'living', label: 'Salon / Oturma Odası', defaultSize: [480, 380], bedChoices: ['L-Koltuk', '3\'lü Kanepe'] };
+    }
+    if (/\bmutfak\b/.test(n) && !/(\d+)\s*[x*]\s*(\d+)/.test(n)) {
+      return { type: 'kitchen', label: 'Mutfak', defaultSize: [380, 300], bedChoices: ['Düz Mutfak', 'L-Tipi', 'Ada Mutfak'] };
+    }
+    if (/\bbanyo\b/.test(n) && !/(\d+)\s*[x*]\s*(\d+)/.test(n)) {
+      return { type: 'bath', label: 'Banyo', defaultSize: [240, 200], bedChoices: ['Duşakabinli', 'Küvetli'] };
     }
     return null;
   }
@@ -1117,6 +1134,28 @@
       mods.push(makeModFromCat('living_armchair_85', wMm - 1020, 1180, 270, { customColors: cDoor }));
       mods.push(makeModFromCat('living_bookcase_80', 160, dMm - 500, 180, { customColors: cBody }));
       mods.push(makeModFromCat('decor_rug_200', Math.round((wMm - 2000) / 2), 1080, 90, { w: Math.min(1800, dMm - 1300), d: Math.min(2600, wMm - 900), z: 0, customColors: cRug }));
+    } else if (wiz.type === 'kitchen') {
+      const isIsland = /ada/i.test(wiz.layout || '');
+      const isL = /l[\s-]?tipi/i.test(wiz.layout || '');
+      let cx = 160;
+      const put = (id, y = 120, rot = 0, cols = cDoor) => { const m = makeModFromCat(id, cx, y, rot, { customColors: cols }); if (m) { mods.push(m); if (y === 120) cx += m.w + 10; } };
+      put('app_fridge_75', 120, 0, cBody);
+      put('base_sink_80', 120, 0, cDoor);
+      put('base_dw_60', 120, 0, cDoor);
+      put('base_oven_60', 120, 0, cDoor);
+      if (cx + 600 < wMm) put('base_1d_60', 120, 0, cDoor);
+      mods.push(makeModFromCat('wall_2d_80', 920, 120, 0, { z: 1450, customColors: cBody }));
+      mods.push(makeModFromCat('wall_hood_60', 2340, 120, 0, { z: 1590, customColors: cBody }));
+      if (isL) mods.push(makeModFromCat('base_2d_80', wMm - 900, 920, 270, { customColors: cDoor }));
+      if (isIsland && dMm >= 2800) mods.push(makeModFromCat('island_180', Math.round((wMm - 1800) / 2), Math.round(dMm * 0.52), 0, { customColors: cDoor }));
+      proj.globalStyle.customColors.counter = '#EFECE6';
+    } else if (wiz.type === 'bath') {
+      const useTub = /k[üu]vet/i.test(wiz.layout || '');
+      mods.push(makeModFromCat(useTub ? 'bath_170' : 'shower_90', 120, 120, 0, { customColors: cBody }));
+      mods.push(makeModFromCat('wc_floor', Math.max(1200, wMm - 600), 120, 0, { customColors: cBody }));
+      mods.push(makeModFromCat('bath_vanity_100', 180, Math.max(900, dMm - 620), 180, { customColors: cDoor }));
+      mods.push(makeModFromCat('bath_mirror_100', 180, Math.max(900, dMm - 300), 180, { z: 1200, customColors: cBody }));
+      mods.push(makeModFromCat('bath_towel_50', Math.max(1300, wMm - 650), Math.max(900, dMm - 260), 180, { z: 750, customColors: cBody }));
     }
 
     proj.modules = mods.filter(Boolean);
@@ -1822,6 +1861,16 @@
         color: #FFFFFF; font: 600 12.5px/1 'Inter', system-ui, sans-serif; cursor: pointer;
       }
       .bdk-help-send:hover { background: #0D1F1A; }
+      .bdk-help-mic {
+        width: 34px; border: 1px solid #CBD5E1; border-radius: 8px;
+        background: #F8FAFC; color: #0F172A; font-size: 14px; cursor: pointer;
+      }
+      .bdk-help-mic:hover { border-color: #0F766E; background: #ECFDF5; }
+      .bdk-help-mic.listening {
+        border-color: #DC2626; background: #FEE2E2; color: #B91C1C;
+        animation: bdkPulse 1s infinite;
+      }
+      @keyframes bdkPulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.06)} }
     `;
     const style = document.createElement('style');
     style.id = 'bdk-help-styles';
@@ -1888,10 +1937,37 @@
     form.className = 'bdk-help-form';
     const input = document.createElement('input');
     input.className = 'bdk-help-input'; input.type = 'text';
-    input.placeholder = 'Talimat ver (400x300 oda kur, EV80 koy) veya sor...'; input.autocomplete = 'off';
+    input.placeholder = 'Konuş veya yaz (mutfak yap, kapakları aç)...'; input.autocomplete = 'off';
+    const micBtn = document.createElement('button');
+    micBtn.id = 'bdk-help-mic'; micBtn.className = 'bdk-help-mic'; micBtn.type = 'button';
+    micBtn.title = 'Sesli komut (Türkçe)'; micBtn.setAttribute('aria-label', 'Sesli komut');
+    micBtn.textContent = '🎤';
     const send = document.createElement('button');
     send.className = 'bdk-help-send'; send.type = 'submit'; send.textContent = 'Sor';
-    form.append(input, send);
+    form.append(input, micBtn, send);
+
+    const SpeechRec = g.SpeechRecognition || g.webkitSpeechRecognition;
+    let activeRec = null;
+    micBtn.addEventListener('click', () => {
+      if (!SpeechRec) {
+        addBotMessage({ badge: 'Bilgi', title: 'Sesli komut desteklenmiyor', text: 'Microsoft Edge veya Google Chrome güncel sürümünde mikrofonla konuşabilirsin.' });
+        return;
+      }
+      if (activeRec) { try { activeRec.stop(); } catch (_) {} return; }
+      const rec = new SpeechRec();
+      rec.lang = 'tr-TR';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      activeRec = rec;
+      micBtn.classList.add('listening');
+      rec.onresult = ev => {
+        const transcript = ev.results?.[0]?.[0]?.transcript || '';
+        if (transcript) { input.value = ''; ask(transcript); }
+      };
+      rec.onerror = () => app.toast?.('Mikrofon erişilemedi veya ses algılanamadı');
+      rec.onend = () => { activeRec = null; micBtn.classList.remove('listening'); };
+      try { rec.start(); } catch (_) { activeRec = null; micBtn.classList.remove('listening'); }
+    });
 
     panel.append(head, menu, msgs, chips, form);
     document.body.append(fab, panel);
