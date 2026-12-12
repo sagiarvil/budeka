@@ -1789,8 +1789,11 @@
       .bdk-act-btn:hover { background: #0F766E; color: #FFFFFF; }
       .bdk-msg-foot {
         display: flex; align-items: center; justify-content: flex-end; gap: 6px;
-        margin-top: 7px; padding-top: 6px; border-top: 1px solid #F1F5F9;
+        margin-top: 6px; padding-top: 5px; border-top: 1px solid #F1F5F9;
+        opacity: 0.35; transition: opacity 0.15s ease;
       }
+      .bdk-msg.bot:hover .bdk-msg-foot, .bdk-msg.bot:focus-within .bdk-msg-foot { opacity: 1; }
+      body:not(.studio-advanced) .bdk-dev-only { display: none !important; }
       .bdk-mini-btn {
         padding: 2px 6px; border: 1px solid #E2E8F0; border-radius: 5px;
         background: #FFFFFF; color: #475569; font-size: 10.5px; cursor: pointer;
@@ -1863,9 +1866,9 @@
     const clearBtn = document.createElement('button');
     clearBtn.className = 'bdk-mini-btn'; clearBtn.type = 'button'; clearBtn.textContent = 'Sohbeti Temizle';
     const exportBtn = document.createElement('button');
-    exportBtn.className = 'bdk-mini-btn'; exportBtn.type = 'button'; exportBtn.textContent = 'Eksik Soru Raporu (JSON)';
+    exportBtn.className = 'bdk-mini-btn bdk-dev-only'; exportBtn.type = 'button'; exportBtn.textContent = 'Eksik Soru Raporu (JSON)';
     const resetGapBtn = document.createElement('button');
-    resetGapBtn.className = 'bdk-mini-btn'; resetGapBtn.type = 'button'; resetGapBtn.textContent = 'Analizi Sıfırla';
+    resetGapBtn.className = 'bdk-mini-btn bdk-dev-only'; resetGapBtn.type = 'button'; resetGapBtn.textContent = 'Analizi Sıfırla';
     menu.append(clearBtn, exportBtn, resetGapBtn);
 
     const msgs = document.createElement('div');
@@ -1874,7 +1877,7 @@
 
     const chips = document.createElement('div');
     chips.className = 'bdk-help-chips';
-    ['Ne yapmalıyım?', '400x300 oda kur', 'Eksik var mı?', 'Boşluk kaldı', 'Renk değiştir', 'Fiyat / teklif', 'Ustaya PDF', 'WhatsApp', 'Geri al'].forEach(q => {
+    ['Ne yapmalıyım?', 'Çocuk odası yap', 'Kapakları aç', 'Eksik var mı?', 'Kaydet'].forEach(q => {
       const c = document.createElement('button');
       c.type = 'button'; c.className = 'bdk-chip'; c.textContent = q;
       c.addEventListener('click', () => ask(q));

@@ -516,7 +516,7 @@ function space(){
     tileBtn('offset','Ofset',()=>{if(store.ui.selectedType==='wall')app.runWallOffset();else app.runCadOffset();},{aria:'Ofset (O)'}),
     tileTool('measure','Ölçü','measure','Ölçü Çizgisi (DI)')
   ));
-  cadQuick.classList.add('studio-group-cad');
+  cadQuick.classList.add('studio-group-cad','studio-adv-only');
 
   const advCad=section('Gelişmiş CAD Araçları',grid(
     tileBtn('lroom','L-Oda / Niş',()=>proUI?.openQuickBlankPage('l_room'),{aria:'L-Tipi nişli oda'}),
@@ -684,9 +684,9 @@ function furniture(){
     tileBtn('spark','Komutla Tasarla',()=>g.BudekaCommandAI?.openCommandDialog?.(app,store),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Türkçe doğal dil ile oda ve dolap oluştur'}),
     tileBtn('wall','Krokiden Oda',()=>g.BudekaCommandAI?.openPlanFromImageDialog?.(app,store),{aria:'Kroki veya şantiye fotoğrafından oda çıkar'}),
     tileBtn('hatch','Kapama Ekle',()=>proUI?.openFillerGapModal?.(),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Duvar ve köşe boşluklarına otomatik veya özel kapama ekle'}),
-    tileBtn('panels','Hücre İçi Böl',()=>proUI?.openCellSplitterModal?.(),{aria:'ADeko Hücre Bazlı Dolap İçi Bölücü'}),
-    tileBtn('carcass','Gövde/Arkalık',()=>proUI?.openCarcassConfigurator(),{aria:'ADeko 22 Gövde & Arkalık'}),
-    tileBtn('sliders','Panel / Raf',showPanels,{aria:'Panel ve raf düzenle'}),
+    tileBtn('panels','Hücre İçi Böl',()=>proUI?.openCellSplitterModal?.(),{cls:'studio-btn studio-icon-tile studio-adv-only',aria:'ADeko Hücre Bazlı Dolap İçi Bölücü'}),
+    tileBtn('carcass','Gövde/Arkalık',()=>proUI?.openCarcassConfigurator(),{cls:'studio-btn studio-icon-tile studio-adv-only',aria:'ADeko 22 Gövde & Arkalık'}),
+    tileBtn('sliders','Panel / Raf',showPanels,{cls:'studio-btn studio-icon-tile studio-adv-only',aria:'Panel ve raf düzenle'}),
     tileBtn('cubePlus','Özel Parça',()=>app.openModuleBuilder(),{aria:'Özel modül veya serbest ölçülü kapama parçası tanımla'}),
     tileBtn('door','Kapı/Pencere',()=>{app.setActiveTool('door');app.toast('Duvar üzerine tıklayarak kapı ekleyin');},{aria:'Sayfa değiştirmeden kapı ekle'}),
     tileBtn('palette','Renk/Kapak',()=>colorUI.open(),{aria:'Sayfa değiştirmeden renk & malzeme değiştir'}),
@@ -889,14 +889,14 @@ function delivery(){
   sidebar.append(
     section('Mimari Pafta & CAM',grid(
       tileBtn('sheet','Antetli Pafta',()=>proUI?.openArchitecturalSheetModal?.(),{cls:'studio-btn studio-icon-tile studio-btn-newblank',aria:'A3 Antetli Mimari Pafta'}),
-      tileBtn('cnc','adekoCAM',()=>proUI?.openAdekoCamStudio('urun'),{cls:'studio-primary studio-icon-tile',aria:'adekoCAM Stüdyo'}),
-      tileBtn('panels','4-Kenar KB',()=>proUI?.openAdekoCamStudio('parca'),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Parça & Hafızalı 4-Kenar KB'}),
-      tileBtn('barcode','Barkod / CNC',()=>proUI?.openAdekoCamStudio('kesim_etiket'),{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Barkod Etiket & G-Code'}),
+      tileBtn('cnc','adekoCAM',()=>proUI?.openAdekoCamStudio('urun'),{cls:'studio-primary studio-icon-tile studio-adv-only',aria:'adekoCAM Stüdyo'}),
+      tileBtn('panels','4-Kenar KB',()=>proUI?.openAdekoCamStudio('parca'),{cls:'studio-btn studio-icon-tile studio-btn-featured studio-adv-only',aria:'Parça & Hafızalı 4-Kenar KB'}),
+      tileBtn('barcode','Barkod / CNC',()=>proUI?.openAdekoCamStudio('kesim_etiket'),{cls:'studio-btn studio-icon-tile studio-btn-featured studio-adv-only',aria:'Barkod Etiket & G-Code'}),
       tileBtn('pdf','A3 Plan PDF',()=>app.exportLayoutPDF(),{aria:'A3 plan PDF'}),
       tileBtn('pdf','MEP Usta PDF',()=>{try{const cnt=g.BudekaCadPro.generateMepElevationPDF(store.project);app.toast(cnt+' duvarlı MEP Cephe Paftası indirildi');}catch(e){app.toast(e.message);}},{cls:'studio-btn studio-icon-tile studio-btn-featured',aria:'Usta İçin MEP Kotlu Cephe Paftası PDF'}),
       tileBtn('velev','Cephe PDF',()=>wallFinishUI.open(),{aria:'Ölçekli duvar cephesi'}),
       tileBtn('cut','Kesit PDF',()=>sectionUI.open(),{aria:'Düşey kesit PDF'}),
-      tileBtn('v2d','AutoCAD DXF',()=>app.exportDXF(),{aria:'DXF'}),
+      tileBtn('v2d','AutoCAD DXF',()=>app.exportDXF(),{cls:'studio-btn studio-icon-tile studio-adv-only',aria:'DXF'}),
       tileBtn('whatsapp','WhatsApp Gönder',()=>g.BudekaWhatsApp?.openDialog?.(app,store),{cls:'studio-btn studio-icon-tile studio-btn-wp',aria:'Final çıktıları WhatsApp ile gönder'})
     )),
     section('Metraj & Üretim',grid(
@@ -907,7 +907,7 @@ function delivery(){
       tileBtn('save','Kesim CSV',()=>app.exportCutlistCSV(),{aria:'Kesim CSV'}),
       tileBtn('linkDim','Metraj Bağla',showTakeoff,{aria:'Bağlı tasarım metrajı'}),
       tileBtn('area','Mahaller m²',()=>app.showRoomReport(),{aria:'Mahaller / m²'}),
-      tileBtn('extrude','Eğimli Panel',slopeReport,{aria:'Eğimli panel geometrisi'})
+      tileBtn('extrude','Eğimli Panel',slopeReport,{cls:'studio-btn studio-icon-tile studio-adv-only',aria:'Eğimli panel geometrisi'})
     ))
   );
 }
