@@ -2430,6 +2430,8 @@
     function renderPlanControlCard(fileInfo, hintText, apiRes) {
       const plan = apiRes?.plan || {};
       const hintNorm = norm(hintText);
+      const customMods = Array.isArray(plan.modules) ? plan.modules.filter(m => m && Number(m.wCm) > 0) : [];
+      const isCustomFurniture = plan.kind === 'furniture' && customMods.length > 0;
       const guessedType = plan.roomType
         || (/\bmutfak\b/.test(hintNorm) ? 'kitchen' : /\bbanyo\b/.test(hintNorm) ? 'bath' : /\byatak\b/.test(hintNorm) ? 'bedroom' : /\b(vovuk|cocuk|bebek|genc)\b/.test(hintNorm) ? 'kids' : /\bsalon\b/.test(hintNorm) ? 'living' : 'empty');
       const box = document.createElement('div');
@@ -2437,16 +2439,96 @@
       const top = document.createElement('div');
       top.className = 'bdk-msg-top';
       const t = document.createElement('strong'); t.className = 'bdk-msg-title';
-      t.textContent = apiRes?.ok ? `Kroki Okundu (${apiRes.engine || 'Vision'})` : `Kroki Kontrol Ekranı (${fileInfo.name})`;
+      t.textContent = apiRes?.ok ? (plan.title || `Çizim Okundu (${apiRes.engine || 'Vision'})`) : `Kroki Kontrol Ekranı (${fileInfo.name})`;
       const badge = document.createElement('span'); badge.className = 'bdk-badge';
-      badge.textContent = apiRes?.ok ? 'AI Okudu' : 'Kontrol & Kur';
+      badge.textContent = apiRes?.ok ? (isCustomFurniture ? `Özel 3D (${customMods.length} modül)` : 'AI Okudu') : (apiRes?.status === 401 ? 'Oturum Gerekli' : 'Kontrol & Kur');
       top.append(t, badge);
       const note = document.createElement('div');
       note.textContent = apiRes?.ok
-        ? (plan.notes || 'Ölçüleri kontrol edip tek tıkla 3D odayı kurabilirsin.')
-        : (apiRes?.reason === 'vision_key_missing'
-          ? 'Sunucuda Vision anahtarı yok. Ölçüleri girip hemen 3D odayı kurabilirsin.'
-          : 'Otomatik okuma tamamlanamadı (merkezi oturum gerekebilir). Ölçüleri kontrol edip hemen 3D kurabilirsin.');
+        ? (isCustomFurniture
+          ? customMods.map(m => `• ${m.name} (${Math.round(m.wCm)}×${Math.round(m.dCm || 60)}×${Math.round(m.hCm || 78)} cm)`).join('\n') + (plan.notes ? '\n\n' + plan.notes : '')
+          : (plan.notes || 'Ölçüleri kontrol edip tek tıkla 3D odayı kurabilirsin.'))
+        : (apiRes?.status === 401
+          ? 'Vision AI ile otomatik okuma için önce merkezi oturum açmalısın.'
+          : (apiRes?.reason === 'vision_key_missing'
+            ? 'Sunucuda Vision anahtarı yok. Ölçüleri girip hemen 3D odayı kurabilirsin.'
+            : `Otomatik okuma tamamlanamadı (${apiRes?.reason || 'bilinmiyor'}). Ölçüleri kontrol edip kurabilirsin.`));
+      const acts = document.createElement('div'); acts.className = 'bdk-msg-actions';
+
+      if (apiRes?.status === 401) {
+        const loginBtn = document.createElement('button');
+        loginBtn.type = 'button'; loginBtn.className = 'bdk-act-btn'; loginBtn.textContent = '→ Oturum Aç (Projeler)';
+        loginBtn.addEventListener('click', () => app.teamUI?.open?.());
+        acts.appendChild(loginBtn);
+      }
+
+      if (apiRes?.ok && isCustomFurniture) {
+        const buildFurnBtn = document.createElement('button');
+        buildFurnBtn.type = 'button'; buildFurnBtn.className = 'bdk-act-btn'; buildFurnBtn.textContent = '→ 3D Modelle';
+        buildFurnBtn.addEventListener('click', () => {
+          const totalW = Math.max(2400, Math.round((Number(plan.widthCm) || customMods.reduce((s, m) => s + Number(m.wCm || 0), 0)) * 10) + 1600);
+          const totalD = Math.max(2800, Math.round((Number(plan.depthCm) || 70) * 10) + 2200);
+          const roomH = Math.max(2700, Math.round((Number(plan.heightCm) || 215) * 10) + 600);
+          const proj = g.ADekoWizards?.buildEmptyRoomProject?.({
+            name: plan.title || 'Çizimden 3D Model',
+            width: totalW, depth: totalD, height: roomH, thickness: 150
+          });
+          if (!proj) return;
+          const startX = Math.round((totalW - (Number(plan.widthCm || 320) * 10)) / 2);
+          let curX = startX;
+          const built = [];
+          customMods.forEach((m, idx) => {
+            const wMm = Math.max(150, Math.round(Number(m.wCm || 60) * 10));
+            const dMm = Math.max(120, Math.round(Number(m.dCm || plan.depthCm || 65) * 10));
+            const hMm = Math.max(120, Math.round(Number(m.hCm || 78) * 10));
+            const zMm = Math.max(0, Math.round(Number(m.zCm ?? 12) * 10));
+            const xMm = m.xCm != null ? startX + Math.round(Number(m.xCm) * 10) : curX;
+            curX = xMm + wMm;
+            const doorHex = g.BudekaColors?.safe?.(m.colorHex) || '#374151';
+            const bodyHex = g.BudekaColors?.safe?.(m.bodyHex) || '#2F3437';
+            built.push({
+              id: g.ADekoWizards?.uid?.('mod') || ('mod_' + Date.now() + '_' + idx),
+              catalogId: 'custom_vision',
+              code: 'ÇZ-' + (idx + 1),
+              name: String(m.name || ('Modül ' + (idx + 1))),
+              category: zMm >= 1200 ? 'wall' : 'base',
+              w: wMm, d: dMm, h: hMm, x: xMm, y: 120, z: zMm, rotDeg: 0, wallId: null,
+              minW: 100, maxW: 5000, minD: 100, maxD: 2000, minH: 100, maxH: 3500,
+              doorCount: Number.isFinite(Number(m.doors)) ? Math.max(0, Math.min(4, Number(m.doors))) : 2,
+              drawerCount: Number.isFinite(Number(m.drawers)) ? Math.max(0, Math.min(6, Number(m.drawers))) : 0,
+              shelfCount: 1, dividerCount: 0, hasPlinth: zMm <= 150, countertopEligible: zMm < 1100,
+              customColors: { door: doorHex, body: bodyHex }
+            });
+          });
+          if (plan.backPanel && Number(plan.backPanel.hCm) > 0) {
+            const bpH = Math.round(Number(plan.backPanel.hCm) * 10);
+            const bpHex = g.BudekaColors?.safe?.(plan.backPanel.colorHex) || '#24292E';
+            built.push({
+              id: g.ADekoWizards?.uid?.('mod') || ('bp_' + Date.now()),
+              catalogId: 'custom_vision_panel',
+              code: 'PANO', name: 'Arka Pano', category: 'wall',
+              w: Math.round((Number(plan.widthCm) || 320) * 10), d: 40, h: bpH,
+              x: startX, y: 120, z: 900, rotDeg: 0, wallId: null,
+              minW: 100, maxW: 6000, minD: 20, maxD: 300, minH: 100, maxH: 3500,
+              doorCount: 0, drawerCount: 0, shelfCount: 0, dividerCount: 0,
+              hasPlinth: false, countertopEligible: false,
+              customColors: { door: bpHex, body: bpHex }
+            });
+          }
+          proj.modules = built;
+          proj.globalStyle = { ...(proj.globalStyle || {}), customColors: { ...(proj.globalStyle?.customColors || {}), counter: '#C8C5BE', floor: '#E5DCCF', wall: '#F3F4F6' } };
+          store.loadProjectObject(proj);
+          app.setViewMode?.('split');
+          setTimeout(() => { app.canvas2d?.fitView?.(); app.scene3d?.setCameraPreset?.('front'); }, 100);
+          addBotMessage({ badge: 'Modellendi ✓', title: `${plan.title || '3D Model'} kuruldu (${built.length} parça)`, text: 'Üzerinde renk, ölçü veya yer değiştirme komutlarıyla düzenleyebilirsin.', actions: [{ label: '3D Tam Gör', run: () => app.setViewMode?.('3d') }, { label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }] });
+        });
+        acts.appendChild(buildFurnBtn);
+        box.append(top, note, acts);
+        msgs.appendChild(box);
+        msgs.scrollTop = msgs.scrollHeight;
+        return;
+      }
+
       const selType = document.createElement('select'); selType.className = 'bdk-plan-type';
       [['empty', 'Boş Oda (Sadece Duvarlar)'], ['bath', 'Banyo'], ['kitchen', 'Mutfak'], ['kids', 'Çocuk / Genç Odası'], ['bedroom', 'Yatak Odası'], ['living', 'Salon']].forEach(([v, lbl]) => {
         const o = document.createElement('option'); o.value = v; o.textContent = lbl; selType.appendChild(o);
@@ -2463,7 +2545,6 @@
       const fH = mk('Tavan (cm)', plan.heightCm || 270);
       grid.append(fW.l, fD.l, fH.l);
 
-      const acts = document.createElement('div'); acts.className = 'bdk-msg-actions';
       const buildBtn = document.createElement('button');
       buildBtn.type = 'button'; buildBtn.className = 'bdk-act-btn'; buildBtn.textContent = '→ 3D Odayı Kur';
       buildBtn.addEventListener('click', () => {
@@ -2497,7 +2578,7 @@
       addUserMessage(`📎 ${att.name}${hintText ? '\n' + hintText : ''}`);
       const waitBox = document.createElement('div');
       waitBox.className = 'bdk-msg bot';
-      waitBox.textContent = '⏳ Kroki analiz ediliyor…';
+      waitBox.textContent = '⏳ Çizim analiz ediliyor…';
       msgs.appendChild(waitBox);
       msgs.scrollTop = msgs.scrollHeight;
       let res = null;
@@ -2508,6 +2589,7 @@
           body: JSON.stringify({ imageDataUrl: att.dataUrl, userHint: hintText || '' })
         });
         res = await resp.json().catch(() => null);
+        if (res && !resp.ok) res.status = resp.status;
       } catch (_) {
         res = { ok: false, fallback: true, reason: 'network_error' };
       }

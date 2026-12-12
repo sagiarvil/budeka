@@ -99,15 +99,20 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 import urllib.request
                 user_hint=str(body.get('userHint') or '').strip()[:300]
                 prompt_txt=(
-                    'Bu bir mimari oda krokisi, şantiye fotoğrafı veya PDF planıdır. '
+                    'Bu bir mimari oda krokisi, şantiye fotoğrafı, teknik çizim, özel mobilya/stand/istasyon veya PDF planıdır. '
                     'Kullanıcı notu: '+(user_hint or 'yok')+'. '
                     'Sadece geçerli JSON döndür: '
-                    '{"roomType":"kitchen"|"bath"|"bedroom"|"kids"|"living"|"empty",'
+                    '{"kind":"furniture"|"room",'
+                    '"title":"kısa Türkçe başlık",'
+                    '"roomType":"kitchen"|"bath"|"bedroom"|"kids"|"living"|"empty",'
                     '"widthCm": sayı, "depthCm": sayı, "heightCm": sayı, '
                     '"shape": "rect"|"l_shape", '
+                    '"backPanel": {"hCm": sayı, "colorHex": "#RRGGBB"} | null, '
+                    '"modules":[{"name":"kısa Türkçe ad","wCm":sayı,"dCm":sayı,"hCm":sayı,"zCm":sayı,"xCm":sayı,"doors":sayı,"drawers":sayı,"colorHex":"#RRGGBB","bodyHex":"#RRGGBB"}], '
                     '"openings":[{"type":"door"|"window","widthCm": sayı}], '
                     '"notes": "kısa Türkçe özet"}. '
-                    'Ölçü okunamıyorsa makul standart ölçü tahmini ver (ör. 360x280x270).'
+                    'Özel bir mobilya/istasyon/tezgâh/stand ise kind="furniture" yap ve her bölme/modülü modules listesine soldan sağa xCm ile ekle (toplam genişlik=widthCm). '
+                    'Ölçü okunamıyorsa makul standart ölçü tahmini ver (ör. 320x70x90 veya 360x280x270).'
                 )
                 if gemini_key:
                     payload=json.dumps({
@@ -118,7 +123,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                         'generationConfig':{'response_mime_type':'application/json'}
                     }).encode('utf-8')
                     out=None; last_err=None
-                    for g_model in ('gemini-2.5-flash','gemini-2.0-flash'):
+                    for g_model in ('gemini-3.5-flash-lite','gemini-3.8-flash'):
                         try:
                             req=urllib.request.Request(
                                 f'https://generativelanguage.googleapis.com/v1beta/models/{g_model}:generateContent?key={gemini_key}',
