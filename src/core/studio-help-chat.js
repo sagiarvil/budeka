@@ -834,8 +834,127 @@
     return null;
   }
 
+  /* ---------- 6D. GENERAL REMOVE & REPLACE ENGINE ("duşakabini kaldır, yerine küvet koy") ---------- */
+  const ENTITY_ALIASES = [
+    { re: /\b(dusakabin\w*|dus\w*|walkin|kabin\w*)\b/, match: m => /shower|dus/.test(norm((m.appliance || '') + ' ' + m.name)), targetId: 'shower_90', label: 'Duşakabin' },
+    { re: /\bkuvet\w*/, match: m => /bath|kuvet/.test(norm((m.appliance || '') + ' ' + m.name)) && !/sink|lavabo|wc|klozet|towel|havlupan|shower|dus/.test(norm((m.appliance || '') + ' ' + m.name)), targetId: 'bath_170', label: 'Küvet' },
+    { re: /\b(klozet\w*|tuvalet\w*|wc)\b/, match: m => /wc|klozet/.test(norm((m.appliance || '') + ' ' + m.name)), targetId: 'wc_floor', label: 'Klozet' },
+    { re: /\blavabo\w*/, match: m => /sink|lavabo|vessel/.test(norm((m.appliance || '') + ' ' + m.name)) && !/evye/.test(norm(m.name)), targetId: 'bath_vanity_100', label: 'Lavabo' },
+    { re: /\b(havlupan\w*|radyator\w*|petek\w*)\b/, match: m => /towel|havlupan|radiator|petek/.test(norm((m.appliance || '') + ' ' + (m.decorType || '') + ' ' + m.name)), targetId: 'decor_radiator_120', label: 'Radyatör / Petek' },
+    { re: /\bran[zs]a\w*/, match: m => /bunk|ranza/.test(norm(m.id + ' ' + m.name)), targetId: 'bed_bunk_90', label: 'Ranza' },
+    { re: /\b(cift\s*kisilik\s*)?(baza\w*|yatak\w*|karyola\w*)\b/, match: m => /bed|yatak|baza|ranza/.test(norm(m.id + ' ' + m.name)), targetId: 'bed_double_160', label: 'Baza + Yatak' },
+    { re: /\bkomodin\w*/, match: m => /nightstand|komodin/.test(norm(m.id + ' ' + m.name)), targetId: 'bed_nightstand_50', label: 'Komodin' },
+    { re: /\bsifonyer\w*/, match: m => /dresser|sifonyer/.test(norm(m.id + ' ' + m.name)), targetId: 'bed_dresser_100', label: 'Şifonyer' },
+    { re: /\bl[\s-]*koltuk\w*/, match: m => /sofa_l|l-koltuk/.test(norm(m.id + ' ' + m.name)), targetId: 'living_sofa_l', label: 'L-Koltuk' },
+    { re: /\b(koltuk\w*|kanepe\w*)\b/, match: m => /sofa|koltuk|kanepe/.test(norm(m.id + ' ' + m.name)), targetId: 'living_sofa_3s', label: 'Koltuk / Kanepe' },
+    { re: /\bberjer\w*/, match: m => /armchair|berjer/.test(norm(m.id + ' ' + m.name)), targetId: 'living_armchair_85', label: 'Berjer' },
+    { re: /\bsehpa\w*/, match: m => /coffee_table|sehpa/.test(norm(m.id + ' ' + m.name)), targetId: 'living_coffee_table', label: 'Orta Sehpa' },
+    { re: /\byemek\s*masa\w*/, match: m => /dining|yemek/.test(norm(m.id + ' ' + m.name)), targetId: 'living_dining_160', label: 'Yemek Masası' },
+    { re: /\b(calisma\s*)?masa\w*/, match: m => /desk|masa/.test(norm(m.id + ' ' + m.name)), targetId: 'living_desk_120', label: 'Masa' },
+    { re: /\bsandalye\w*/, match: m => /chair|sandalye/.test(norm(m.id + ' ' + m.name)), targetId: 'living_chair_48', label: 'Sandalye' },
+    { re: /\bkitaplik\w*/, match: m => /bookcase|kitaplik/.test(norm(m.id + ' ' + m.name)), targetId: 'living_bookcase_80', label: 'Kitaplık' },
+    { re: /\b(gardirop\w*|gardrop\w*)\b/, match: m => /wardrobe|gardirop/.test(norm(m.category + ' ' + m.name)), targetId: 'wardrobe_slide_180', label: 'Gardırop' },
+    { re: /\b(buzdolabi\w*|dolap\s*buz)\b/, match: m => /fridge|buzdolabi/.test(norm((m.appliance || '') + ' ' + m.name)), targetId: 'app_fridge_75', label: 'Buzdolabı' },
+    { re: /\b(bulasik\w*)\b/, match: m => /dishwasher|bulasik/.test(norm((m.appliance || '') + ' ' + m.name)), targetId: 'base_dw_60', label: 'Bulaşık Makinesi' },
+    { re: /\b(camasir\w*|kurutma\w*)\b/, match: m => /washer|dryer|camasir|kurutma/.test(norm((m.appliance || '') + ' ' + m.name)), targetId: 'app_dryer_60', label: 'Çamaşır / Kurutma' },
+    { re: /\bfirin\w*/, match: m => /oven|firin/.test(norm((m.appliance || '') + ' ' + m.name)), targetId: 'base_oven_60', label: 'Ankastre Fırın' },
+    { re: /\bmikrodalga\w*/, match: m => /microwave|mikrodalga/.test(norm(m.id + ' ' + m.name)), targetId: 'app_microwave_60', label: 'Mikrodalga' },
+    { re: /\bdavlumbaz\w*/, match: m => /hood|davlumbaz/.test(norm((m.appliance || '') + ' ' + m.name)), targetId: 'app_hood_60', label: 'Davlumbaz' },
+    { re: /\bevye\w*/, match: m => /sink|evye/.test(norm((m.appliance || '') + ' ' + m.name)) && !/bath/.test(norm(m.category)), targetId: 'base_sink_80', label: 'Evye' },
+    { re: /\bklima\w*/, match: m => /ac_unit|klima/.test(norm((m.decorType || '') + ' ' + m.name)), targetId: 'decor_ac_90', label: 'Klima' },
+    { re: /\bhali\w*/, match: m => /rug|hali/.test(norm((m.decorType || '') + ' ' + m.name)), targetId: 'decor_rug_200', label: 'Halı' },
+    { re: /\btv\w*/, match: m => /tv_console|tv\s/.test(norm(m.id + ' ' + m.name)), targetId: 'tv_console_200', label: 'TV Ünitesi' }
+  ];
+
+  function findAliasInText(text) {
+    const n = norm(text);
+    for (const a of ENTITY_ALIASES) {
+      if (a.re.test(n)) return a;
+    }
+    return null;
+  }
+
+  function tryReplaceOrRemove(raw, app, store) {
+    if (isQuestionText(raw) || !store?.mutate) return null;
+    const n = norm(raw);
+
+    // A) Replace pattern: "X kaldır, yerine Y koy" OR "X yerine Y koy" OR "X sil Y ekle"
+    let remText = '', addText = '';
+    const m1 = n.match(/(.+?)\s*(?:kaldir|sil|cikar|at)?\s*(?:,|;|ve)?\s*yerine\s+(.+?)\s*(?:koy|ekle|yerlestir|kur|tak|olsun|yap)?$/);
+    if (m1) {
+      remText = m1[1].trim();
+      addText = m1[2].trim();
+    }
+    if (remText && addText) {
+      const remAlias = findAliasInText(remText);
+      const addAlias = findAliasInText(addText);
+      const addCat = addAlias ? (g.ADekoCatalog?.getAllModules?.() || []).find(m => m.id === addAlias.targetId) : (searchCatalog(addText)[0] || null);
+      if (!addCat) return null;
+      const mods = store.project?.modules || [];
+      const toRemove = mods.filter(m =>
+        (remAlias && remAlias.match(m)) ||
+        (m.code && new RegExp(`\\b${norm(m.code)}\\b`).test(remText)) ||
+        norm(m.name || '').includes(remText)
+      );
+      if (!toRemove.length) {
+        return {
+          badge: 'Bilgi',
+          title: `Sahnede "${remAlias ? remAlias.label : remText}" bulunamadı`,
+          answer: `Değiştirmek için sahnede önce o ürün olmalı. İstersen doğrudan "${addCat.code}" (${addCat.name}) ekleyebilirim.`,
+          intentId: 'cmd:replace_miss',
+          actions: [{ label: `${addCat.code} Ekle`, run: () => { store.addModuleFromCatalog?.(addCat.id); app.setViewMode?.('3d'); } }]
+        };
+      }
+      const anchor = toRemove[0];
+      const remIds = new Set(toRemove.map(m => m.id));
+      const newMod = makeModFromCat(addCat.id, anchor.x || 0, anchor.y || 0, anchor.rotDeg || 0, { z: addCat.z ?? 0 });
+      store.mutate(p => {
+        p.modules = (p.modules || []).filter(m => !remIds.has(m.id));
+        if (newMod) p.modules.push(newMod);
+      }, { reason: 'chat_replace' });
+      app.setViewMode?.('3d');
+      return {
+        badge: 'Yapıldı ✓',
+        title: `${anchor.name || anchor.code} → ${newMod.name}`,
+        answer: `${toRemove.length} adet kaldırıldı ve aynı konuma ${newMod.code} (${(newMod.w / 10)}×${(newMod.d / 10)} cm) yerleştirildi.`,
+        intentId: 'cmd:replace_ok',
+        actions: [
+          { label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() },
+          { label: '90° Döndür (R)', run: () => { store.selectEntity?.('module', newMod.id); store.rotateSelected?.(90); } }
+        ]
+      };
+    }
+
+    // B) Named remove pattern: "duşakabini kaldır", "küveti sil", "halıyı kaldır"
+    const mRem = n.match(/^(.+?)\s+(kaldir|sil|cikar)$/);
+    if (mRem && !/^(seciliyi|bunu|onu|hepsini|tumunu)$/.test(mRem[1].trim())) {
+      const remTextB = mRem[1].trim();
+      const remAlias = findAliasInText(remTextB);
+      const mods = store.project?.modules || [];
+      const toRemove = mods.filter(m =>
+        (remAlias && remAlias.match(m)) ||
+        (m.code && new RegExp(`\\b${norm(m.code)}\\b`).test(remTextB))
+      );
+      if (toRemove.length) {
+        const remIds = new Set(toRemove.map(m => m.id));
+        store.mutate(p => { p.modules = (p.modules || []).filter(m => !remIds.has(m.id)); }, { reason: 'chat_remove_named' });
+        return {
+          badge: 'Yapıldı ✓',
+          title: `${toRemove.length} adet kaldırıldı`,
+          answer: `Kaldırılanlar: ${toRemove.map(m => m.code || m.name).join(', ')}`,
+          intentId: 'cmd:remove_named',
+          actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }]
+        };
+      }
+    }
+    return null;
+  }
+
   function tryDirectCommand(raw, app, store) {
     if (isQuestionText(raw)) return null;
+    // Check full-sentence replace/remove BEFORE splitting on comma ("duşakabini kaldır, yerine küvet koy")
+    const repRes = tryReplaceOrRemove(raw, app, store);
+    if (repRes) return repRes;
     const clauses = String(raw || '').split(/\s*(?:;|,|\n|\bve\b)\s*/i).map(x => x.trim()).filter(Boolean);
     if (clauses.length <= 1) return trySingleCommand(raw, app, store);
     const done = [];
