@@ -7,6 +7,8 @@ services:
         BUDEKA_BUILD_SHA: ${BUDEKA_BUILD_SHA:-local}
     environment:
       BUDEKA_PUBLIC_ORIGIN: https://${BUDEKA_DOMAIN:-budeka.77.216.202.133.sslip.io}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     init: true
     restart: unless-stopped
     read_only: true
