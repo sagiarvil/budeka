@@ -1,0 +1,1643 @@
+(function (g) {
+  'use strict';
+
+  const STORAGE_HISTORY = 'budeka_help_chat_history_v2';
+  const STORAGE_GAPS = 'budeka_help_chat_gaps_v2';
+  const STORAGE_FEEDBACK = 'budeka_help_chat_fb_v2';
+
+  /* ---------- 1. TURKISH NORMALIZATION, STEMMING & FUZZY ENGINE ---------- */
+  const TR_MAP = {
+    'ç': 'c', 'ğ': 'g', 'ı': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u',
+    'Ç': 'c', 'Ğ': 'g', 'İ': 'i', 'I': 'i', 'Ö': 'o', 'Ş': 's', 'Ü': 'u',
+    'â': 'a', 'Â': 'a', 'î': 'i', 'Î': 'i', 'û': 'u', 'Û': 'u'
+  };
+
+  function norm(str) {
+    let s = String(str || '').replace(/[çğıöşüÇĞİIÖŞÜâÂîÎûÛ]/g, ch => TR_MAP[ch] || ch).toLowerCase();
+    s = s.replace(/i\u0307/g, 'i').replace(/[^a-z0-9]+/g, ' ').trim();
+    return s;
+  }
+
+  function tokenize(str) {
+    return norm(str).split(' ').filter(t => t.length >= 2 || /^\d+$/.test(t));
+  }
+
+  // Lightweight Turkish suffix stripper (inspired by Snowball/Orama Turkish stemmer rules)
+  const TR_SUFFIXES = [
+    'lariyla', 'leriyle', 'larimiz', 'lerimiz', 'lariniz', 'leriniz',
+    'lardan', 'lerden', 'larina', 'lerine', 'larini', 'lerini',
+    'larin', 'lerin', 'larda', 'lerde', 'larga', 'lerge',
+    'abilir', 'ebilir', 'iyoruz', 'uyoruz', 'yorum', 'yor',
+    'maliyim', 'meliyim', 'acagim', 'ecegim', 'ayim', 'eyim',
+    'mistir', 'mustur', 'tilar', 'tiler', 'dilar', 'diler',
+    'lari', 'leri', 'lara', 'lere', 'ndan', 'nden', 'yla', 'yle',
+    'mak', 'mek', 'sin', 'sun', 'imiz', 'umuz', 'iniz', 'unuz',
+    'dan', 'den', 'tan', 'ten', 'nin', 'nun', 'lar', 'ler',
+    'lik', 'luk', 'siz', 'suz', 'mis', 'mus', 'dir', 'tir',
+    'da', 'de', 'ta', 'te', 'ya', 'ye', 'na', 'ne',
+    'in', 'un', 'im', 'um', 'yi', 'yu', 'si', 'su', 'ki', 'ci', 'cu', 'li', 'lu'
+  ];
+
+  function stemTR(w) {
+    let s = norm(w);
+    if (s.length <= 4 || /^\d+$/.test(s)) return s;
+    for (let pass = 0; pass < 2; pass++) {
+      let stripped = false;
+      for (const suf of TR_SUFFIXES) {
+        if (s.length - suf.length >= 3 && s.endsWith(suf)) {
+          s = s.slice(0, -suf.length);
+          stripped = true;
+          break;
+        }
+      }
+      if (!stripped) break;
+    }
+    return s;
+  }
+
+  function skeleton(w) {
+    return w.replace(/[aeiou]/g, '');
+  }
+
+  function damLev(a, b) {
+    const la = a.length, lb = b.length;
+    if (la === 0) return lb;
+    if (lb === 0) return la;
+    const d = Array.from({ length: la + 1 }, () => new Array(lb + 1));
+    for (let i = 0; i <= la; i++) d[i][0] = i;
+    for (let j = 0; j <= lb; j++) d[0][j] = j;
+    for (let i = 1; i <= la; i++) {
+      for (let j = 1; j <= lb; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        let v = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+          v = Math.min(v, d[i - 2][j - 2] + 1);
+        }
+        d[i][j] = v;
+      }
+    }
+    return d[la][lb];
+  }
+
+  function dice(a, b) {
+    if (a.length < 2 || b.length < 2) return a === b ? 1 : 0;
+    const bg = new Map();
+    for (let i = 0; i < a.length - 1; i++) {
+      const k = a.slice(i, i + 2);
+      bg.set(k, (bg.get(k) || 0) + 1);
+    }
+    let inter = 0;
+    for (let i = 0; i < b.length - 1; i++) {
+      const k = b.slice(i, i + 2);
+      const c = bg.get(k) || 0;
+      if (c > 0) { inter++; bg.set(k, c - 1); }
+    }
+    return (2 * inter) / ((a.length - 1) + (b.length - 1));
+  }
+
+  function tokenScore(qTok, kTok) {
+    if (qTok === kTok) return 1.0;
+    const qs = stemTR(qTok), ks = stemTR(kTok);
+    if (qs.length >= 3 && ks.length >= 3 && qs === ks) return 0.96;
+
+    if (qTok.length >= 3 && kTok.length >= 3) {
+      if (kTok.startsWith(qTok) || qTok.startsWith(kTok)) {
+        const ratio = Math.min(qTok.length, kTok.length) / Math.max(qTok.length, kTok.length);
+        if (ratio >= 0.55) return 0.90;
+      }
+    }
+    const maxLen = Math.max(qTok.length, kTok.length);
+    if (maxLen <= 2) return 0;
+
+    let best = 0;
+    const dist = damLev(qTok, kTok);
+    const maxDist = maxLen <= 4 ? 1 : (maxLen <= 7 ? 2 : 3);
+    if (dist <= maxDist) {
+      best = Math.max(best, Math.max(0.62, 0.94 - (dist / maxLen) * 0.72));
+    }
+    if (qs !== qTok || ks !== kTok) {
+      const sMax = Math.max(qs.length, ks.length);
+      if (sMax >= 3) {
+        const sDist = damLev(qs, ks);
+        if (sDist <= (sMax <= 4 ? 1 : 2)) {
+          best = Math.max(best, Math.max(0.65, 0.92 - (sDist / sMax) * 0.68));
+        }
+      }
+    }
+    if (qTok.length >= 3 && kTok.length >= 4) {
+      const sq = skeleton(qTok), sk = skeleton(kTok);
+      if (sq.length >= 2 && sq === sk) best = Math.max(best, 0.84);
+    }
+    if (qTok.length >= 4 && kTok.length >= 4) {
+      const d = dice(qTok, kTok);
+      if (d >= 0.65) best = Math.max(best, d * 0.82);
+    }
+    return best;
+  }
+
+  /* ---------- 2. STOPWORDS ---------- */
+  const STOP = new Set([
+    've', 'veya', 'ile', 'icin', 'gibi', 'ama', 'fakat', 'ancak', 'mi', 'mu',
+    'bir', 'bu', 'su', 'o', 'ben', 'sen', 'biz', 'siz', 'ne', 'nasil', 'nerede',
+    'nereye', 'hangi', 'kac', 'var', 'yok', 'olur', 'oldu', 'yapiyorum', 'yapilir',
+    'yapacam', 'yapacagim', 'yapmaliyim', 'yapayim', 'istiyorum', 'isterim', 'lazim',
+    'gerek', 'gerekiyor', 'bilen', 'bilmiyorum', 'takildim', 'yardim', 'lutfen', 'acaba',
+    'simdi', 'burada', 'sana', 'bana', 'onu', 'bunu', 'daha', 'cok', 'az', 'hemen', 'diye', 'seyi'
+  ]);
+
+  /* ---------- 3. SAFE DOM / ACTION HELPERS ---------- */
+  function clickStage(stageId) {
+    const btn = document.querySelector(`.studio-stage[data-stage="${stageId}"]`);
+    if (btn) btn.click();
+  }
+  function clickSidebarBtn(textPart) {
+    const target = norm(textPart);
+    const found = Array.from(document.querySelectorAll('.studio-sidebar button')).find(b => norm(b.textContent).includes(target));
+    if (found) found.click();
+    return !!found;
+  }
+  function clickByText(selector, textPart) {
+    const target = norm(textPart);
+    const found = Array.from(document.querySelectorAll(selector)).find(b => norm(b.textContent).includes(target));
+    if (found) found.click();
+    return !!found;
+  }
+
+  /* ---------- 4. LOCAL TELEMETRY / GAP LOGGER (ZERO SERVER COST) ---------- */
+  function readJson(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; } catch (_) { return fallback; }
+  }
+  function writeJson(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
+  }
+  function logGap(query, reason) {
+    const gaps = readJson(STORAGE_GAPS, []);
+    gaps.unshift({ q: query, reason, ts: new Date().toISOString() });
+    writeJson(STORAGE_GAPS, gaps.slice(0, 120));
+  }
+  function logFeedback(query, intentId, vote) {
+    const fbs = readJson(STORAGE_FEEDBACK, []);
+    fbs.unshift({ q: query, intentId, vote, ts: new Date().toISOString() });
+    writeJson(STORAGE_FEEDBACK, fbs.slice(0, 200));
+    if (vote === 'down') logGap(query, 'downvote:' + (intentId || 'none'));
+  }
+
+  /* ---------- 5. LIVE PROJECT HEALTH CHECK & ADVISOR ---------- */
+  function inspectProject(store) {
+    const p = store?.project || {};
+    const walls = (p.walls || []).length;
+    const openings = (p.openings || []).length;
+    const mep = (p.mepPoints || []).length;
+    const cols = (p.columns || []).length;
+    const mods = p.modules || [];
+    const base = mods.filter(m => m.category === 'base').length;
+    const upper = mods.filter(m => m.category === 'wall' || m.category === 'tall').length;
+    const advCount = store?.ui?.spaceAdvisorReport?.count || 0;
+    const quotes = (p.commercial?.quotes || []).length;
+    const workItems = (p.workItems || []).length;
+    return { walls, openings, mep, cols, mods: mods.length, base, upper, advCount, quotes, workItems };
+  }
+
+  function buildHealthCheck(store, app) {
+    const s = inspectProject(store);
+    const lines = [
+      `${s.walls >= 3 ? '✓' : '⚠'} Duvarlar: ${s.walls} adet`,
+      `${s.openings > 0 ? '✓' : '○'} Kapı / Pencere: ${s.openings} adet`,
+      `${s.cols > 0 ? '✓' : '○'} Kolon: ${s.cols} adet`,
+      `${s.mods > 0 ? '✓' : '⚠'} Modül / Dolap: ${s.mods} (Alt: ${s.base}, Üst/Boy: ${s.upper})`,
+      `${s.mep > 0 ? '✓' : '⚠'} Tesisat (Su/Priz/Baca): ${s.mep} nokta`,
+      `${s.advCount === 0 ? '✓' : '⚠'} Köşe / Boşluk Önerisi: ${s.advCount === 0 ? 'Tam uyum' : s.advCount + ' adet bekliyor'}`,
+      `${s.quotes > 0 ? '✓' : '○'} Müşteri Teklifi: ${s.quotes} adet`,
+      `${s.workItems > 0 ? '✓' : '○'} İş Takibi Kalemi: ${s.workItems} adet`
+    ];
+    const actions = [];
+    if (s.walls < 3) actions.push({ label: '4 Duvar Kur', run: () => app.openRoomWizard?.() });
+    else if (s.mods === 0) actions.push({ label: 'Oto. Kurulum', run: () => { clickStage('furniture'); app.proUI?.openSmartSetupHub?.('kitchen'); } });
+    if (s.base > 0 && s.upper === 0) actions.push({ label: 'Mimar Aklı Aç', run: () => g.BudekaArchitectCopilot?.openCopilotDialog?.(app, store) });
+    if (s.advCount > 0) actions.push({ label: `Boşluk Çöz (${s.advCount})`, run: () => g.BudekaSpaceAdvisor?.openAdvisorDialog?.(app, store) });
+    if (s.mep === 0 && s.mods > 0) actions.push({ label: 'Su / Gider Ekle', run: () => { clickStage('space'); app.setActiveTool?.('mep_water'); } });
+    if (s.quotes === 0 && s.mods > 0) actions.push({ label: 'Teklif Oluştur', run: () => { clickStage('work'); clickSidebarBtn('Müşteri'); } });
+    return {
+      badge: 'Proje Denetimi',
+      title: 'Canlı Proje Sağlık Raporu',
+      answer: lines.join('\n'),
+      actions: actions.slice(0, 4)
+    };
+  }
+
+  function buildLiveAdvice(store, app) {
+    const s = inspectProject(store);
+    if (s.walls < 3) {
+      return {
+        badge: 'Canlı Öneri',
+        title: 'Şu anki durum: Oda henüz kurulmamış',
+        answer: 'Önce odanın duvarlarını ve ölçüsünü kurmalısın.\n\n1. Üstten "Yeni Oda"ya veya "Mekân → 4 Duvar"a bas.\n2. En, boy ve yüksekliği yazıp "Odayı Oluştur" de.',
+        actions: [
+          { label: '4 Duvar Sihirbazını Aç', run: () => app.openRoomWizard?.() },
+          { label: 'Yeni Boş Sayfa / Ölçü', run: () => app.proUI?.openQuickBlankPage?.() },
+          { label: 'Krokiden Oda Çıkar', run: () => g.BudekaCommandAI?.openPlanFromImageDialog?.(app, store) }
+        ]
+      };
+    }
+    if (s.openings === 0 && s.mods === 0) {
+      return {
+        badge: 'Canlı Öneri',
+        title: `Şu anki durum: ${s.walls} duvar hazır, kapı/pencere/tesisat yok`,
+        answer: 'Şimdi odanın sabitlerini ekle:\n\n1. Mekân sekmesinden Kapı, Pencere ve varsa Kolon koy.\n2. Su / Gider, Priz ve Baca / Gaz yerlerini işaretle.\n3. Bitince Mobilya sekmesine geçip dolapları diz.',
+        actions: [
+          { label: 'Kapı Ekle', run: () => { clickStage('space'); app.setActiveTool?.('door'); } },
+          { label: 'Pencere Ekle', run: () => { clickStage('space'); app.setActiveTool?.('window'); } },
+          { label: 'Su / Gider İşaretle', run: () => { clickStage('space'); app.setActiveTool?.('mep_water'); } },
+          { label: 'Dolap Dizmeye Geç', run: () => clickStage('furniture') }
+        ]
+      };
+    }
+    if (s.mods === 0) {
+      return {
+        badge: 'Canlı Öneri',
+        title: 'Şu anki durum: Oda hazır, henüz dolap yok',
+        answer: 'Hızlıca başlamak için "Oto. Kurulum"u kullanabilir veya "Mobilya" sekmesinden Alt Dolaplar\'ı seçip duvara dizebilirsin.',
+        actions: [
+          { label: 'Oto. Kurulum Aç', run: () => { clickStage('furniture'); app.proUI?.openSmartSetupHub?.('kitchen'); } },
+          { label: 'Mobilya Sekmesine Git', run: () => clickStage('furniture') },
+          { label: 'Komutla Tasarla', run: () => g.BudekaCommandAI?.openCommandDialog?.(app, store) }
+        ]
+      };
+    }
+    if (s.base > 0 && s.upper === 0) {
+      return {
+        badge: 'Canlı Öneri',
+        title: `Şu anki durum: ${s.mods} modül var (üst/boy dolap eksik)`,
+        answer: 'Alt dolapları dizmişsin! Şimdi "Mimar Aklı" ile üst dolapları ve tesisat noktalarını tek tıkla otomatik çıkarabilirsin.',
+        actions: [
+          { label: 'Mimar Aklı\'nı Aç', run: () => g.BudekaArchitectCopilot?.openCopilotDialog?.(app, store) },
+          { label: 'Mobilya > Üst Dolaplar', run: () => { clickStage('furniture'); clickByText('.studio-cat-pill', 'Üst Dolaplar'); } }
+        ]
+      };
+    }
+    if (s.advCount > 0) {
+      return {
+        badge: 'Canlı Öneri',
+        title: `Şu anki durum: ${s.advCount} köşe / boşluk önerisi var`,
+        answer: `Projende ${s.advCount} adet değerlendirilebilir boşluk veya köşe tespit edildi. "Boşluk Çöz" ile en iyi önerileri görüp tek tıkla uygulayabilirsin.`,
+        actions: [
+          { label: `Boşluk Çöz (${s.advCount})`, run: () => g.BudekaSpaceAdvisor?.openAdvisorDialog?.(app, store) },
+          { label: 'Kapama Ekle', run: () => app.proUI?.openFillerGapModal?.() }
+        ]
+      };
+    }
+    if (s.mep === 0) {
+      return {
+        badge: 'Canlı Öneri',
+        title: `Şu anki durum: ${s.mods} modül hazır, tesisat noktası yok`,
+        answer: 'Ustaya ölçülü tesisat PDF\'i verebilmek için "Mimar Aklı" ile su/priz/baca noktalarını otomatik çıkarabilirsin.',
+        actions: [
+          { label: 'Mimar Aklı ile Tesisat Çıkar', run: () => g.BudekaArchitectCopilot?.openCopilotDialog?.(app, store) },
+          { label: 'Malzeme & Renk Seç', run: () => clickStage('materials') }
+        ]
+      };
+    }
+    if (s.quotes === 0) {
+      return {
+        badge: 'Canlı Öneri',
+        title: `Şu anki durum: Tasarım tamam (${s.mods} modül), teklif yok`,
+        answer: 'Şimdi müşteriye 3D / 360° sunum yapabilir, PDF/kesim çıktıları alabilir veya "İş takibi"nden teklif oluşturup WhatsApp\'tan gönderebilirsin.',
+        actions: [
+          { label: '3D Sunum & 360° Tur', run: () => { app.setViewMode?.('3d'); clickStage('presentation'); } },
+          { label: 'Teklif & Tahsilat Aç', run: () => { clickStage('work'); clickSidebarBtn('Müşteri'); } },
+          { label: 'WhatsApp ile Gönder', run: () => g.BudekaWhatsApp?.openDialog?.(app, store) }
+        ]
+      };
+    }
+    return {
+      badge: 'Canlı Öneri',
+      title: 'Şu anki durum: Proje teslim aşamasında ✓',
+      answer: 'Tasarım, tesisat ve teklif hazır görünüyor. Şimdi WhatsApp\'tan gönderebilir, CNC/kesim çıktısı alabilir veya projeni kaydedebilirsin.',
+      actions: [
+        { label: 'Teknik Teslim Sekmesi', run: () => clickStage('delivery') },
+        { label: 'WhatsApp ile Gönder', run: () => g.BudekaWhatsApp?.openDialog?.(app, store) },
+        { label: 'Kaydet (.bdk.json)', run: () => app.saveProjectJSON?.() }
+      ]
+    };
+  }
+
+  /* ---------- 6. LIVE CATALOG MODULE MATCHER (CODE + NATURAL LANGUAGE) ---------- */
+  function searchCatalog(query) {
+    const cat = g.ADekoCatalog?.getAllModules?.();
+    if (!Array.isArray(cat) || !cat.length) return [];
+    const qn = norm(query);
+    const tokens = tokenize(query).filter(t => !STOP.has(t) && !/^(koy|ekle|yerlestir|at|getir|kur|nerede|nerde|bul|goster|dolap|dolabi|modul|modulu|lik|luk|cm|mm)$/.test(t));
+    const widthMatch = qn.match(/\b(\d{2,3})\s*(?:lik|luk|cm|mm)?\b/);
+    const wantedCm = widthMatch ? (Number(widthMatch[1]) >= 200 ? Number(widthMatch[1]) / 10 : Number(widthMatch[1])) : null;
+
+    const results = [];
+    for (const m of cat) {
+      const codeN = norm(m.code || '');
+      const nameN = norm(m.name || '');
+      const descN = norm(m.desc || '');
+      let score = 0;
+
+      // Exact code match (highest confidence)
+      if (codeN && codeN.length >= 2) {
+        const re = new RegExp(`\\b${codeN}\\b`);
+        if (re.test(qn)) score += 4.0;
+        else if (tokens.some(t => t.length >= 3 && t === codeN)) score += 3.6;
+      }
+
+      // Natural language description matching (e.g. "80'lik evye dolabı", "ankastre fırın")
+      let nlHits = 0;
+      const targetWords = tokenize(nameN + ' ' + descN);
+      for (const t of tokens) {
+        if (/^\d+$/.test(t)) continue;
+        let best = 0;
+        for (const tw of targetWords) {
+          const s = tokenScore(t, tw);
+          if (s > best) best = s;
+        }
+        if (best >= 0.78) {
+          score += best * 1.15;
+          nlHits++;
+        }
+      }
+
+      // Width bonus when paired with a keyword hit
+      if (wantedCm && nlHits > 0 && Math.abs((m.w / 10) - wantedCm) <= 1) {
+        score += 1.4;
+      }
+
+      if (score >= 1.7) results.push({ m, score });
+    }
+    results.sort((a, b) => b.score - a.score);
+    return results.slice(0, 4).map(r => r.m);
+  }
+
+  /* ---------- 6B. DIRECT INSTRUCTION EXECUTOR (WITH QUESTION & SAFETY GUARDS) ---------- */
+  const COLOR_MAP = [
+    { id: 'lake_white', label: 'Beyaz (AGT 734)', keys: ['beyaz', 'white', 'ak'] },
+    { id: 'silk_anthracite', label: 'Antrasit / Fırtına Gri', keys: ['antrasit', 'koyu gri', 'firtina', 'anthracite'] },
+    { id: 'silk_cashmere', label: 'Mat Kaşmir Gri', keys: ['kasmir', 'gri', 'cashmere'] },
+    { id: 'sage_green', label: 'Adaçayı Yeşil', keys: ['adacayi', 'yesil', 'sage'] },
+    { id: 'agt_sahra', label: 'Sahra Krem / Bej', keys: ['sahra', 'bej'] },
+    { id: 'acrylic_cream', label: 'Parlak Akrilik Krem', keys: ['krem', 'cream', 'ekru'] },
+    { id: 'navy_blue', label: 'Gece Mavisi / Lacivert', keys: ['lacivert', 'mavi', 'navy'] },
+    { id: 'natural_oak', label: 'Doğal Kanyon Meşe', keys: ['mese', 'ahsap', 'oak'] },
+    { id: 'american_walnut', label: 'Amerikan Ceviz', keys: ['ceviz', 'walnut'] },
+    { id: 'cappuccino', label: 'Kapuçino / Vizon', keys: ['kapucino', 'vizon', 'kahve', 'cappuccino'] }
+  ];
+
+  function isQuestionText(raw) {
+    const n = norm(raw);
+    if (String(raw).includes('?')) return true;
+    return /\b(nasil|nerede|nerde|nereye|hangi|neden|niye|ne\s+yap|ne\s+edeyim|kac|var\s+mi|yok\s+mu|olur\s+mu|nedir|kimsin|oneri|tavsiye|takildim|yardim)\b/.test(n);
+  }
+
+  function trySingleCommand(raw, app, store) {
+    if (isQuestionText(raw)) return null;
+    const n = norm(raw);
+
+    // 1) Room dimension design command -> delegate to BudekaCommandAI
+    const hasDimRoom = /(\d+(?:[.,]\d+)?)\s*[x*]\s*(\d+(?:[.,]\d+)?)/.test(n) && /\b(oda|mutfak|banyo|salon|mekan|ciz|kur|yap|olustur)\b/.test(n);
+    if (hasDimRoom && g.BudekaCommandAI?.executeCommand) {
+      const res = g.BudekaCommandAI.executeCommand(raw, app, store);
+      if (res && res.ok) {
+        return {
+          badge: 'Yapıldı ✓',
+          title: 'Talimat uygulandı',
+          answer: res.summary || 'İşlem tamamlandı.',
+          intentId: 'cmd:room',
+          actions: [
+            { label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() },
+            { label: '2D + 3D Gör', run: () => app.setViewMode?.('split') },
+            { label: 'Oto. Kurulum Aç', run: () => { clickStage('furniture'); app.proUI?.openSmartSetupHub?.('kitchen'); } }
+          ]
+        };
+      }
+    }
+
+    // 2) Live Selected-Entity Context Commands (Module, Wall, Opening)
+    const sel = store?.getSelectedEntity?.();
+    const selType = store?.ui?.selectedType;
+    if (/^(secili\s*ne|bunun\s*olcusu(\s*ne)?|seciliyi\s*goster|bilgi)$/.test(n)) {
+      if (!sel) return { badge: 'Bilgi', title: 'Seçili öğe yok', answer: 'Planda veya 3D sahnede bir dolap, duvar ya da kapıya tıkla.', intentId: 'cmd:sel_info', actions: [] };
+      const dim = selType === 'module' ? `${(sel.w / 10).toFixed(1)} × ${(sel.d / 10).toFixed(1)} × ${(sel.h / 10).toFixed(1)} cm`
+        : selType === 'opening' ? `${(sel.widthMm / 10).toFixed(1)} × ${(sel.heightMm / 10).toFixed(1)} cm`
+        : selType === 'wall' ? `Kalınlık: ${(sel.thickness || 150) / 10} cm · Yükseklik: ${(sel.height || 2700) / 10} cm`
+        : '';
+      return { badge: 'Canlı Bilgi', title: `Seçili: ${sel.code || sel.name || selType}`, answer: `${sel.name || sel.code || selType}${dim ? '\nÖlçü: ' + dim : ''}`, intentId: 'cmd:sel_info', actions: [] };
+    }
+    const growMatch = n.match(/^(?:bunu\s*|seciliyi\s*|genisligi\s*)?(\d+(?:[.,]\d+)?)\s*(cm|mm)?\s*(buyut|genislet|kucult|daralt)$/);
+    if (growMatch) {
+      if (!sel || !['module', 'opening'].includes(selType)) return { badge: 'Bilgi', title: 'Önce bir dolap veya kapı/pencere seç', answer: 'Boyutlandırmak istediğin öğeye tıkla.', intentId: 'cmd:resize', actions: [] };
+      const rawVal = parseFloat(growMatch[1].replace(',', '.'));
+      const deltaMm = growMatch[2] === 'mm' ? rawVal : rawVal * 10;
+      const signed = /kucult|daralt/.test(growMatch[3]) ? -deltaMm : deltaMm;
+      if (selType === 'module') {
+        const nextW = Math.max(120, Math.round(sel.w + signed));
+        store.mutate(p => { const m = p.modules.find(x => x.id === sel.id); if (m) m.w = nextW; }, { reason: 'chat_resize_delta' });
+        return { badge: 'Yapıldı ✓', title: `${sel.code || 'Modül'} güncellendi`, answer: `Yeni genişlik: ${(nextW / 10).toFixed(1)} cm (${nextW} mm).`, intentId: 'cmd:resize', actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }] };
+      }
+      const nextW = Math.max(200, Math.round(sel.widthMm + signed));
+      store.mutate(p => { const o = p.openings.find(x => x.id === sel.id); if (o) o.widthMm = nextW; }, { reason: 'chat_opening_delta' });
+      return { badge: 'Yapıldı ✓', title: 'Açıklık güncellendi', answer: `Yeni genişlik: ${(nextW / 10).toFixed(1)} cm.`, intentId: 'cmd:resize', actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }] };
+    }
+    const setWMatch = n.match(/^(?:bunu|seciliyi|genisligi|enini|kapiyi|pencereyi|duvari)\s*(\d+(?:[.,]\d+)?)\s*(cm|mm)?\s*(?:yap|olsun)$/);
+    if (setWMatch) {
+      if (!sel || !['module', 'opening', 'wall'].includes(selType)) return { badge: 'Bilgi', title: 'Önce bir öğe seç', answer: 'Genişliğini ayarlamak istediğin dolap, kapı/pencere veya duvara tıkla.', intentId: 'cmd:set_w', actions: [] };
+      const rawVal = parseFloat(setWMatch[1].replace(',', '.'));
+      const nextMm = Math.max(120, Math.round(setWMatch[2] === 'mm' ? rawVal : rawVal * 10));
+      if (selType === 'module') {
+        store.mutate(p => { const m = p.modules.find(x => x.id === sel.id); if (m) m.w = nextMm; }, { reason: 'chat_resize_abs' });
+        return { badge: 'Yapıldı ✓', title: `${sel.code || 'Modül'} genişliği ${(nextMm / 10).toFixed(1)} cm yapıldı`, answer: `Ölçü: ${(nextMm / 10).toFixed(1)} × ${(sel.d / 10).toFixed(1)} × ${(sel.h / 10).toFixed(1)} cm`, intentId: 'cmd:set_w', actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }] };
+      }
+      if (selType === 'opening') {
+        store.mutate(p => { const o = p.openings.find(x => x.id === sel.id); if (o) o.widthMm = Math.max(200, nextMm); }, { reason: 'chat_opening_abs' });
+        return { badge: 'Yapıldı ✓', title: `Açıklık genişliği ${(nextMm / 10).toFixed(1)} cm yapıldı`, answer: 'Gerekirse Ctrl+Z ile geri alabilirsin.', intentId: 'cmd:set_w', actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }] };
+      }
+      if (g.BudekaProSuite?.resizeWallSmart) {
+        g.BudekaProSuite.resizeWallSmart(store, sel.id, nextMm, sel.thickness || 150, sel.height || 2700);
+        app.canvas2d?.requestDraw?.();
+        return { badge: 'Yapıldı ✓', title: `Duvar uzunluğu ${(nextMm / 10).toFixed(1)} cm yapıldı`, answer: 'Gerekirse Ctrl+Z ile geri alabilirsin.', intentId: 'cmd:set_w', actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }] };
+      }
+    }
+
+    // 2B) Instant Tile / Ceramic Calculator right inside chat ("60x60 15 m2 fayans", "12 m2 zemin karo")
+    const tileAreaMatch = n.match(/(\d+(?:[.,]\d+)?)\s*(?:m2|metrekare)/);
+    if (tileAreaMatch && /\b(karo|fayans|seramik|parke|zemin)\b/.test(n)) {
+      const areaM2 = parseFloat(tileAreaMatch[1].replace(',', '.'));
+      const sz = n.match(/(\d{2,3})\s*[x*]\s*(\d{2,3})/);
+      const twCm = sz ? Number(sz[1]) : 60;
+      const thCm = sz ? Number(sz[2]) : 60;
+      const tileM2 = (twCm / 100) * (thCm / 100);
+      const firePct = 10;
+      const netCount = Math.ceil(areaM2 / tileM2);
+      const withFire = Math.ceil(netCount * (1 + firePct / 100));
+      const boxCount = Math.ceil(withFire / 4);
+      return {
+        badge: 'Hesaplandı ✓',
+        title: `Seramik Hesabı (${twCm}×${thCm} cm · ${areaM2} m²)`,
+        answer: `• Net adet: ${netCount} karo\n• +%${firePct} fire ile: ${withFire} karo\n• Kutu (4'lü örnek): ${boxCount} kutu\n\nOda zeminine döşemek için alttaki butona basabilirsin.`,
+        intentId: 'cmd:tile_calc',
+        actions: [{ label: 'Zemin Karo Aracını Aç', run: () => { clickStage('materials'); clickSidebarBtn('Zemin Karo'); } }]
+      };
+    }
+
+    // 2C) Quick-add Work Item into İş takibi ("iş ekle boya badana", "tadilat ekle parke")
+    const workAddMatch = String(raw || '').trim().match(/^(?:i[sş]|tadilat)\s*ekle\s+(.{2,80})$/i);
+    if (workAddMatch && store?.mutate) {
+      const title = workAddMatch[1].trim();
+      const newId = g.ADekoWizards?.uid?.('work') || ('work_' + Date.now());
+      const item = g.BudekaWork?.item ? g.BudekaWork.item(newId, { category: 'Genel', name: title, unit: 'adet' }) : { id: newId, category: 'Genel', name: title, unit: 'adet', qty: 1, status: 'Planlandı' };
+      store.mutate(p => { if (!Array.isArray(p.workItems)) p.workItems = []; p.workItems.push(item); }, { reason: 'chat_work_add' });
+      return {
+        badge: 'Yapıldı ✓',
+        title: `İş kalemi eklendi: ${title}`,
+        answer: 'İş takibi listene eklendi. Birim fiyat, sorumlu ve termin girmek için listeyi açabilirsin.',
+        intentId: 'cmd:work_add',
+        actions: [
+          { label: 'İş Takibi Sekmesini Aç', run: () => clickStage('work') },
+          { label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }
+        ]
+      };
+    }
+    if (/^(duvara\s*yasla|yasla|snap)$/.test(n)) {
+      if (!sel || selType !== 'module') return { badge: 'Bilgi', title: 'Önce bir dolap seç', answer: 'Duvara yaslamak istediğin dolaba tıkla.', intentId: 'cmd:snap', actions: [] };
+      app.contextAction?.('snap');
+      return { badge: 'Yapıldı ✓', title: `${sel.code || 'Modül'} duvara yaslandı`, answer: 'Gerekirse Ctrl+Z ile geri alabilirsin.', intentId: 'cmd:snap', actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }] };
+    }
+    if (/(mentese|yonunu|ayna|mirror).*(cevir|degistir)$|^mentese\s*cevir$/.test(n)) {
+      if (!sel || selType !== 'module') return { badge: 'Bilgi', title: 'Önce bir dolap seç', answer: 'Menteşe yönünü çevirmek istediğin dolaba tıkla.', intentId: 'cmd:mirror', actions: [] };
+      store.mirrorSelected?.();
+      return { badge: 'Yapıldı ✓', title: 'Menteşe yönü çevrildi', answer: `${sel.code || 'Modül'} kapak açılış yönü değiştirildi.`, intentId: 'cmd:mirror', actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }] };
+    }
+
+    // 3) Global door color shortcut ("kapakları antrasit yap", "beyaz yap", "meşe yap")
+    if (/\b(yap|olsun|boya|degistir)\b/.test(n) && !/\b(oda|mutfak|banyo|duvar|cm|mm|kapi|pencere)\b/.test(n)) {
+      for (const c of COLOR_MAP) {
+        if (c.keys.some(k => new RegExp(`\\b${norm(k)}\\b`).test(n))) {
+          if (store?.mutate) {
+            store.mutate(p => {
+              p.globalStyle = { ...(p.globalStyle || {}), doorColorId: c.id };
+            }, { reason: 'chat_color' });
+            return {
+              badge: 'Yapıldı ✓',
+              title: `Kapak rengi: ${c.label}`,
+              answer: 'Tüm dolap kapakları güncellendi. Farklı ton için Malzeme → Kartela kullanabilirsin.',
+              intentId: 'cmd:color:' + c.id,
+              actions: [
+                { label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() },
+                { label: '3D Gör', run: () => app.setViewMode?.('3d') }
+              ]
+            };
+          }
+        }
+      }
+    }
+
+    // 4) Instant safe commands
+    if (/^(geri\s*al|undo)$/.test(n)) {
+      const ok = store?.undo?.();
+      return { badge: 'Yapıldı ✓', title: ok ? 'Son işlem geri alındı' : 'Geri alınacak işlem yok', answer: ok ? 'İstersen "yinele" yazarak ileri alabilirsin.' : 'Önce bir değişiklik yapmış olman gerekiyor.', intentId: 'cmd:undo', actions: [] };
+    }
+    if (/^(yinele|ileri\s*al|redo)$/.test(n)) {
+      const ok = store?.redo?.();
+      return { badge: 'Yapıldı ✓', title: ok ? 'İşlem yinelendi' : 'Yinelenecek işlem yok', answer: ok ? 'İleri alındı.' : 'Önce bir geri alma işlemi yapılmalı.', intentId: 'cmd:redo', actions: [] };
+    }
+    if (/^(2d\s*\+?\s*3d|split)\s*(ac|goster|gec)?$/.test(n)) {
+      app.setViewMode?.('split');
+      return { badge: 'Yapıldı ✓', title: '2D + 3D bölünmüş görünüm açıldı', answer: 'Solda planı, sağda 3D sahneyi görebilirsin.', intentId: 'cmd:split', actions: [] };
+    }
+    if (/^3d\s*(ac|goster|gec)$|^3d$/.test(n)) {
+      app.setViewMode?.('3d');
+      return { badge: 'Yapıldı ✓', title: '3D sahneye geçildi', answer: 'Fareyle sürükleyerek odanın içinde dönebilirsin.', intentId: 'cmd:3d', actions: [] };
+    }
+    if (/^2d\s*(ac|goster|gec)$|^2d$/.test(n)) {
+      app.setViewMode?.('2d');
+      return { badge: 'Yapıldı ✓', title: '2D plan görünümüne geçildi', answer: 'Yukarıdan plan düzenlemesi yapabilirsin.', intentId: 'cmd:2d', actions: [] };
+    }
+    if (/^(sigdir|ekrana\s*sigdir|ortala|fit)$/.test(n)) {
+      app.canvas2d?.fitView?.();
+      app.scene3d?.setCameraPreset?.('iso');
+      return { badge: 'Yapıldı ✓', title: 'Görünüm ekrana sığdırıldı', answer: 'Plan ve 3D kamera ortalandı.', intentId: 'cmd:fit', actions: [] };
+    }
+    if (/(seciliyi|modulu|bunu)?\s*(90\s*)?(dondur|cevir)$/.test(n)) {
+      const ok = store?.rotateSelected?.(90);
+      return { badge: ok ? 'Yapıldı ✓' : 'Bilgi', title: ok ? 'Seçili öğe 90° döndürüldü' : 'Önce bir öğe seçmelisin', answer: ok ? 'Bir daha döndürmek için R tuşuna basabilirsin.' : 'Planda döndürmek istediğin dolaba tıkla.', intentId: 'cmd:rotate', actions: ok ? [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }] : [] };
+    }
+    if (/^(kopyala|cogalt|seciliyi\s*kopyala)$/.test(n)) {
+      const ok = store?.duplicateSelected?.();
+      return { badge: ok ? 'Yapıldı ✓' : 'Bilgi', title: ok ? 'Seçili öğe kopyalandı' : 'Önce bir öğe seçmelisin', answer: ok ? 'Kopyayı istediğin yere sürükleyebilirsin.' : 'Planda kopyalamak istediğin dolaba tıkla.', intentId: 'cmd:dup', actions: ok ? [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }] : [] };
+    }
+    if (/^(kaydet|projeyi\s*kaydet|save)$/.test(n)) {
+      app.saveProjectJSON?.();
+      return { badge: 'Yapıldı ✓', title: 'Proje indirildi (.bdk.json)', answer: 'Dosya Windows İndirilenler klasörüne kaydedildi.', intentId: 'cmd:save', actions: [] };
+    }
+    if (/^(ic\s*gorunum|kapaklari?\s*ac|kapaksiz)\s*(ac|goster)?$/.test(n)) {
+      app.setViewMode?.('3d');
+      app.setRenderMode?.('inside');
+      return { badge: 'Yapıldı ✓', title: 'İç görünüm (kapaksız) açıldı', answer: 'Normal görünüme dönmek için "Katı" seç.', intentId: 'cmd:inside', actions: [{ label: 'Normal (Katı) Gösterim', run: () => app.setRenderMode?.('shaded') }] };
+    }
+    if (/^(whatsapp|wp)\s*(ac|gonder)?$/.test(n)) {
+      g.BudekaWhatsApp?.openDialog?.(app, store);
+      return { badge: 'Yapıldı ✓', title: 'WhatsApp gönderim ekranı açıldı', answer: 'Şablonu seçip doğrudan gönderebilirsin.', intentId: 'cmd:wp', actions: [] };
+    }
+    if (/^(a3\s*)?(plan\s*)?pdf\s*(indir|al|olustur)$/.test(n)) {
+      app.exportLayoutPDF?.();
+      return { badge: 'Yapıldı ✓', title: 'A3 Plan PDF indirildi', answer: 'Dosya Windows İndirilenler klasörüne kaydedildi.', intentId: 'cmd:pdf', actions: [] };
+    }
+    if (/^dxf\s*(indir|al|aktar)$/.test(n)) {
+      app.exportDXF?.();
+      return { badge: 'Yapıldı ✓', title: 'AutoCAD DXF indirildi', answer: 'Dosya Windows İndirilenler klasörüne kaydedildi.', intentId: 'cmd:dxf', actions: [] };
+    }
+    if (/^(kesim\s*)?csv\s*(indir|al)$/.test(n)) {
+      app.exportCutlistCSV?.();
+      return { badge: 'Yapıldı ✓', title: 'Kesim CSV (Excel) indirildi', answer: 'Microsoft Excel ile çift tıklayıp açabilirsin.', intentId: 'cmd:csv', actions: [] };
+    }
+
+    // 5) Safety-gated destructive action
+    if (/^(sil|seciliyi\s*sil|kaldir)$/.test(n)) {
+      return {
+        badge: 'Onay Gerekli',
+        title: 'Seçili öğeyi silmek istiyor musun?',
+        answer: 'Yanlışlıkla silinmemesi için aşağıdaki butona tıklamanı bekliyorum.',
+        intentId: 'cmd:delete_confirm',
+        actions: [{ label: 'Evet, Seçiliyi Sil (Del)', run: () => app.deleteSelectedOrMulti?.() }]
+      };
+    }
+    return null;
+  }
+
+  function tryDirectCommand(raw, app, store) {
+    if (isQuestionText(raw)) return null;
+    const clauses = String(raw || '').split(/\s*(?:;|,|\n|\bve\b)\s*/i).map(x => x.trim()).filter(Boolean);
+    if (clauses.length <= 1) return trySingleCommand(raw, app, store);
+    const done = [];
+    let actions = [];
+    for (const c of clauses) {
+      const r = trySingleCommand(c, app, store);
+      if (r) {
+        done.push('✓ ' + r.title);
+        if (r.actions?.length && actions.length < 3) actions = actions.concat(r.actions).slice(0, 3);
+      }
+    }
+    if (!done.length) return null;
+    return {
+      badge: `Yapıldı (${done.length})`,
+      title: `${done.length} talimat uygulandı`,
+      answer: done.join('\n'),
+      intentId: 'cmd:multi',
+      actions
+    };
+  }
+
+  /* ---------- 7. ENTERPRISE KNOWLEDGE BASE (56 INTENTS) ---------- */
+  const KB = [
+    {
+      id: 'project_health',
+      title: 'Proje Sağlık Kontrolü',
+      phrases: ['eksik var mi', 'proje kontrol', 'hata var mi', 'kontrol et', 'denetle', 'rapor ver', 'durum ne'],
+      kw: ['eksik', 'kontrol', 'denetle', 'hata', 'durum', 'ozet', 'saglik', 'tamammi', 'bitimi'],
+      dynamic: 'health'
+    },
+    {
+      id: 'next_step',
+      title: 'Sıradaki Adım / Canlı Öneri',
+      phrases: ['ne yapmaliyim', 'ne yapayim', 'onerin nedir', 'siradaki adim', 'nereden baslayim', 'takildim', 'simdi ne', 'napmaliyim', 'napcam', 'ne edeyim', 'rehberlik', 'sonra ne'],
+      kw: ['oneri', 'onerin', 'tavsiye', 'takildim', 'basla', 'baslangic', 'siradaki', 'rehber', 'yardim', 'cozum', 'sira', 'ilerle', 'devam', 'kayboldum', 'kafam', 'karisti', 'bilmiyorum'],
+      dynamic: 'advice'
+    },
+    {
+      id: 'greeting',
+      title: 'Merhaba! Nasıl yardımcı olabilirim?',
+      phrases: ['iyi gunler', 'kolay gelsin', 'merhaba cansel', 'selamun aleykum'],
+      kw: ['selam', 'merhaba', 'slm', 'mrb', 'gunaydin', 'cansel', 'naber', 'kimsin', 'hey', 'hello', 'hi'],
+      answer: 'Merhaba! Ben BUDEKA Yardım Asistanı.\nEksik harf, yazım hatası veya ekli Türkçe cümlelerle sorabilirsin. Ayrıca doğrudan modül kodu (ör: "EV80 koy", "A60 nerede") veya "eksik var mı?" yazabilirsin.',
+      actions: () => [
+        { label: 'Projemi Kontrol Et', run: (_a, _s, ui) => ui.ask('eksik var mı?') },
+        { label: 'Sıradaki Adım Öner', run: (_a, _s, ui) => ui.ask('ne yapmalıyım') },
+        { label: 'Oda Nasıl Açılır?', run: (_a, _s, ui) => ui.ask('yeni oda') }
+      ]
+    },
+    {
+      id: 'new_room',
+      title: 'Yeni Oda Açma / 4 Duvar Kurma',
+      phrases: ['yeni oda', 'bos sayfa', '4 duvar', 'dort duvar', 'oda olustur', 'oda ac', 'oda kur', 'sifirdan basla'],
+      kw: ['yeni', 'oda', 'duvar', 'sihirbaz', 'bos', 'sayfa', 'tuval', 'dikdortgen', 'kurulum', 'baslat'],
+      answer: '1. Üst sağdaki "Yeni Oda" butonuna veya "Mekân → 4 Duvar"a tıkla.\n2. İç genişlik, iç derinlik ve tavan yüksekliğini yaz.\n3. "Odayı Oluştur"a bas.',
+      actions: (app) => [
+        { label: '4 Duvar Sihirbazını Aç', run: () => app.openRoomWizard?.() },
+        { label: 'Yeni Boş Sayfa & Ölçü', run: () => app.proUI?.openQuickBlankPage?.() }
+      ]
+    },
+    {
+      id: 'l_room',
+      title: 'L-Tipi veya Nişli Oda Kurma',
+      phrases: ['l oda', 'l tipi', 'nisli oda', 'l seklinde', 'girintili oda'],
+      kw: ['nis', 'nisli', 'girinti', 'cikinti', 'kose', 'ltipi', 'loda'],
+      answer: '"Projeler → L-Tipi / nişli oda kur" yolunu izle ya da Gelişmiş araçları açıp "Mekân → L-Oda / Niş" butonuna tıkla.',
+      actions: (app) => [{ label: 'L-Tipi / Nişli Oda Aç', run: () => app.proUI?.openQuickBlankPage?.('l_room') }]
+    },
+    {
+      id: 'draw_wall',
+      title: 'Duvar Çizme',
+      phrases: ['duvar ciz', 'duvar ekle', 'tek duvar'],
+      kw: ['duvar', 'ciz', 'duvr', 'dvr', 'bolme', 'wall'],
+      answer: '1. "Mekân" sekmesine geç (veya klavyeden W tuşuna bas).\n2. "Duvar Çiz" butonuna tıkla.\n3. Planda başlangıç ve bitiş noktalarına tıkla; bitince Esc tuşuna bas.',
+      actions: (app) => [{ label: 'Duvar Çiz Aracını Aç', run: () => { clickStage('space'); app.setActiveTool?.('wall'); } }]
+    },
+    {
+      id: 'opening_door',
+      title: 'Kapı Ekleme',
+      phrases: ['kapi ekle', 'kapi koy', 'oda kapisi', 'giris kapisi'],
+      kw: ['kapi', 'giris', 'door', 'kanat', 'kasa', 'esik'],
+      answer: '1. "Mekân → Kapı" butonuna tıkla.\n2. Planda duvarın üzerine tıklayıp bırak.\n3. Genişliğini değiştirmek için kapıyı seçip üstteki ölçü kutusunu kullan.',
+      actions: (app) => [{ label: 'Kapı Aracını Seç', run: () => { clickStage('space'); app.setActiveTool?.('door'); } }]
+    },
+    {
+      id: 'opening_window',
+      title: 'Pencere Ekleme',
+      phrases: ['pencere ekle', 'pencere koy', 'cam ekle', 'balkon kapisi'],
+      kw: ['pencere', 'penere', 'pncr', 'cam', 'window', 'dograma', 'balkon'],
+      answer: '1. "Mekân → Pencere" butonuna tıkla.\n2. Planda duvarın üzerine tıklayıp bırak.\n3. Parapet (yerden yükseklik) ve en/boy için pencereyi seçip üstteki ölçü kutusuna yaz.',
+      actions: (app) => [{ label: 'Pencere Aracını Seç', run: () => { clickStage('space'); app.setActiveTool?.('window'); } }]
+    },
+    {
+      id: 'column_notch',
+      title: 'Kolon Ekleme (Otomatik Kertme)',
+      phrases: ['kolon ekle', 'kolon koy', 'otomatik kertme', 'kiris ekle'],
+      kw: ['kolon', 'sutun', 'kertme', 'kiris', 'column', 'beam', 'perde'],
+      answer: '"Mekân → Kolon" aracını seçip plandaki köşeye veya duvara tıkla. Dolaplar kolona değdiğinde otomatik kertme yapar.\nKiriş için sağ üstten "Gelişmiş araçlar → Kiriş Ekle"yi kullan.',
+      actions: (app) => [{ label: 'Kolon Aracını Seç', run: () => { clickStage('space'); app.setActiveTool?.('column'); } }]
+    },
+    {
+      id: 'mep_water',
+      title: 'Su ve Gider Tesisatı Ekleme',
+      phrases: ['su tesisati', 'gider noktasi', 'pis su', 'temiz su', 'musluk yeri'],
+      kw: ['su', 'gider', 'tesisat', 'musluk', 'evye', 'pis', 'boru', 'mep'],
+      answer: '"Mekân → Su / Gider" butonuna tıkla ve planda duvarın üzerine yerleştir. Alt dolapları dizdikten sonra "Mimar Aklı" evye/bulaşık makinesinden otomatik çıkarır.',
+      actions: (app, store) => [
+        { label: 'Su / Gider Aracını Seç', run: () => { clickStage('space'); app.setActiveTool?.('mep_water'); } },
+        { label: 'Mimar Aklı Aç', run: () => g.BudekaArchitectCopilot?.openCopilotDialog?.(app, store) }
+      ]
+    },
+    {
+      id: 'mep_socket',
+      title: 'Elektrik Prizi Ekleme',
+      phrases: ['elektrik prizi', 'priz ekle', 'priz koy', 'priz yeri'],
+      kw: ['priz', 'przi', 'elektrik', 'kablo', 'anahtar', 'socket', 'fis', '16a', 'tesisat'],
+      answer: '"Mekân → Priz" butonuna tıkla, duvarın üzerine yerleştir. Alt dolaplar diziliyse "Mimar Aklı" cihaz prizlerini otomatik önerir.',
+      actions: (app) => [{ label: 'Priz Aracını Seç', run: () => { clickStage('space'); app.setActiveTool?.('mep_socket'); } }]
+    },
+    {
+      id: 'mep_flue_gas',
+      title: 'Baca / Davlumbaz / Doğalgaz',
+      phrases: ['baca cikisi', 'davlumbaz bacasi', 'dogalgaz hatti', 'gaz borusu'],
+      kw: ['baca', 'davlumbaz', 'dogalgaz', 'gaz', 'aspirator', 'ocak', 'kombi', 'havalandirma', 'flue'],
+      answer: 'Baca ve gaz için "Mekân → Baca / Gaz" butonuna tıkla. Doğalgaz için "Gelişmiş araçlar → Doğalgaz" mevcut. Ocak eklediysen "Mimar Aklı" bacayı otomatik önerir.',
+      actions: (app, store) => [
+        { label: 'Baca / Gaz Aracını Seç', run: () => { clickStage('space'); app.setActiveTool?.('mep_flue'); } },
+        { label: 'Mimar Aklı Aç', run: () => g.BudekaArchitectCopilot?.openCopilotDialog?.(app, store) }
+      ]
+    },
+    {
+      id: 'renovation_demolish',
+      title: 'Yıkılacak / Yeni Duvar & Tadilat Özeti',
+      phrases: ['yikim yeni', 'yikilacak duvar', 'yeni duvar', 'tadilat ozeti', 'ev tadilati'],
+      kw: ['yikim', 'ykm', 'yikilacak', 'kirma', 'kirmizi', 'yesil', 'yeni', 'duvar', 'tadilat', 'renovasyon', 'metraj', 'orulecek'],
+      answer: '1. Önce planda duvarı seç.\n2. "Mekân → Yıkım / Yeni"ye her bastığında duvar değişir: Normal → Kırmızı (yıkılacak) → Yeşil (yeni örülecek).\n3. "Tadilat Özeti" ile toplam metrajı görürsün.',
+      actions: (app) => [{ label: 'Tadilat Özetini Aç', run: () => { clickStage('space'); app.proUI?.openRenovationDialog?.(); } }]
+    },
+    {
+      id: 'drop_ceiling',
+      title: 'Asma Tavan & Gizli LED',
+      phrases: ['asma tavan', 'gizli led', 'kartonpiyer tavan', 'tavan ekle'],
+      kw: ['tavan', 'asma', 'led', 'kartonpiyer', 'alcipan', 'gergi', 'ceiling'],
+      answer: '"Mekân → Asma Tavan" butonuna tıkla; aktif odaya gizli LED\'li asma tavan otomatik eklenir.',
+      actions: (app) => [{ label: 'Asma Tavan Ekle', run: () => app.addDropCeilingToActiveRoom?.() }]
+    },
+    {
+      id: 'autocad_2d',
+      title: 'AutoCAD 2D, Model Space & 2D Bloklar',
+      phrases: ['autocad 2d', 'model space', 'koyu arka plan', '2d blok', 'nkba kontrol'],
+      kw: ['autocad', 'acad', 'modelspace', 'blok', 'sembol', 'siyah', 'beyaz', 'pafta', 'nkba', 'koridor', 'ergonomi'],
+      answer: '"Mekân" sekmesinde:\n• "AutoCAD 2D": Teknik çizim + koridor/tesisat kontrolü.\n• "2D Bloklar": 32 hazır teknik sembol.\n• "Model Space": Beyaz pafta ↔ Koyu AutoCAD ekranı.',
+      actions: (app, store) => [
+        { label: 'AutoCAD 2D Stüdyo', run: () => { store.setUI({ autocadMode: true }); app.setViewMode?.('2d'); g.BudekaAutoCAD?.openAutoCadDialog?.(app, store); } },
+        { label: '2D Blok Kütüphanesi', run: () => { app.setViewMode?.('2d'); g.BudekaCadBlocks?.openBlockLibraryDialog?.(app, store); } }
+      ]
+    },
+    {
+      id: 'cad_draw_tools',
+      title: '2D Çizim Araçları & 3D Katı Yükseltme',
+      phrases: ['cizgi ciz', 'dikdortgen ciz', 'daire ciz', '3d yukselt', '3d kati', 'buda trim'],
+      kw: ['cizgi', 'line', 'dikdortgen', 'daire', 'circle', 'ofset', 'offset', 'yay', 'arc', 'trim', 'buda', 'uzat', 'extend', 'extrude', 'yukselt', 'kati', 'polyline', 'rehber'],
+      answer: '"Mekân" sekmesinde Çizgi (L), Dikdörtgen (K), Daire (C), Ofset ve Ölçü (M) bulunur.\nÇoklu Çizgi, Yay, Buda (Trim), Uzat (Extend), Rehber (T) ve 3D Katı için sağ üstten "Gelişmiş araçlar"ı aç.',
+      actions: (app) => [
+        { label: 'Mekân Sekmesi', run: () => clickStage('space') },
+        { label: '3D Katı (Extrude)', run: () => app.openExtrudeModal?.() }
+      ]
+    },
+    {
+      id: 'site_keypad',
+      title: 'Röleve Klavyesi (Şantiye)',
+      phrases: ['roleve klavyesi', 'santiye olcu', 'dokunmatik klavye'],
+      kw: ['roleve', 'santiye', 'klavye', 'dokunmatik', 'tablet'],
+      answer: 'Sağ üstten "Gelişmiş araçlar"ı açıp "Mekân → Röleve Klavyesi"ne tıklayarak büyük dokunmatik ölçü klavyesini açabilirsin.',
+      actions: (app) => [{ label: 'Röleve Klavyesini Aç', run: () => g.BudekaCadPro?.openTouchMeasureKeypad?.(app) }]
+    },
+    {
+      id: 'auto_setup',
+      title: 'Otomatik Kurulum (Mutfak / Banyo / Gardırop)',
+      phrases: ['otomatik kurulum', 'hazir mutfak', 'otomatik mutfak', 'sihirli yerlesim', 'oto kurulum', 'banyo kur', 'gardirop kur'],
+      kw: ['oto', 'otomatik', 'hazir', 'sihirli', 'kurulum', 'mutfak', 'banyo', 'gardirop', 'vestiyer', 'giyinme', 'salon', 'tv'],
+      answer: '"Mobilya → Oto. Kurulum" butonuna tıkla. Mutfak, Banyo veya Gardırop/Yaşam sekmesini seçip tek tıkla komple odayı kurabilirsin.',
+      actions: (app) => [
+        { label: 'Oto. Mutfak', run: () => { clickStage('furniture'); app.proUI?.openSmartSetupHub?.('kitchen'); } },
+        { label: 'Oto. Banyo', run: () => { clickStage('furniture'); app.proUI?.openSmartSetupHub?.('bath'); } },
+        { label: 'Oto. Dolap', run: () => { clickStage('furniture'); app.proUI?.openSmartSetupHub?.('furniture'); } }
+      ]
+    },
+    {
+      id: 'place_modules',
+      title: 'Dolap & Beyaz Eşya Yerleştirme',
+      phrases: ['alt dolap', 'ust dolap', 'boy dolap', 'beyaz esya', 'dolap ekle', 'dolap koy', 'modul ekle', 'ada mutfak', 'bulasik makinesi', 'buzdolabi koy'],
+      kw: ['dolap', 'dloap', 'dlp', 'modul', 'mobilya', 'alt', 'ust', 'boy', 'kiler', 'ankastre', 'firin', 'ocak', 'buzdolabi', 'bulasik', 'camasir', 'evye', 'ada', 'bar', 'klozet', 'dus', 'kuvet', 'gardirop', 'ray'],
+      answer: '1. "Mobilya" sekmesine git.\n2. Kategoriyi (Alt Dolaplar, Üst Dolaplar, Boy & Kiler, Beyaz Eşya…) seç.\n3. Karta tıkla veya sahneye sürükle. (Örn: bu chat\'e direkt "EV80 koy" da yazabilirsin!)',
+      actions: () => [
+        { label: 'Alt Dolaplar', run: () => { clickStage('furniture'); clickByText('.studio-cat-pill', 'Alt Dolaplar'); } },
+        { label: 'Üst Dolaplar', run: () => { clickStage('furniture'); clickByText('.studio-cat-pill', 'Üst Dolaplar'); } },
+        { label: 'Boy & Kiler', run: () => { clickStage('furniture'); clickByText('.studio-cat-pill', 'Boy & Kiler'); } },
+        { label: 'Beyaz Eşya', run: () => { clickStage('furniture'); clickByText('.studio-cat-pill', 'Beyaz Eşya'); } }
+      ]
+    },
+    {
+      id: 'kroki_import',
+      title: 'Krokiden / Fotoğraftan Oda Çıkarma',
+      phrases: ['krokiden oda', 'kagit cizim', 'fotograftan oda', 'kroki yukle', 'el cizimi'],
+      kw: ['kroki', 'kagit', 'fotograf', 'resim', 'altlik', 'eskiz', 'tara', 'foto'],
+      answer: '"Mobilya → Krokiden Oda" (veya üstteki "Komut") butonuna tıkla. Kâğıt çizimini veya şantiye fotoğrafını yükleyip altlık olarak odayı kurabilirsin.',
+      actions: (app, store) => [{ label: 'Krokiden Oda Aç', run: () => g.BudekaCommandAI?.openPlanFromImageDialog?.(app, store) }]
+    },
+    {
+      id: 'ai_command',
+      title: 'Türkçe Komutla Tasarlama',
+      phrases: ['komutla tasarla', 'yaziyla oda', 'yazarak ciz', 'turkce komut'],
+      kw: ['komut', 'yazarak', 'cumle', 'asistan', 'soyle', 'prompt', 'yapay'],
+      answer: 'Üstteki "Komut" butonuna (veya "Mobilya → Komutla Tasarla") bas. İstediğin oda ve dolapları düz Türkçe cümleyle yazıp oluşturabilirsin.',
+      actions: (app, store) => [{ label: 'Komutla Tasarla Aç', run: () => g.BudekaCommandAI?.openCommandDialog?.(app, store) }]
+    },
+    {
+      id: 'space_advisor',
+      title: 'Mekân Zekâsı & Köşe / Ölü Boşluk Çözümleri',
+      phrases: ['bosluk coz', 'mekan zekasi', 'kose dolabi', 'olu bosluk', 'lemans', 'sihirli kose', 'kose ne yapayim'],
+      kw: ['kose', 'zeka', 'lemans', 'sihirli', 'doner', 'space', 'olu', 'oneri', 'bosluk', 'coz'],
+      answer: 'Üstteki "Boşluk Çöz" veya "Mobilya → Mekân Zekâsı"na tıkla. LeMans, Sihirli Köşe, 45° Çapraz, Döner Sepet gibi 10 hazır mimari çözümden birini seçip uygula.',
+      actions: (app, store) => [{ label: 'Mekân Zekâsı Aç', run: () => g.BudekaSpaceAdvisor?.openAdvisorDialog?.(app, store) }]
+    },
+    {
+      id: 'architect_copilot',
+      title: 'Mimar Aklı (Üst Dolap & Tesisat Otomasyonu)',
+      phrases: ['mimar akli', 'otomatik ust dolap', 'otomatik tesisat'],
+      kw: ['mimar', 'akli', 'copilot', 'otomatik', 'ust', 'tesisat', 'oner'],
+      answer: 'Alt dolapları dizdikten sonra üst çubuktaki "Mimar Aklı" butonuna bas. Üst dolapları, davlumbazı ve su/priz/baca noktalarını otomatik önerip ekler.',
+      actions: (app, store) => [{ label: 'Mimar Aklı Aç', run: () => g.BudekaArchitectCopilot?.openCopilotDialog?.(app, store) }]
+    },
+    {
+      id: 'filler_gap',
+      title: 'Kapama / Kör Parça Ekleme',
+      phrases: ['kapama ekle', 'bosluk kaldi', 'duvar boslugu', 'kor parca', 'boslugu kapat', 'arada bosluk'],
+      kw: ['kapama', 'kor', 'bosluk', 'aralik', 'kapat', 'filler', 'bant', 'kulp', 'payi'],
+      answer: '"Mobilya → Kapama Ekle" butonuna bas; duvar ve köşe boşluklarına otomatik veya özel santim ölçülü kapama ekler.\nEkledikten sonra kapamaya tıklayıp üstteki ölçü kutusundan En/Boy (cm) ayarlayabilirsin.',
+      actions: (app) => [{ label: 'Kapama Ekle Aç', run: () => app.proUI?.openFillerGapModal?.() }]
+    },
+    {
+      id: 'cell_splitter',
+      title: 'Hücre İçi Bölme',
+      phrases: ['hucre ici', 'dolap ici bol', 'ic bolme'],
+      kw: ['hucre', 'ici', 'bol', 'bolme', 'bolucu', 'splitter'],
+      answer: 'Önce dolabı seç, sonra "Mobilya → Hücre İçi Böl" butonuna bas. Dolabın içini hücre hücre ayırabilirsin.',
+      actions: (app) => [{ label: 'Hücre İçi Böl Aç', run: () => app.proUI?.openCellSplitterModal?.() }]
+    },
+    {
+      id: 'carcass_config',
+      title: 'Gövde & Arkalık Ayarları',
+      phrases: ['govde arkalik', 'arkalik ayari', 'govde ayari', 'binis kurali'],
+      kw: ['govde', 'arkalik', 'kalinlik', 'binis', 'carcass', 'kanalli', 'gecmeli'],
+      answer: '"Mobilya → Gövde/Arkalık" butonuna tıkla. Gövde kalınlığı, arkalık tipi ve birleşim kuralını buradan değiştirirsin.',
+      actions: (app) => [{ label: 'Gövde / Arkalık Aç', run: () => app.proUI?.openCarcassConfigurator?.() }]
+    },
+    {
+      id: 'panel_shelf',
+      title: 'Raf, Ara Bölme ve Çekmece Düzenleme',
+      phrases: ['raf ekle', 'cekmece yuksekligi', 'panel raf', 'raf ayari', 'ara bolme'],
+      kw: ['raf', 'raflar', 'cekmece', 'klapa', 'panel', 'ray', 'dikme', 'kutu'],
+      answer: '1. Planda düz kapaklı veya çekmeceli bir dolaba tıkla.\n2. "Mobilya → Panel / Raf" (veya "Malzeme → Dolap Yüzey") butonuna bas.\n3. Raf, ara bölme ve çekmece yüksekliklerini düzenleyip "Uygula" de.',
+      actions: () => [{ label: 'Panel / Raf Aç', run: () => { clickStage('furniture'); clickSidebarBtn('Panel / Raf'); } }]
+    },
+    {
+      id: 'custom_module',
+      title: 'Özel Ölçülü Modül / Parça Tanımlama',
+      phrases: ['ozel parca', 'ozel modul', 'serbest olcu', 'katalogda yok'],
+      kw: ['ozel', 'serbest', 'tanimla', 'custom', 'levha', 'parca'],
+      answer: '"Mobilya → Özel Parça" butonuna tıkla. Kod, en, boy, derinlik, yerden yükseklik, kapak/çekmece/raf sayısını girip "Kataloğa Kaydet ve Yerleştir"e bas.',
+      actions: (app) => [{ label: 'Özel Parça Aç', run: () => app.openModuleBuilder?.() }]
+    },
+    {
+      id: 'real_3d_library',
+      title: 'Gerçek 3D Model Kütüphanesi (500+ Model)',
+      phrases: ['3d kutuphane', 'gercek 3d', 'koltuk ekle', 'masa ekle', 'yatak ekle', 'dekor ekle'],
+      kw: ['kutuphane', '3d', 'koltuk', 'kanepe', 'masa', 'sandalye', 'yatak', 'avize', 'lamba', 'bitki', 'dekor', 'aksesuar', 'glb', 'model'],
+      answer: '"Mobilya → 3D Kütüphane" butonuna tıkla. 500\'den fazla gerçekçi 3D mobilya, dekor, lamba ve cihaz arasından arayıp sahneye ekleyebilirsin.',
+      actions: () => [{ label: '3D Kütüphaneyi Aç', run: () => { clickStage('furniture'); clickSidebarBtn('3D Kütüphane'); } }]
+    },
+    {
+      id: 'colors_materials',
+      title: 'Renk, Kapak ve Kartela Değiştirme',
+      phrases: ['renk degistir', 'kapak rengi', 'dolap rengi', 'renk kodu', 'hex rgb', 'malzeme degistir', 'boya rengi'],
+      kw: ['renk', 'rengi', 'rng', 'kapak', 'kabak', 'kartela', 'hex', 'rgb', 'boya', 'mat', 'parlak', 'giydirme', 'malzeme', 'desen', 'lak', 'akrilik', 'mdf', 'suntalam'],
+      answer: '"Malzeme" sekmesine geç:\n• "Kartela": Hazır kapak/gövde kartelası.\n• "HEX / RGB": Özel renk kodu gir.\n• "Giydirme": Sağ panelden tek tıkla renk, kapak ve zemin değiştir.',
+      actions: (app) => [
+        { label: 'Malzeme Sekmesi', run: () => clickStage('materials') },
+        { label: 'Kartela Aç', run: () => app.proUI?.openMaterialManager?.() },
+        { label: 'Giydirme Paneli', run: () => app.toggleRightPanel?.('style', true) }
+      ]
+    },
+    {
+      id: 'pbr_textures',
+      title: 'PBR Gerçekçi Doku (Ahşap / Mermer / Taş)',
+      phrases: ['pbr doku', 'ahsap doku', 'mermer doku', 'gercekci yuzey'],
+      kw: ['pbr', 'doku', 'ahsap', 'mese', 'ceviz', 'mermer', 'granit', 'tas', 'beton', 'texture'],
+      answer: '"Malzeme → PBR Doku" butonuna tıkla. Işığı gerçekçi yansıtan ahşap, mermer, taş ve beton yüzey dokularını seçebilirsin.',
+      actions: () => [{ label: 'PBR Doku Aç', run: () => { clickStage('materials'); clickSidebarBtn('PBR Doku'); } }]
+    },
+    {
+      id: 'floor_tiles',
+      title: 'Zemin Seramiği / Fayans & Kutu Hesabı',
+      phrases: ['zemin karo', 'yer seramigi', 'fayans hesabi', 'kac kutu', 'derz hesabi', 'yer fayansi'],
+      kw: ['zemin', 'yer', 'karo', 'fayans', 'faynas', 'seramik', 'derz', 'kutu', 'fire', 'parke', 'doseme', 'tile'],
+      answer: '"Malzeme → Zemin Karo"ya tıkla. Oda seç, karo en/boy (mm), derz, fire (%) ve kutu adedini gir.\nProgram kaç m², kaç tam + kesim ve kaç kutu gerektiğini otomatik hesaplar.',
+      actions: () => [{ label: 'Zemin Karo Aç', run: () => { clickStage('materials'); clickSidebarBtn('Zemin Karo'); } }]
+    },
+    {
+      id: 'wall_tiles',
+      title: 'Duvar Seramiği & Cephe PDF',
+      phrases: ['duvar karo', 'duvar seramigi', 'tezgah arasi', 'cephe pdf', 'duvar fayansi'],
+      kw: ['duvar', 'karo', 'fayans', 'seramik', 'tezgaharasi', 'cephe', 'elevation'],
+      answer: '"Malzeme → Duvar Karo" (veya "Teknik teslim → Cephe PDF") butonuna tıkla. Duvar seramiklerini düzenleyip ölçekli cephe PDF\'i alabilirsin.',
+      actions: () => [{ label: 'Duvar Karo Aç', run: () => { clickStage('materials'); clickSidebarBtn('Duvar Karo'); } }]
+    },
+    {
+      id: 'hatch',
+      title: 'Alan Tarama (Hatch)',
+      phrases: ['alan tarama', 'tarama ciz'],
+      kw: ['tarama', 'hatch', 'tarali', 'desen'],
+      answer: '"Malzeme → Tarama" aracını seçip 2D planda taramak istediğin kapalı alana tıkla.',
+      actions: (app) => [{ label: 'Tarama Aracı', run: () => { clickStage('materials'); app.setActiveTool?.('hatch'); } }]
+    },
+    {
+      id: 'dimensions_unit',
+      title: 'Ölçü Değiştirme & Birim (CM / MM / M)',
+      phrases: ['olcu degistir', 'birim degistir', 'cm mm', 'dolap olcusu', 'boyut degistir', 'genislik degistir'],
+      kw: ['olcu', 'olcmek', 'cm', 'mm', 'metre', 'santim', 'boyut', 'en', 'boy', 'yukseklik', 'derinlik', 'vcb', 'birim'],
+      answer: '1. Hızlı çubuktaki "CM | MM | M" butonundan birimi seç.\n2. Bir dolap, duvar veya kapıya tıkla.\n3. Ortadaki "En × Boy × Yük." kutularına yeni ölçüyü yazıp Enter\'a bas.',
+      actions: (app) => [{ label: 'Ölçü Çiz Aracı', run: () => app.setActiveTool?.('measure') }]
+    },
+    {
+      id: 'views_camera',
+      title: '2D / 3D Görünüm & Kamera Açıları',
+      phrases: ['3d gorunum', '2d plan', 'goz hizasi', 'ekrana sigdir', 'ustten bak', 'karsidan bak', 'bolunmus ekran'],
+      kw: ['kamera', 'aci', 'bakis', 'perspektif', 'goz', 'ustten', 'karsidan', 'cephe', 'sigdir', 'zoom', 'yakinlastir', 'uzaklastir', '2d', '3d', 'split', 'gorunum', 'izo'],
+      answer: 'Sağ üst hızlı çubuktan "2D", "2D+3D", "3D" veya "Cephe"ye bas. "Sığdır" tüm çizimi ekrana ortalar.\nEk açılar (Perspektif, Göz Hizası, Üstten, Karşıdan) "Sunum" sekmesinde.',
+      actions: (app) => [
+        { label: '2D Plan', run: () => app.setViewMode?.('2d') },
+        { label: '2D + 3D', run: () => app.setViewMode?.('split') },
+        { label: 'Göz Hizası', run: () => { app.setViewMode?.('3d'); app.scene3d?.setCameraPreset?.('eye'); } },
+        { label: 'Sığdır', run: () => app.canvas2d?.fitView?.() }
+      ]
+    },
+    {
+      id: 'inside_doors',
+      title: 'Dolap Kapaklarını Açma / İç Görünüm',
+      phrases: ['ic gorunum', 'kapak ac', 'kapaksiz goster', 'icine bak'],
+      kw: ['kapaksiz', 'icini', 'acik', 'mentese', 'lopen'],
+      answer: '"Sunum → İç Görünüm" butonuna basınca kapaklar gizlenir ve iç raflar görünür. Normal görünüm için "Katı"ya bas.',
+      actions: (app) => [
+        { label: 'İç Görünüm', run: () => { app.setViewMode?.('3d'); app.setRenderMode?.('inside'); } },
+        { label: 'Normal (Katı)', run: () => app.setRenderMode?.('shaded') }
+      ]
+    },
+    {
+      id: 'section_3d',
+      title: 'Canlı 3D Kesit & Kesit PDF',
+      phrases: ['3d kesit', 'kesit pdf', 'dusey kesit', 'kesit al'],
+      kw: ['kesit', 'dilim', 'section', 'dusey', 'kes'],
+      answer: 'Canlı kesit için "Sunum → 3D Kesit"e bas. Kağıt çıktı için "Teknik teslim → Kesit PDF"e tıkla.',
+      actions: () => [
+        { label: '3D Kesit Aç / Kapat', run: () => { clickStage('presentation'); clickSidebarBtn('3D Kesit'); } },
+        { label: 'Kesit PDF Aç', run: () => { clickStage('delivery'); clickSidebarBtn('Kesit PDF'); } }
+      ]
+    },
+    {
+      id: 'sun_lights',
+      title: 'Güneş Saati, Gölge & Spot Işık',
+      phrases: ['gunes saati', 'spot isik', 'isik ekle', 'golge ayari'],
+      kw: ['gunes', 'golge', 'isik', 'spot', 'aydinlatma', 'lamba', 'saat', 'karanlik', 'aydinlik', 'parlak'],
+      answer: '"Sunum" sekmesinde "Güneş Saati" sabah/öğle/akşam gölgesini değiştirir, "Spot Işık" tavana LED/spot ekler.',
+      actions: () => [
+        { label: 'Güneş Saatini Değiştir', run: () => { clickStage('presentation'); clickSidebarBtn('Güneş Saati'); } },
+        { label: 'Spot Işık Seç', run: () => { clickStage('presentation'); clickSidebarBtn('Spot Işık'); } }
+      ]
+    },
+    {
+      id: 'render_cycles_gpu',
+      title: 'Fotoğraf Kalitesinde Render (Cycles / GPU / PNG)',
+      phrases: ['cycles render', 'gpu render', '3d goruntu', 'fotograf al', 'render al', 'png indir', 'resim indir'],
+      kw: ['render', 'rnder', 'cycles', 'gpu', 'pathtrace', 'png', 'fotograf', 'gorsel', 'kaliteli', '4k', 'hd'],
+      answer: '"Sunum" sekmesinde:\n• "Cycles Render": En gerçekçi stüdyo fotoğrafı (sunucu, oturum açık olmalı).\n• "GPU Render": Bilgisayarda hızlı fiziksel render.\n• "3D Görüntü": Anında Full HD / 4K PNG.',
+      actions: () => [
+        { label: 'Cycles Render', run: () => { clickStage('presentation'); clickSidebarBtn('Cycles Render'); } },
+        { label: '3D Görüntü (PNG)', run: () => { clickStage('presentation'); clickSidebarBtn('3D Görüntü'); } }
+      ]
+    },
+    {
+      id: 'showroom_360',
+      title: '360° Sanal Tur & QR Kod',
+      phrases: ['360 tur', 'sanal tur', 'qr kod', 'telefondan gez'],
+      kw: ['360', 'qr', 'sanal', 'tur', 'showroom', 'panorama', 'telefon', 'okut'],
+      answer: '"Sunum → 360° Tur & QR" butonuna tıkla. Müşterin telefon kamerasıyla QR kodu okutup odayı 360° gezebilir.',
+      actions: (app, store) => [{ label: '360° Tur & QR Aç', run: () => g.BudekaShowroom360?.openShowroom360Dialog?.(app, store) }]
+    },
+    {
+      id: 'arch_sheet_pdf',
+      title: 'Antetli Mimari Pafta & A3 Plan PDF',
+      phrases: ['antetli pafta', 'a3 plan', 'plan pdf', 'pdf indir', 'yazdir'],
+      kw: ['antetli', 'antet', 'pafta', 'a3', 'pdf', 'yazdir', 'baski', 'cikti', 'print', 'plan'],
+      answer: '"Teknik teslim" sekmesinde:\n• "Antetli Pafta": Firma başlıklı A3 mimari pafta.\n• "A3 Plan PDF": Ölçekli kat planı PDF\'i.',
+      actions: (app) => [
+        { label: 'Antetli Pafta', run: () => app.proUI?.openArchitecturalSheetModal?.() },
+        { label: 'A3 Plan PDF İndir', run: () => app.exportLayoutPDF?.() }
+      ]
+    },
+    {
+      id: 'mep_pdf',
+      title: 'Usta İçin Ölçülü Tesisat PDF (MEP)',
+      phrases: ['mep usta', 'usta pdf', 'tesisat pdf', 'olculu cephe', 'tesisatciya'],
+      kw: ['usta', 'tesisatci', 'elektrikci', 'mep', 'kot', 'kotlu', 'su', 'priz', 'baca'],
+      answer: '"Teknik teslim → MEP Usta PDF" butonuna tıkla. Su, gider, priz ve baca noktalarının kotlu duvar cephe PDF\'i İndirilenler\'e iner.',
+      actions: () => [{ label: 'MEP Usta PDF İndir', run: () => { clickStage('delivery'); clickSidebarBtn('MEP Usta PDF'); } }]
+    },
+    {
+      id: 'cam_cnc_barcode',
+      title: 'adekoCAM, 4-Kenar Bandı, Barkod & CNC',
+      phrases: ['4 kenar', 'barkod cnc', 'g code', 'kenar bandi', 'atolye cikti'],
+      kw: ['cam', 'adekocam', 'cnc', 'barkod', 'etiket', 'bant', 'bantlama', 'kb', 'gcode', 'mpr', 'cix', 'delik', 'atolye', 'makine'],
+      answer: '"Teknik teslim" sekmesinde:\n• "adekoCAM": Üretim stüdyosu.\n• "4-Kenar KB": Kenar bantlama hafızası.\n• "Barkod / CNC": Etiket, barkod ve G-Code / MPR / CIX.',
+      actions: (app) => [
+        { label: 'adekoCAM Aç', run: () => app.proUI?.openAdekoCamStudio?.('urun') },
+        { label: '4-Kenar KB', run: () => app.proUI?.openAdekoCamStudio?.('parca') },
+        { label: 'Barkod / CNC', run: () => app.proUI?.openAdekoCamStudio?.('kesim_etiket') }
+      ]
+    },
+    {
+      id: 'cutlist_plates',
+      title: 'Kesim Listesi, Plaka Optimizasyonu & Excel CSV',
+      phrases: ['kesim listesi', 'plaka opt', 'plaka optimizasyonu', 'kesim csv', 'excel kesim'],
+      kw: ['kesim', 'plaka', 'optimizasyon', 'fire', 'tabaka', 'btool', 'csv', 'excel', 'liste', 'marangoz'],
+      answer: '"Teknik teslim" sekmesinde:\n• "Kesim Listesi": Tüm parçaların boy × en × kalınlık tablosu.\n• "Plaka Opt.": En az fire ile kesim yerleşimi.\n• "Kesim CSV": Microsoft Excel\'de açılır.',
+      actions: (app) => [
+        { label: 'Kesim Listesi', run: () => app.openBTOOL?.('cutlist') },
+        { label: 'Plaka Opt.', run: () => app.openBTOOL?.('plates') },
+        { label: 'Kesim CSV İndir', run: () => app.exportCutlistCSV?.() }
+      ]
+    },
+    {
+      id: 'hardware_bom',
+      title: 'Hırdavat Listesi (Menteşe / Ray / Kulp / Ayak)',
+      phrases: ['hirdavat bom', 'hirdavat listesi', 'satin alma', 'kac mentese', 'kac kulp'],
+      kw: ['hirdavat', 'bom', 'mentese', 'ray', 'kulp', 'ayak', 'vida', 'aksesuar', 'satin'],
+      answer: '"Teknik teslim → Hırdavat BOM" butonuna tıkla. Alınacak menteşe, ray, ayak ve kulp adetlerini hazır çıkarır.',
+      actions: (app) => [{ label: 'Hırdavat BOM Aç', run: () => app.proUI?.openHardwareBomModal?.() || app.openBTOOL?.('hardware') }]
+    },
+    {
+      id: 'slope_panel',
+      title: 'Eğimli Panel (Çatı Altı Dolap)',
+      phrases: ['egimli panel', 'cati alti', 'egimli dolap'],
+      kw: ['egimli', 'egim', 'cati', 'slope'],
+      answer: 'Eğimli modüllerin parça geometrisini JSON olarak indirmek için "Teknik teslim → Eğimli Panel" butonuna tıkla.',
+      actions: () => [{ label: 'Eğimli Panel Raporu', run: () => { clickStage('delivery'); clickSidebarBtn('Eğimli Panel'); } }]
+    },
+    {
+      id: 'room_m2',
+      title: 'Mahal Alanları (m²) Raporu',
+      phrases: ['mahaller m2', 'kac metrekare', 'oda alani', 'm2 raporu'],
+      kw: ['m2', 'metrekare', 'alan', 'mahal', 'rapor'],
+      answer: '"Teknik teslim → Mahaller m²" butonuna basarak her odanın net metrekaresini görebilirsin.',
+      actions: (app) => [{ label: 'Mahaller m² Raporu', run: () => app.showRoomReport?.() }]
+    },
+    {
+      id: 'dxf_dwg',
+      title: 'AutoCAD DXF / DWG İçe-Dışa Aktar',
+      phrases: ['dxf indir', 'dxf ice aktar', 'dwg ac', 'autocad dosyasi'],
+      kw: ['dxf', 'dwg', 'ifc', 'bim', 'aktar', 'import', 'export', 'dosya'],
+      answer: '• Dışa aktarmak için: "Teknik teslim → AutoCAD DXF".\n• İçe aktarmak için: "Projeler → DWG / DXF içe aktar".',
+      actions: (app) => [
+        { label: 'AutoCAD DXF İndir', run: () => app.exportDXF?.() },
+        { label: 'DWG / DXF İçe Aktar', run: () => document.querySelector('#import-dxf-input')?.click() }
+      ]
+    },
+    {
+      id: 'whatsapp',
+      title: 'WhatsApp ile Gönderme',
+      phrases: ['whatsapp gonder', 'wp gonder', 'musteriye gonder', 'ustaya gonder'],
+      kw: ['whatsapp', 'wp', 'watsap', 'whatsap', 'gonder', 'paylas', 'yolla', 'mesaj'],
+      answer: 'Sağ üstteki yeşil "WhatsApp" butonuna (veya "Teknik teslim → WhatsApp Gönder") tıkla. Hazır şablonu seç ve gönder.',
+      actions: (app, store) => [{ label: 'WhatsApp Aç', run: () => g.BudekaWhatsApp?.openDialog?.(app, store) }]
+    },
+    {
+      id: 'work_commercial',
+      title: 'Müşteri, Teklif, Fiyat, KDV & Tahsilat',
+      phrases: ['teklif hazirla', 'fiyat ver', 'tahsilat gir', 'odeme kaydet', 'musteri ekle', 'kalan bakiye'],
+      kw: ['teklif', 'teklf', 'tklf', 'fiyat', 'maliyet', 'satis', 'para', 'odeme', 'tahsilat', 'kapora', 'bakiye', 'kdv', 'musteri', 'tl', 'hesap', 'kar', 'fark'],
+      answer: '"İş takibi → Müşteri / teklif / tahsilat" butonuna bas:\n1. Müşteri adı ve KDV oranını gir.\n2. "Yeni teklif oluştur"a bas.\n3. Onay gelince "Tahsilatı kaydet" ile ödenen/kalan bakiyeyi takip et.',
+      actions: () => [
+        { label: 'Müşteri / Teklif / Tahsilat', run: () => { clickStage('work'); clickSidebarBtn('Müşteri'); } },
+        { label: 'Teknik Teklif (BTOOL)', run: () => g.BUDEKAAppInstance?.openBTOOL?.('quote') }
+      ]
+    },
+    {
+      id: 'turnkey_ops',
+      title: 'Anahtar Teslim, Sözleşme, Garanti & Şantiye',
+      phrases: ['anahtar teslim', 'sozlesme no', 'garanti bitisi', 'santiye yonetimi'],
+      kw: ['anahtar', 'teslim', 'sozlesme', 'garanti', 'santiye', 'hakedis', 'operasyon'],
+      answer: '"İş takibi → Anahtar teslim yönetimi" butonuna tıkla. Sözleşme no, ödeme planı ve garanti bitiş tarihini buradan yönetirsin.',
+      actions: () => [{ label: 'Anahtar Teslim Yönetimi', run: () => { clickStage('work'); clickSidebarBtn('Anahtar teslim'); } }]
+    },
+    {
+      id: 'takeoff_workitems',
+      title: 'İş Kalemleri, Metraj Bağlama & Excel CSV',
+      phrases: ['metraj bagla', 'is kalemi', 'standart tadilat', 'excel indir'],
+      kw: ['kalem', 'metraj', 'termin', 'sorumlu', 'durum', 'excel', 'csv', 'plan'],
+      answer: '"İş takibi" sekmesinde "Tasarım metrajı bağla", "Standart tadilat kalemleri", "Yeni iş kalemi" ve "Excel uyumlu CSV indir" yer alır.',
+      actions: () => [{ label: 'İş Takibi Sekmesi', run: () => clickStage('work') }]
+    },
+    {
+      id: 'save_load_archive',
+      title: 'Kaydetme, Dosya Açma & Merkezi Arşiv',
+      phrases: ['nasil kaydedilir', 'proje kaydet', 'proje ac', 'merkezi arsiv', 'yedek al', 'dosya kayboldu'],
+      kw: ['kaydet', 'kayit', 'kydt', 'save', 'yedek', 'arsiv', 'merkezi', 'sunucu', 'ekip', 'yukle', 'indir', 'json', 'bdk', 'ortak'],
+      answer: '• Bilgisayara kaydet: Ctrl + S (.bdk.json dosyası İndirilenler\'e iner).\n• Geri aç: Ctrl + O.\n• Ekiple ortak: "Projeler → Merkezi proje arşivi".\n• Yedek: "Projeler → Arşive anlık yedek".',
+      actions: (app) => [
+        { label: 'Kaydet (Ctrl+S)', run: () => app.saveProjectJSON?.() },
+        { label: 'Merkezi Arşiv', run: () => app.teamUI?.open?.() },
+        { label: 'Dosya Aç (Ctrl+O)', run: () => document.querySelector('#open-project-input')?.click() }
+      ]
+    },
+    {
+      id: 'undo_redo_delete',
+      title: 'Geri Al, Yinele, Sil, Kopyala, Döndür',
+      phrases: ['geri al', 'yanlis yaptim', 'nasil silinir', 'nasil dondurulur', 'geri don', 'modulu cogalt'],
+      kw: ['geri', 'undo', 'redo', 'yinele', 'sil', 'slin', 'delete', 'del', 'kaldir', 'yanlis', 'bozuldu', 'kopyala', 'cogalt', 'dondur', 'cevir', 'rotate'],
+      answer: '• Yanlış yaptın: Ctrl + Z (Geri Al), ileri almak için Ctrl + Y (Yinele).\n• Sil: Öğeyi seç ve Delete (Del) tuşuna bas.\n• Döndür: Öğeyi seç ve R tuşuna bas.\n• Kaybolursan: Sarı "← Geri" butonuna bas.',
+      actions: (app, store) => [
+        { label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() },
+        { label: 'Seçiliyi Sil (Del)', run: () => app.deleteSelectedOrMulti?.() },
+        { label: '90° Döndür (R)', run: () => store?.rotateSelected?.(90) }
+      ]
+    },
+    {
+      id: 'shortcuts_fullscreen',
+      title: 'Kısayollar, Tam Ekran & Gelişmiş Araçlar',
+      phrases: ['tam ekran', 'kisayol tuslari', 'gelismis araclar', 'zeka kapat', 'ekran buyut'],
+      kw: ['kisayol', 'tus', 'tam', 'ekran', 'f11', 'esc', 'f8', 'f3', 'f9', 'gelismis', 'buyut'],
+      answer: '• Tam ekran: F11 veya sağ üstteki "Tam ekran" butonu (çıkmak için Esc).\n• Windows tuşları: Ctrl+S Kaydet · Ctrl+Z Geri Al · Ctrl+Y Yinele · V Seç · W Duvar · M Ölç · R Döndür · Del Sil · Esc Seç.',
+      actions: () => [{ label: 'Kısayol Tablosu', run: () => clickByText('.win-title-right button', 'Kısayollar') }]
+    }
+  ];
+
+  /* ---------- 8. SCORING ENGINE ---------- */
+  function searchKB(query) {
+    const qNorm = norm(query);
+    if (!qNorm) return [];
+    const rawTokens = tokenize(query);
+    const tokens = rawTokens.filter(t => !STOP.has(t));
+    const useTokens = tokens.length ? tokens : rawTokens;
+
+    const scored = [];
+    for (const item of KB) {
+      let score = 0;
+
+      for (const ph of (item.phrases || [])) {
+        const pn = norm(ph);
+        if (!pn) continue;
+        if (qNorm.includes(pn)) {
+          score += 2.6;
+        } else {
+          const pToks = pn.split(' ');
+          let hits = 0;
+          for (const pt of pToks) {
+            let best = 0;
+            for (const qt of rawTokens) best = Math.max(best, tokenScore(qt, pt));
+            if (best >= 0.72) hits += best;
+          }
+          if (hits >= pToks.length * 0.78) {
+            score += 1.45 * (hits / pToks.length);
+          }
+        }
+      }
+
+      let kwHits = 0;
+      for (const qt of useTokens) {
+        let best = 0;
+        for (const kw of (item.kw || [])) {
+          const kn = norm(kw);
+          const s = item.id === 'greeting' ? (qt === kn ? 1.0 : 0) : tokenScore(qt, kn);
+          if (s > best) best = s;
+        }
+        if (best >= 0.62) {
+          score += best;
+          kwHits++;
+        }
+      }
+
+      const tToks = tokenize(item.title).filter(t => !STOP.has(t));
+      for (const qt of useTokens) {
+        let best = 0;
+        for (const tt of tToks) best = Math.max(best, tokenScore(qt, tt));
+        if (best >= 0.74) score += best * 0.45;
+      }
+
+      if (useTokens.length >= 2 && kwHits >= 2) score += 0.35;
+
+      if (score >= 0.62) scored.push({ item, score });
+    }
+
+    scored.sort((a, b) => b.score - a.score);
+    return scored;
+  }
+
+  /* ---------- 9. ENTERPRISE UI ---------- */
+  function injectStyles() {
+    if (document.getElementById('bdk-help-styles')) return;
+    const css = `
+      .bdk-help-fab {
+        position: fixed; right: 16px; bottom: 42px; z-index: 950;
+        display: inline-flex; align-items: center; gap: 7px;
+        padding: 9px 15px; border: 1px solid #0F766E; border-radius: 999px;
+        background: #0D1F1A; color: #FFFFFF; font: 600 13px/1 'Inter', system-ui, sans-serif;
+        box-shadow: 0 8px 24px rgba(13, 31, 26, 0.28); cursor: pointer;
+        transition: transform 0.16s ease, background 0.16s ease;
+      }
+      .bdk-help-fab:hover { background: #0F766E; transform: translateY(-2px); }
+      .bdk-help-fab-dot {
+        width: 8px; height: 8px; border-radius: 50%; background: #34D399;
+        box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.25);
+      }
+      .bdk-help-panel {
+        position: fixed; right: 16px; bottom: 88px; z-index: 960;
+        width: 390px; max-width: calc(100vw - 24px);
+        height: 550px; max-height: calc(100vh - 130px);
+        display: flex; flex-direction: column; background: #FFFFFF;
+        border: 1px solid #CBD5E1; border-radius: 14px;
+        box-shadow: 0 22px 54px rgba(15, 23, 42, 0.24); overflow: hidden;
+        font-family: 'Inter', system-ui, sans-serif;
+      }
+      .bdk-help-panel.hidden { display: none; }
+      .bdk-help-head {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 11px 13px; background: #0D1F1A; color: #FFFFFF;
+      }
+      .bdk-help-head-title { display: flex; flex-direction: column; gap: 2px; }
+      .bdk-help-head-title strong { font-size: 13.5px; font-weight: 700; }
+      .bdk-help-head-title span { font-size: 11px; color: #99F6E4; }
+      .bdk-help-hbtns { display: flex; gap: 5px; align-items: center; }
+      .bdk-help-hbtn {
+        min-width: 28px; height: 28px; padding: 0 6px;
+        border: 1px solid rgba(255,255,255,0.22); border-radius: 7px;
+        background: transparent; color: #FFFFFF; font-size: 12px; cursor: pointer;
+      }
+      .bdk-help-hbtn:hover { background: rgba(255,255,255,0.16); }
+      .bdk-help-menu {
+        display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px;
+        background: #F1F5F9; border-bottom: 1px solid #CBD5E1;
+      }
+      .bdk-help-menu.hidden { display: none; }
+      .bdk-help-msgs {
+        flex: 1; overflow-y: auto; padding: 12px; background: #F8FAFC;
+        display: flex; flex-direction: column; gap: 10px;
+      }
+      .bdk-msg {
+        max-width: 92%; padding: 9px 11px; border-radius: 11px;
+        font-size: 12.5px; line-height: 1.48; white-space: pre-line; word-break: break-word;
+      }
+      .bdk-msg.user {
+        align-self: flex-end; background: #0F766E; color: #FFFFFF; border-bottom-right-radius: 3px;
+      }
+      .bdk-msg.bot {
+        align-self: flex-start; background: #FFFFFF; color: #0F172A;
+        border: 1px solid #E2E8F0; border-bottom-left-radius: 3px;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+      }
+      .bdk-msg-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+      .bdk-msg-title { font-size: 12.5px; font-weight: 700; color: #0D1F1A; }
+      .bdk-badge {
+        flex: 0 0 auto; padding: 2px 6px; border-radius: 999px;
+        background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0;
+        font-size: 10px; font-weight: 600;
+      }
+      .bdk-msg-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+      .bdk-act-btn {
+        padding: 5px 9px; border: 1px solid #0F766E; border-radius: 7px;
+        background: #ECFDF5; color: #065F46; font: 600 11.5px/1.2 'Inter', system-ui, sans-serif;
+        cursor: pointer;
+      }
+      .bdk-act-btn:hover { background: #0F766E; color: #FFFFFF; }
+      .bdk-msg-foot {
+        display: flex; align-items: center; justify-content: flex-end; gap: 6px;
+        margin-top: 7px; padding-top: 6px; border-top: 1px solid #F1F5F9;
+      }
+      .bdk-mini-btn {
+        padding: 2px 6px; border: 1px solid #E2E8F0; border-radius: 5px;
+        background: #FFFFFF; color: #475569; font-size: 10.5px; cursor: pointer;
+      }
+      .bdk-mini-btn:hover { border-color: #0F766E; color: #065F46; }
+      .bdk-mini-btn.active { background: #ECFDF5; border-color: #0F766E; color: #065F46; }
+      .bdk-help-chips {
+        display: flex; gap: 6px; padding: 8px 10px 6px; overflow-x: auto;
+        background: #FFFFFF; border-top: 1px solid #E2E8F0; scrollbar-width: none;
+      }
+      .bdk-help-chips::-webkit-scrollbar { display: none; }
+      .bdk-chip {
+        flex: 0 0 auto; padding: 4px 9px; border: 1px solid #CBD5E1; border-radius: 999px;
+        background: #F8FAFC; color: #1E293B; font: 500 11.5px/1.2 'Inter', system-ui, sans-serif;
+        cursor: pointer; white-space: nowrap;
+      }
+      .bdk-chip:hover { border-color: #0F766E; background: #ECFDF5; color: #065F46; }
+      .bdk-help-form { display: flex; gap: 6px; padding: 8px 10px 10px; background: #FFFFFF; }
+      .bdk-help-input {
+        flex: 1; padding: 8px 11px; border: 1px solid #CBD5E1; border-radius: 8px;
+        font: 400 12.5px/1.3 'Inter', system-ui, sans-serif; color: #0F172A; outline: none;
+      }
+      .bdk-help-input:focus { border-color: #0F766E; box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.16); }
+      .bdk-help-send {
+        padding: 0 14px; border: none; border-radius: 8px; background: #0F766E;
+        color: #FFFFFF; font: 600 12.5px/1 'Inter', system-ui, sans-serif; cursor: pointer;
+      }
+      .bdk-help-send:hover { background: #0D1F1A; }
+    `;
+    const style = document.createElement('style');
+    style.id = 'bdk-help-styles';
+    style.textContent = css;
+    document.head.appendChild(style);
+  }
+
+  function mount() {
+    const app = g.BUDEKAAppInstance;
+    if (!app || document.getElementById('bdk-help-fab')) return;
+    const store = app.store;
+    injectStyles();
+
+    const fab = document.createElement('button');
+    fab.id = 'bdk-help-fab';
+    fab.className = 'bdk-help-fab';
+    fab.type = 'button';
+    fab.setAttribute('aria-label', 'BUDEKA Yardım Sohbeti');
+    fab.innerHTML = '<span class="bdk-help-fab-dot" aria-hidden="true"></span><span>Yardım Chat</span>';
+
+    const panel = document.createElement('section');
+    panel.id = 'bdk-help-panel';
+    panel.className = 'bdk-help-panel hidden';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', 'BUDEKA Kurumsal Yardım ve Öneri Asistanı');
+
+    const head = document.createElement('div');
+    head.className = 'bdk-help-head';
+    head.innerHTML = '<div class="bdk-help-head-title"><strong>BUDEKA Yardım Asistanı</strong><span>Çevrimdışı · Türkçe Akıllı Arama</span></div>';
+
+    const hbtns = document.createElement('div');
+    hbtns.className = 'bdk-help-hbtns';
+    const menuBtn = document.createElement('button');
+    menuBtn.className = 'bdk-help-hbtn'; menuBtn.type = 'button'; menuBtn.textContent = '⋯'; menuBtn.title = 'Sohbet ayarları & analiz';
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'bdk-help-hbtn'; closeBtn.type = 'button'; closeBtn.textContent = '×'; closeBtn.setAttribute('aria-label', 'Kapat');
+    hbtns.append(menuBtn, closeBtn);
+    head.appendChild(hbtns);
+
+    const menu = document.createElement('div');
+    menu.className = 'bdk-help-menu hidden';
+    const clearBtn = document.createElement('button');
+    clearBtn.className = 'bdk-mini-btn'; clearBtn.type = 'button'; clearBtn.textContent = 'Sohbeti Temizle';
+    const exportBtn = document.createElement('button');
+    exportBtn.className = 'bdk-mini-btn'; exportBtn.type = 'button'; exportBtn.textContent = 'Eksik Soru Raporu (JSON)';
+    const resetGapBtn = document.createElement('button');
+    resetGapBtn.className = 'bdk-mini-btn'; resetGapBtn.type = 'button'; resetGapBtn.textContent = 'Analizi Sıfırla';
+    menu.append(clearBtn, exportBtn, resetGapBtn);
+
+    const msgs = document.createElement('div');
+    msgs.className = 'bdk-help-msgs';
+    msgs.setAttribute('aria-live', 'polite');
+
+    const chips = document.createElement('div');
+    chips.className = 'bdk-help-chips';
+    ['Ne yapmalıyım?', '400x300 oda kur', 'Eksik var mı?', 'Boşluk kaldı', 'Renk değiştir', 'Fiyat / teklif', 'Ustaya PDF', 'WhatsApp', 'Geri al'].forEach(q => {
+      const c = document.createElement('button');
+      c.type = 'button'; c.className = 'bdk-chip'; c.textContent = q;
+      c.addEventListener('click', () => ask(q));
+      chips.appendChild(c);
+    });
+
+    const form = document.createElement('form');
+    form.className = 'bdk-help-form';
+    const input = document.createElement('input');
+    input.className = 'bdk-help-input'; input.type = 'text';
+    input.placeholder = 'Talimat ver (400x300 oda kur, EV80 koy) veya sor...'; input.autocomplete = 'off';
+    const send = document.createElement('button');
+    send.className = 'bdk-help-send'; send.type = 'submit'; send.textContent = 'Sor';
+    form.append(input, send);
+
+    panel.append(head, menu, msgs, chips, form);
+    document.body.append(fab, panel);
+
+    let history = [];
+    try { history = JSON.parse(sessionStorage.getItem(STORAGE_HISTORY) || '[]'); } catch (_) {}
+    function persistHistory(entry) {
+      history.push(entry);
+      if (history.length > 30) history = history.slice(-30);
+      try { sessionStorage.setItem(STORAGE_HISTORY, JSON.stringify(history)); } catch (_) {}
+    }
+
+    function addUserMessage(text, skipSave) {
+      const box = document.createElement('div');
+      box.className = 'bdk-msg user';
+      box.textContent = text;
+      msgs.appendChild(box);
+      msgs.scrollTop = msgs.scrollHeight;
+      if (!skipSave) persistHistory({ role: 'user', text });
+    }
+
+    function addBotMessage(opts, skipSave) {
+      const { title, text, badge, actions, related, query, intentId } = opts;
+      const box = document.createElement('div');
+      box.className = 'bdk-msg bot';
+
+      if (title || badge) {
+        const top = document.createElement('div');
+        top.className = 'bdk-msg-top';
+        const t = document.createElement('strong');
+        t.className = 'bdk-msg-title';
+        t.textContent = title || '';
+        top.appendChild(t);
+        if (badge) {
+          const b = document.createElement('span');
+          b.className = 'bdk-badge';
+          b.textContent = badge;
+          top.appendChild(b);
+        }
+        box.appendChild(top);
+      }
+
+      const body = document.createElement('div');
+      body.textContent = text;
+      box.appendChild(body);
+
+      if (actions && actions.length) {
+        const wrap = document.createElement('div');
+        wrap.className = 'bdk-msg-actions';
+        actions.forEach(a => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'bdk-act-btn';
+          b.textContent = '→ ' + a.label;
+          b.addEventListener('click', () => {
+            try { a.run(app, store, api); } catch (e) { app.toast?.(e.message); }
+          });
+          wrap.appendChild(b);
+        });
+        box.appendChild(wrap);
+      }
+
+      if (related && related.length) {
+        const rel = document.createElement('div');
+        rel.className = 'bdk-msg-actions';
+        related.forEach(r => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'bdk-chip'; b.textContent = r.title;
+          b.addEventListener('click', () => ask(r.title));
+          rel.appendChild(b);
+        });
+        box.appendChild(rel);
+      }
+
+      if (query) {
+        const foot = document.createElement('div');
+        foot.className = 'bdk-msg-foot';
+        const copy = document.createElement('button');
+        copy.type = 'button'; copy.className = 'bdk-mini-btn'; copy.textContent = 'Kopyala';
+        copy.addEventListener('click', () => {
+          navigator.clipboard?.writeText((title ? title + '\n' : '') + text).then(() => { copy.textContent = 'Kopyalandı'; setTimeout(() => { copy.textContent = 'Kopyala'; }, 1200); }).catch(() => {});
+        });
+        const up = document.createElement('button');
+        up.type = 'button'; up.className = 'bdk-mini-btn'; up.textContent = '👍'; up.title = 'İşime yaradı';
+        const down = document.createElement('button');
+        down.type = 'button'; down.className = 'bdk-mini-btn'; down.textContent = '👎'; down.title = 'Eksik / yanlış';
+        up.addEventListener('click', () => { up.classList.add('active'); down.classList.remove('active'); logFeedback(query, intentId, 'up'); });
+        down.addEventListener('click', () => { down.classList.add('active'); up.classList.remove('active'); logFeedback(query, intentId, 'down'); });
+        foot.append(copy, up, down);
+        box.appendChild(foot);
+      }
+
+      msgs.appendChild(box);
+      msgs.scrollTop = msgs.scrollHeight;
+      if (!skipSave) persistHistory({ role: 'bot', title, text, badge });
+    }
+
+    function ask(rawText) {
+      const q = String(rawText || '').trim();
+      if (!q) return;
+      addUserMessage(q);
+
+      // 0) Direct imperative command execution (with question & safety guards)
+      const cmdRes = tryDirectCommand(q, app, store);
+      if (cmdRes) {
+        addBotMessage({ ...cmdRes, text: cmdRes.answer, query: q });
+        return;
+      }
+
+      // 1) Direct catalog module code match (e.g. "EV80 koy", "A60 nerede")
+      const catHits = searchCatalog(q);
+      if (catHits.length) {
+        const wantsPlace = !isQuestionText(q) && /\b(koy|ekle|yerlestir|at|getir|kur)\b/.test(norm(q));
+        if (wantsPlace && catHits.length === 1) {
+          const m = catHits[0];
+          clickStage('furniture');
+          const placed = store.addModuleFromCatalog?.(m.id);
+          addBotMessage({
+            badge: placed ? 'Yapıldı ✓' : 'Katalog',
+            title: placed ? `${m.code} sahneye yerleştirildi` : `${m.code} bulundu`,
+            text: `${m.code} — ${m.name} (${m.w / 10}×${m.d / 10}×${m.h / 10} cm)`,
+            query: q,
+            intentId: 'catalog_place:' + m.code,
+            actions: placed
+              ? [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }, { label: '90° Döndür (R)', run: () => store?.rotateSelected?.(90) }]
+              : [{ label: `${m.code} Yerleştir`, run: () => { clickStage('furniture'); store.addModuleFromCatalog?.(m.id); } }]
+          });
+          return;
+        }
+        const list = catHits.map(m => `• ${m.code} — ${m.name} (${m.w / 10}×${m.d / 10}×${m.h / 10} cm)`).join('\n');
+        addBotMessage({
+          badge: 'Katalog',
+          title: `${catHits.length} modül bulundu`,
+          text: list,
+          query: q,
+          intentId: 'catalog:' + catHits[0].code,
+          actions: catHits.slice(0, 3).map(m => ({
+            label: `${m.code} Yerleştir`,
+            run: () => {
+              clickStage('furniture');
+              const placed = store.addModuleFromCatalog?.(m.id);
+              app.toast?.(placed ? `${m.name} yerleştirildi` : 'Sahneye sürükleyerek yerleştirin');
+            }
+          }))
+        });
+        return;
+      }
+
+      // 2) Intent KB matching
+      const hits = searchKB(q);
+      if (!hits.length) {
+        logGap(q, 'no_match');
+        const live = buildLiveAdvice(store, app);
+        addBotMessage({
+          badge: 'Öneri',
+          title: 'Tam eşleşme bulamadım, bunu kontrol edelim:',
+          text: 'Soruyu daha sade yazabilirsin (ör: "oda", "kapak", "renk", "kesim", "pdf", "fiyat", "EV80").\n\n' + live.answer,
+          actions: live.actions,
+          query: q,
+          intentId: 'fallback'
+        });
+        return;
+      }
+
+      const top = hits[0].item;
+      const score = hits[0].score;
+      const badge = score >= 1.5 ? 'Tam Eşleşme' : 'Yakın Eşleşme';
+      const related = hits.slice(1, 3).filter(h => h.score >= 0.72).map(h => h.item);
+
+      if (top.dynamic === 'health') {
+        const hc = buildHealthCheck(store, app);
+        addBotMessage({ ...hc, text: hc.answer, related, query: q, intentId: top.id });
+        return;
+      }
+      if (top.dynamic === 'advice') {
+        const live = buildLiveAdvice(store, app);
+        addBotMessage({ ...live, text: live.answer, related, query: q, intentId: top.id });
+        return;
+      }
+
+      const acts = typeof top.actions === 'function' ? top.actions(app, store, api) : [];
+      addBotMessage({ title: top.title, text: top.answer, badge, actions: acts, related, query: q, intentId: top.id });
+    }
+
+    const api = {
+      open: () => { panel.classList.remove('hidden'); input.focus(); },
+      close: () => panel.classList.add('hidden'),
+      ask,
+      search: searchKB,
+      searchCatalog,
+      getGaps: () => readJson(STORAGE_GAPS, []),
+      getFeedback: () => readJson(STORAGE_FEEDBACK, []),
+      kbCount: KB.length
+    };
+    g.BudekaHelpChat = api;
+
+    // Restore session history or show welcome
+    if (history.length) {
+      history.forEach(h => h.role === 'user' ? addUserMessage(h.text, true) : addBotMessage(h, true));
+    } else {
+      addBotMessage({
+        badge: 'Hazır',
+        title: 'Hoş geldin! 👋',
+        text: 'Eksik harf, ekli Türkçe veya yazım hatasıyla yazabilirsin.\nÖrnek: "EV80 koy", "dloap rengi", "eksik var mı?", "ustaya pdf".',
+        actions: [
+          { label: 'Projemi Kontrol Et', run: () => ask('eksik var mı?') },
+          { label: 'Sıradaki Adım', run: () => ask('ne yapmalıyım') }
+        ]
+      }, true);
+    }
+
+    fab.addEventListener('click', () => panel.classList.contains('hidden') ? api.open() : api.close());
+    closeBtn.addEventListener('click', () => api.close());
+    menuBtn.addEventListener('click', () => menu.classList.toggle('hidden'));
+    clearBtn.addEventListener('click', () => {
+      history = [];
+      try { sessionStorage.removeItem(STORAGE_HISTORY); } catch (_) {}
+      msgs.replaceChildren();
+      menu.classList.add('hidden');
+      addBotMessage({ badge: 'Temizlendi', title: 'Yeni Sohbet', text: 'Nasıl yardımcı olabilirim?' }, true);
+    });
+    exportBtn.addEventListener('click', () => {
+      const payload = { exportedAt: new Date().toISOString(), gaps: readJson(STORAGE_GAPS, []), feedback: readJson(STORAGE_FEEDBACK, []) };
+      const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+      const a = document.createElement('a'); a.href = url; a.download = 'budeka-yardim-analiz.json'; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      menu.classList.add('hidden');
+    });
+    resetGapBtn.addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_GAPS);
+      localStorage.removeItem(STORAGE_FEEDBACK);
+      app.toast?.('Yardım analizi sıfırlandı');
+      menu.classList.add('hidden');
+    });
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const val = input.value; input.value = ''; ask(val);
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !panel.classList.contains('hidden')) api.close();
+    });
+  }
+
+  g.BudekaHelpChatEngine = { norm, tokenize, stemTR, damLev, dice, skeleton, isQuestionText, tryDirectCommand, searchKB, searchCatalog, KB };
+
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(mount, 0));
+    else setTimeout(mount, 0);
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

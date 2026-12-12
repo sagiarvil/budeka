@@ -6,7 +6,8 @@ const CORE_FILES = [
   './manifest.webmanifest',
   './src/ui/styles.css?v=studio-v3',
   './src/ui/studio-shell.css?v=studio-v33',
-  './vendor/three-bundle.js?v=studio-v9'
+  './vendor/three-bundle.js?v=studio-v9',
+  './src/core/studio-help-chat.js?v=studio-v5'
 ];
 
 self.addEventListener('install', (event) => {
