@@ -1871,6 +1871,24 @@
         animation: bdkPulse 1s infinite;
       }
       @keyframes bdkPulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.06)} }
+      .bdk-help-attach {
+        width: 34px; border: 1px solid #CBD5E1; border-radius: 8px;
+        background: #F8FAFC; color: #0F172A; font-size: 14px; cursor: pointer;
+      }
+      .bdk-help-attach:hover { border-color: #0F766E; background: #ECFDF5; }
+      .bdk-attach-bar {
+        display: flex; align-items: center; justify-content: space-between; gap: 6px;
+        padding: 5px 10px; background: #ECFDF5; border-top: 1px solid #A7F3D0;
+        font-size: 11.5px; color: #065F46; font-weight: 600;
+      }
+      .bdk-attach-bar.hidden { display: none; }
+      .bdk-plan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 7px; }
+      .bdk-plan-grid label { display: flex; flex-direction: column; gap: 2px; font-size: 10.5px; color: #475569; font-weight: 600; }
+      .bdk-plan-grid input, .bdk-plan-type {
+        width: 100%; box-sizing: border-box; padding: 4px 6px;
+        border: 1px solid #CBD5E1; border-radius: 6px; font-size: 12px; color: #0F172A;
+      }
+      .bdk-plan-type { margin-top: 6px; }
     `;
     const style = document.createElement('style');
     style.id = 'bdk-help-styles';
@@ -1935,16 +1953,53 @@
 
     const form = document.createElement('form');
     form.className = 'bdk-help-form';
+    const attachBar = document.createElement('div');
+    attachBar.className = 'bdk-attach-bar hidden';
+    const attachLabel = document.createElement('span');
+    const attachClear = document.createElement('button');
+    attachClear.type = 'button'; attachClear.className = 'bdk-mini-btn'; attachClear.textContent = '×';
+    attachBar.append(attachLabel, attachClear);
+
+    const fileInput = document.createElement('input');
+    fileInput.id = 'bdk-help-file'; fileInput.type = 'file'; fileInput.hidden = true;
+    fileInput.accept = 'image/png,image/jpeg,image/webp,application/pdf,.png,.jpg,.jpeg,.pdf';
+
+    const attachBtn = document.createElement('button');
+    attachBtn.id = 'bdk-help-attach'; attachBtn.className = 'bdk-help-attach'; attachBtn.type = 'button';
+    attachBtn.title = 'Kroki yükle (PNG, JPG, PDF)'; attachBtn.setAttribute('aria-label', 'Kroki yükle');
+    attachBtn.textContent = '📎';
+
     const input = document.createElement('input');
     input.className = 'bdk-help-input'; input.type = 'text';
-    input.placeholder = 'Konuş veya yaz (mutfak yap, kapakları aç)...'; input.autocomplete = 'off';
+    input.placeholder = 'Konuş, yaz veya 📎 kroki (PNG/JPG/PDF) ekle...'; input.autocomplete = 'off';
     const micBtn = document.createElement('button');
     micBtn.id = 'bdk-help-mic'; micBtn.className = 'bdk-help-mic'; micBtn.type = 'button';
     micBtn.title = 'Sesli komut (Türkçe)'; micBtn.setAttribute('aria-label', 'Sesli komut');
     micBtn.textContent = '🎤';
     const send = document.createElement('button');
     send.className = 'bdk-help-send'; send.type = 'submit'; send.textContent = 'Sor';
-    form.append(input, micBtn, send);
+    form.append(fileInput, attachBtn, input, micBtn, send);
+
+    let pendingAttachment = null;
+    function clearAttachment() {
+      pendingAttachment = null;
+      fileInput.value = '';
+      attachBar.classList.add('hidden');
+    }
+    attachBtn.addEventListener('click', () => fileInput.click());
+    attachClear.addEventListener('click', clearAttachment);
+    fileInput.addEventListener('change', () => {
+      const f = fileInput.files?.[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        pendingAttachment = { name: f.name, type: f.type || '', dataUrl: String(reader.result || '') };
+        attachLabel.textContent = `📎 ${f.name} — not yazıp "Sor"a bas`;
+        attachBar.classList.remove('hidden');
+        input.focus();
+      };
+      reader.readAsDataURL(f);
+    });
 
     const SpeechRec = g.SpeechRecognition || g.webkitSpeechRecognition;
     let activeRec = null;
@@ -1969,7 +2024,7 @@
       try { rec.start(); } catch (_) { activeRec = null; micBtn.classList.remove('listening'); }
     });
 
-    panel.append(head, menu, msgs, chips, form);
+    panel.append(head, menu, msgs, chips, attachBar, form);
     document.body.append(fab, panel);
 
     let wizard = null;
@@ -2301,9 +2356,103 @@
       app.toast?.('Yardım analizi sıfırlandı');
       menu.classList.add('hidden');
     });
+    function renderPlanControlCard(fileInfo, hintText, apiRes) {
+      const plan = apiRes?.plan || {};
+      const hintNorm = norm(hintText);
+      const guessedType = plan.roomType
+        || (/\bmutfak\b/.test(hintNorm) ? 'kitchen' : /\bbanyo\b/.test(hintNorm) ? 'bath' : /\byatak\b/.test(hintNorm) ? 'bedroom' : /\b(vovuk|cocuk|bebek|genc)\b/.test(hintNorm) ? 'kids' : /\bsalon\b/.test(hintNorm) ? 'living' : 'empty');
+      const box = document.createElement('div');
+      box.className = 'bdk-msg bot';
+      const top = document.createElement('div');
+      top.className = 'bdk-msg-top';
+      const t = document.createElement('strong'); t.className = 'bdk-msg-title';
+      t.textContent = apiRes?.ok ? `Kroki Okundu (${apiRes.engine || 'Vision'})` : `Kroki Kontrol Ekranı (${fileInfo.name})`;
+      const badge = document.createElement('span'); badge.className = 'bdk-badge';
+      badge.textContent = apiRes?.ok ? 'AI Okudu' : 'Kontrol & Kur';
+      top.append(t, badge);
+      const note = document.createElement('div');
+      note.textContent = apiRes?.ok
+        ? (plan.notes || 'Ölçüleri kontrol edip tek tıkla 3D odayı kurabilirsin.')
+        : (apiRes?.reason === 'vision_key_missing'
+          ? 'Sunucuda Vision anahtarı yok. Ölçüleri girip hemen 3D odayı kurabilirsin.'
+          : 'Otomatik okuma tamamlanamadı (merkezi oturum gerekebilir). Ölçüleri kontrol edip hemen 3D kurabilirsin.');
+      const selType = document.createElement('select'); selType.className = 'bdk-plan-type';
+      [['empty', 'Boş Oda (Sadece Duvarlar)'], ['bath', 'Banyo'], ['kitchen', 'Mutfak'], ['kids', 'Çocuk / Genç Odası'], ['bedroom', 'Yatak Odası'], ['living', 'Salon']].forEach(([v, lbl]) => {
+        const o = document.createElement('option'); o.value = v; o.textContent = lbl; selType.appendChild(o);
+      });
+      selType.value = guessedType;
+      const grid = document.createElement('div'); grid.className = 'bdk-plan-grid';
+      const mk = (lbl, val) => {
+        const l = document.createElement('label'); l.textContent = lbl;
+        const i = document.createElement('input'); i.type = 'number'; i.value = String(Math.round(Number(val) || 0));
+        l.appendChild(i); return { l, i };
+      };
+      const fW = mk('En (cm)', plan.widthCm || 360);
+      const fD = mk('Derinlik (cm)', plan.depthCm || 280);
+      const fH = mk('Tavan (cm)', plan.heightCm || 270);
+      grid.append(fW.l, fD.l, fH.l);
+
+      const acts = document.createElement('div'); acts.className = 'bdk-msg-actions';
+      const buildBtn = document.createElement('button');
+      buildBtn.type = 'button'; buildBtn.className = 'bdk-act-btn'; buildBtn.textContent = '→ 3D Odayı Kur';
+      buildBtn.addEventListener('click', () => {
+        const wCm = Math.max(120, Number(fW.i.value) || 360);
+        const dCm = Math.max(120, Number(fD.i.value) || 280);
+        const hCm = Math.max(200, Number(fH.i.value) || 270);
+        const rType = selType.value;
+        if (rType === 'empty') {
+          const proj = g.ADekoWizards?.buildEmptyRoomProject?.({
+            name: 'Krokiden Oda (' + wCm + '×' + dCm + ' cm)',
+            width: wCm * 10, depth: dCm * 10, height: hCm * 10, thickness: 150
+          });
+          if (proj) {
+            store.loadProjectObject(proj);
+            app.setViewMode?.('split');
+            setTimeout(() => app.canvas2d?.fitView?.(), 80);
+          }
+        } else {
+          const labels = { bath: 'Banyo', kitchen: 'Mutfak', kids: 'Çocuk / Genç Odası', bedroom: 'Yatak Odası', living: 'Salon' };
+          executeRoomWizard({ type: rType, label: labels[rType] || rType, size: [wCm, dCm], theme: WIZARD_THEMES[1], layout: hintText || '' }, app, store);
+        }
+        addBotMessage({ badge: 'Kuruldu ✓', title: `${wCm}×${dCm} cm 3D oda kuruldu`, text: 'Ölçüleri veya renkleri değiştirmek için doğrudan yazabilirsin.', actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }, { label: '3D Gör', run: () => app.setViewMode?.('3d') }] });
+      });
+      acts.appendChild(buildBtn);
+      box.append(top, note, selType, grid, acts);
+      msgs.appendChild(box);
+      msgs.scrollTop = msgs.scrollHeight;
+    }
+
+    async function handleAttachedPlan(att, hintText) {
+      addUserMessage(`📎 ${att.name}${hintText ? '\n' + hintText : ''}`);
+      const waitBox = document.createElement('div');
+      waitBox.className = 'bdk-msg bot';
+      waitBox.textContent = '⏳ Kroki analiz ediliyor…';
+      msgs.appendChild(waitBox);
+      msgs.scrollTop = msgs.scrollHeight;
+      let res = null;
+      try {
+        const headers = { 'Content-Type': 'application/json', ...(app.teamUI?.authHeaders?.() || {}) };
+        const resp = await fetch('/api/ai/plan-from-image', {
+          method: 'POST', headers,
+          body: JSON.stringify({ imageDataUrl: att.dataUrl, userHint: hintText || '' })
+        });
+        res = await resp.json().catch(() => null);
+      } catch (_) {
+        res = { ok: false, fallback: true, reason: 'network_error' };
+      }
+      waitBox.remove();
+      renderPlanControlCard(att, hintText, res);
+    }
+
     form.addEventListener('submit', e => {
       e.preventDefault();
-      const val = input.value; input.value = ''; ask(val);
+      const val = input.value.trim(); input.value = '';
+      if (pendingAttachment) {
+        const att = pendingAttachment; clearAttachment();
+        handleAttachedPlan(att, val);
+        return;
+      }
+      ask(val);
     });
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && !panel.classList.contains('hidden')) api.close();

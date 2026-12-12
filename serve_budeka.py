@@ -97,11 +97,17 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 if not gemini_key and not openai_key:
                     return self._asset_json(200,{'ok':False,'fallback':True,'reason':'vision_key_missing'})
                 import urllib.request
+                user_hint=str(body.get('userHint') or '').strip()[:300]
                 prompt_txt=(
-                    'Bu bir mimari oda krokisi veya şantiye fotoğrafıdır. '
-                    'Sadece geçerli JSON döndür: {"widthCm": sayı, "depthCm": sayı, "heightCm": sayı, '
-                    '"shape": "rect"|"l_shape", "notes": "kısa Türkçe özet"}. '
-                    'Ölçü okunamıyorsa makul standart mutfak/oda tahmini ver (ör. 360x280x270).'
+                    'Bu bir mimari oda krokisi, şantiye fotoğrafı veya PDF planıdır. '
+                    'Kullanıcı notu: '+(user_hint or 'yok')+'. '
+                    'Sadece geçerli JSON döndür: '
+                    '{"roomType":"kitchen"|"bath"|"bedroom"|"kids"|"living"|"empty",'
+                    '"widthCm": sayı, "depthCm": sayı, "heightCm": sayı, '
+                    '"shape": "rect"|"l_shape", '
+                    '"openings":[{"type":"door"|"window","widthCm": sayı}], '
+                    '"notes": "kısa Türkçe özet"}. '
+                    'Ölçü okunamıyorsa makul standart ölçü tahmini ver (ör. 360x280x270).'
                 )
                 if gemini_key:
                     payload=json.dumps({
