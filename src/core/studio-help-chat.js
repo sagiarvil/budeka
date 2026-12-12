@@ -966,6 +966,77 @@
       };
     }
 
+    // C) Swap two modules' exact positions: "X ile Y yer değiştir", "A ile B'nin yerini değiştir"
+    const swapM = n.match(/(.+?)\s+ile\s+(.+?)(?:nin|nun|in|un)?\s*yer(?:ini|lerini)?\s*degistir/);
+    if (swapM) {
+      const aTxt = swapM[1].trim(), bTxt = swapM[2].trim();
+      const mods = store.project?.modules || [];
+      const findOne = txt => {
+        const al = findAliasInText(txt);
+        return mods.find(m =>
+          (al && al.match(m)) ||
+          (m.code && new RegExp(`\\b${norm(m.code)}\\b`).test(txt)) ||
+          (txt.length >= 3 && tokenize(txt).every(t => tokenize(m.name || '').some(mw => tokenScore(t, mw) >= 0.78)))
+        );
+      };
+      const mA = findOne(aTxt), mB = findOne(bTxt);
+      if (mA && mB && mA.id !== mB.id) {
+        const posA = { x: mA.x || 0, y: mA.y || 0, rotDeg: mA.rotDeg || 0 };
+        const posB = { x: mB.x || 0, y: mB.y || 0, rotDeg: mB.rotDeg || 0 };
+        store.mutate(p => {
+          const a = p.modules.find(x => x.id === mA.id);
+          const b = p.modules.find(x => x.id === mB.id);
+          if (a && b) {
+            a.x = posB.x; a.y = posB.y; a.rotDeg = posB.rotDeg;
+            b.x = posA.x; b.y = posA.y; b.rotDeg = posA.rotDeg;
+          }
+        }, { reason: 'chat_swap' });
+        app.setViewMode?.('3d');
+        return {
+          badge: 'Yapıldı ✓',
+          title: `${mA.code || mA.name} ⇄ ${mB.code || mB.name} yer değiştirdi`,
+          answer: 'İki ürünün konumları birebir takas edildi.',
+          intentId: 'cmd:swap_ok',
+          actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }]
+        };
+      }
+      return { badge: 'Bilgi', title: 'Yer değiştirilecek iki ürün bulunamadı', answer: 'Örnek: "duşakabin ile klozet yer değiştir" veya "A60 ile EV80 yer değiştir".', intentId: 'cmd:swap_miss', actions: [] };
+    }
+
+    // D) Handle style / enable / disable commands ("kulp yap", "kulpları siyah yap", "kulpsuz yap")
+    if (/\bkulp(su|suz|lar|lari|u)?\b/.test(n) && /\b(yap|olsun|ekle|tak|koy|degistir|yok|kaldir|sil)\b/.test(n) && !/\byerine\b/.test(n)) {
+      let hid = 'bar_inox', hLabel = 'Paslanmaz Bar Kulp', hHex = '#B4B9C2';
+      if (/\b(kulpsuz|yok|kaldir|sil)\b/.test(n)) { hid = 'none'; hLabel = 'Kulpsuz (Bas-Aç)'; hHex = ''; }
+      else if (/\b(siyah|black)\b/.test(n)) { hid = 'bar_black'; hLabel = 'Mat Siyah Bar Kulp'; hHex = '#1F2937'; }
+      else if (/\b(gold|altin|pirinc)\b/.test(n)) { hid = 'gold_edge'; hLabel = 'Gold Profil Kulp'; hHex = '#C69214'; }
+      else if (/\b(dugme|knob|antik|yuvarlak)\b/.test(n)) { hid = 'knob'; hLabel = 'Antik Düğme Kulp'; hHex = '#8B6F47'; }
+      store.mutate(p => {
+        p.globalStyle = { ...(p.globalStyle || {}), handleStyleId: hid };
+        p.globalStyle.customColors = { ...(p.globalStyle.customColors || {}) };
+        if (hHex) p.globalStyle.customColors.handle = hHex;
+        else delete p.globalStyle.customColors.handle;
+      }, { reason: 'chat_handle_style' });
+      app.setViewMode?.('3d');
+      return {
+        badge: 'Yapıldı ✓',
+        title: `Kulplar: ${hLabel}`,
+        answer: hid === 'none' ? 'Tüm kapaklardan kulplar kaldırıldı.' : 'Boy/gardırop kapaklarında ergonomik bel hizasında, alt dolaplarda üstte, üst dolaplarda altta konumlandırıldı.',
+        intentId: 'cmd:handle:' + hid,
+        actions: [{ label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }]
+      };
+    }
+
+    // E) Standalone "yer değiştir" without specifying pair
+    if (/^yer\s*degistir$|^yerini\s*degistir$/.test(n)) {
+      return {
+        badge: 'Bilgi',
+        title: 'Hangi iki ürünü yer değiştireyim?',
+        answer: 'Örnek yazabilirsin:\n• "duşakabin ile klozet yer değiştir"\n• "EV80 ile A60 yer değiştir"\nVeya tek bir ürünü taşımak için seçip: "bunu sağa 20 cm kaydır"',
+        intentId: 'cmd:swap_help',
+        actions: []
+      };
+    }
+
     // B) Named remove pattern: "duşakabini kaldır", "küveti sil", "halıyı kaldır"
     const mRem = n.match(/^(.+?)\s+(kaldir|sil|cikar)$/);
     if (mRem && !/^(seciliyi|bunu|onu|hepsini|tumunu)$/.test(mRem[1].trim())) {

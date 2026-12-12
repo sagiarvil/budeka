@@ -1951,13 +1951,15 @@
         const hz = t / 2 + 0.012;
         if (handleMode === 'drawer' || handleMode === 'horizontal') {
           this._addBox(leafGrp, Math.min(0.18, w * 0.45), 0.014, 0.02, 0, handleMode === 'horizontal' ? -h / 2 + 0.05 : 0, hz, mats.handleMat, isWire);
-        } else if (handleMode === 'left' || handleMode === 'right') {
+        } else if (handleMode === 'left' || handleMode === 'right' || handleMode === 'vertical') {
           const hx = handleMode === 'left' ? -w / 2 + 0.035 : w / 2 - 0.035;
-          const hy = isUpper ? -h / 2 + 0.13 : h / 2 - 0.13;
+          const hy = h > 1.2
+            ? Math.min(0.05, Math.max(-h / 2 + 0.25, -0.05))
+            : (isUpper ? -h / 2 + 0.13 : h / 2 - 0.13);
           if (mats.handleCfg.id === 'knob') {
             this._addBox(leafGrp, 0.024, 0.024, 0.022, hx, hy, hz, mats.handleMat, isWire);
           } else {
-            this._addBox(leafGrp, 0.014, 0.16, 0.02, hx, hy, hz, mats.handleMat, isWire);
+            this._addBox(leafGrp, 0.014, h > 1.2 ? 0.24 : 0.16, 0.02, hx, hy, hz, mats.handleMat, isWire);
           }
         }
       }
