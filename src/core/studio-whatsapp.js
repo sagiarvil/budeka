@@ -61,7 +61,7 @@
     if (lastQuote && lastQuote.total) {
       lines.push(`Güncel Teklif (${lastQuote.number || 'Taslak'}): *${formatMoney(lastQuote.total)}* (KDV dahil)`);
     }
-    lines.push(`360° / Stüdyo Bağlantısı: ${shareUrl}`);
+    lines.push(`Çizim ve teklif özeti PDF olarak ekte paylaşılmıştır.`);
     lines.push(`İyi çalışmalar dileriz.`);
     return lines.join('\n');
   }
@@ -172,12 +172,12 @@
     const attachSelect = document.createElement('select');
     attachSelect.className = 'studio-search';
     attachSelect.innerHTML = [
-      '<option value="none">Sadece Mesaj Özeti + Stüdyo Linki</option>',
-      '<option value="pdf_plan">A3 Yerleşim Planı (PDF indir + WhatsApp aç)</option>',
+      '<option value="pdf_plan" selected>A3 Yerleşim Planı (PDF indir + WhatsApp aç — Önerilen)</option>',
       '<option value="pdf_mep">MEP Usta Cephe Paftası (PDF indir + WhatsApp aç)</option>',
       '<option value="png_3d">Aktif 3D / 2D Sahne Görseli (PNG indir + WhatsApp aç)</option>',
+      '<option value="quote_html">Müşteri Teklifi (HTML indir + WhatsApp aç)</option>',
       '<option value="dxf">AutoCAD Çizim (DXF indir + WhatsApp aç)</option>',
-      '<option value="quote_html">Müşteri Teklifi (HTML indir + WhatsApp aç)</option>'
+      '<option value="none">Sadece Mesaj Özeti (Dosyasız)</option>'
     ].join('');
     attachWrap.appendChild(attachSelect);
 
@@ -193,6 +193,8 @@
 
     roleSelect.addEventListener('change', () => {
       msgArea.value = buildTemplateText(p, roleSelect.value);
+      if (roleSelect.value === 'master') attachSelect.value = 'pdf_mep';
+      else if (roleSelect.value === 'customer') attachSelect.value = 'pdf_plan';
     });
 
     const tip = document.createElement('p');
