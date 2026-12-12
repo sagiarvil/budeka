@@ -2100,6 +2100,7 @@
         this.toast('Seçili öğe silindi');
         return true;
       }
+      this.toast('Önce silinecek öğeyi seçin veya üstten "Sıfırla"ya basın');
       return false;
     }
 

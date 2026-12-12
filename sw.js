@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'budeka-shell-v3';
+const SHELL_CACHE = 'budeka-shell-v4';
 const ASSET_CACHE = 'budeka-assets-v1';
 const CORE_FILES = [
   './',

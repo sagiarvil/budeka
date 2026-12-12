@@ -263,6 +263,52 @@ store.subscribe(syncHistoryButtons);
 syncHistoryButtons();
 
 const sep1=el('span','studio-vsep');
+function buildSingleWallCoffeeProject(widthCm=320,heightCm=270,name){
+  const wMm=Math.max(800,Math.round(Number(widthCm)||320)*10);
+  const hMm=Math.max(2200,Math.round(Number(heightCm)||270)*10);
+  const p=g.ADekoWizards?.buildEmptyRoomProject?.({name:name||`Kahve Köşesi (${widthCm} cm Tek Duvar)`,width:wMm,depth:2200,height:hMm,thickness:150});
+  if(!p)return null;
+  const backWall=(p.walls||[]).reduce((best,w)=>{
+    const midY=(w.y1+w.y2)/2;
+    const isH=Math.abs(w.y1-w.y2)<5;
+    if(!isH)return best;
+    if(!best||midY<(best.y1+best.y2)/2)return w;
+    return best;
+  },null);
+  p.walls=backWall?[backWall]:(p.walls||[]).slice(0,1);
+  p.openings=[];p.columns=[];p.mepPoints=[];p.modules=[];
+  p.globalStyle={...(p.globalStyle||{}),customColors:{...(p.globalStyle?.customColors||{}),wall:'#F5F4F0',floor:'#E5DCCF',counter:'#D6D2CA'}};
+  return p;
+}
+
+function resetCanvasForStage(targetStage){
+  const ok=g.confirm(targetStage==='coffee'
+    ?'Mevcut tuval temizlenip temiz Tek Duvar (320 cm) Kahve Köşesi açılacak. Devam?'
+    :'Mevcut tuvaldeki tüm duvar ve modüller temizlenecek. Devam?');
+  if(!ok)return;
+  if(targetStage==='coffee'){
+    const p=buildSingleWallCoffeeProject(320,270);
+    if(p){
+      store.loadProjectObject(p);
+      app.setViewMode('split');
+      setTimeout(()=>{app.canvas2d?.fitView?.();app.scene3d?.setCameraPreset?.('front');},80);
+      app.toast('Temiz Kahve Köşesi duvarı (320 cm) hazır — model seçin');
+      return;
+    }
+  }
+  const p=g.ADekoWizards?.buildEmptyRoomProject?.({name:'Yeni Temiz Sayfa',width:3600,depth:2800,height:2700,thickness:150});
+  if(p){
+    p.walls=[];p.openings=[];p.columns=[];p.mepPoints=[];p.modules=[];p.dimensions=[];p.cadEntities=[];
+    store.loadProjectObject(p);
+    app.setViewMode('2d');
+    app.toast('Tuval sıfırlandı');
+  }
+}
+
+const resetCanvasBtn=button('Sıfırla',()=>resetCanvasForStage(stage),'studio-btn studio-btn-danger');
+resetCanvasBtn.title='Tuvali temizle ve aktif sekmenin başlangıç yapısını aç';
+resetCanvasBtn.setAttribute('aria-label','Tuvali sıfırla');
+
 group1.append(
   backBtn,
   focusButton,
@@ -277,7 +323,8 @@ group1.append(
   iconAction('copy','Kopyala',()=>store.duplicateSelected()),
   iconAction('rotate','Döndür',()=>store.rotateSelected(90)),
   fitBtn,
-  iconAction('trash','Sil (Del)',()=>app.deleteSelectedOrMulti(),'studio-btn studio-ico-only studio-btn-danger')
+  iconAction('trash','Sil (Del)',()=>app.deleteSelectedOrMulti(),'studio-btn studio-ico-only studio-btn-danger'),
+  resetCanvasBtn
 );
 
 /* Compact Inline Dimension Capsule (Replaces whole noisy 2nd toolbar row!) */
@@ -453,7 +500,14 @@ function activate(id,fromBack){
   sidebar.replaceChildren();
   if(id==='space')space();
   if(id==='furniture')furniture();
-  if(id==='coffee'){domainFilter='coffee';category='coffee';coffeeSegment='all';furniture();}
+  if(id==='coffee'){
+    domainFilter='coffee';category='coffee';coffeeSegment='all';
+    furniture();
+    if(store.ui.viewMode==='2d')app.setViewMode('split');
+    setTimeout(()=>{app.scene3d?.setCameraPreset?.('front');},90);
+    renderFlowBar();
+    return;
+  }
   if(id==='materials')materials();
   if(id==='presentation')presentation();
   if(id==='delivery')delivery();
@@ -698,7 +752,7 @@ function furniture(){
 
   const openSmartForCurrentDomain=()=>{
     if(domainFilter==='coffee'){
-      const p=g.ADekoWizards?.buildEmptyRoomProject?.({name:'Kahve Köşesi (320×220 cm)',width:3200,depth:2200,height:2700,thickness:150});
+      const p=buildSingleWallCoffeeProject(320,270,'Kahve Köşesi (320 cm Tek Duvar)');
       if(p){
         const all=g.ADekoCatalog?.getAllModules?.()||[];
         const mk=(id,x,y,z,rot=0,cols={})=>{const b=all.find(m=>m.id===id);if(!b)return null;return {...b,id:g.ADekoWizards.uid('mod'),catalogId:b.id,x,y,z:z??b.z??0,rotDeg:rot,wallId:null,customColors:cols};};
@@ -709,9 +763,8 @@ function furniture(){
           mk('acc_glasses_set',1650,240,900,0),
           mk('acc_spice_jars',520,240,900,0)
         ].filter(Boolean);
-        p.globalStyle={...(p.globalStyle||{}),customColors:{...(p.globalStyle?.customColors||{}),counter:'#C8C5BE',wall:'#F3F4F6',floor:'#E5DCCF'}};
         store.loadProjectObject(p);app.setViewMode('split');setTimeout(()=>{app.canvas2d?.fitView?.();app.scene3d?.setCameraPreset?.('front');},90);
-        app.toast('Kahve Köşesi (320×220 cm) otomatik oluşturuldu');
+        app.toast('Kahve Köşesi (320 cm Tek Duvar) otomatik oluşturuldu');
       }
       return;
     }
@@ -737,7 +790,22 @@ function furniture(){
     tileBtn('library','3D Kütüphane',()=>realLibraryUI.open(),{cls:'studio-primary studio-icon-tile',aria:'Gerçek 3D kütüphane'})
   );
 
-  sidebar.append(domainBar,coffeeSegBar,searchRow,catPills,countNote,actions,listWrap);
+  const coffeeStartBar=el('div','studio-cat-pills');
+  coffeeStartBar.style.marginTop='4px';
+  if(domainFilter==='coffee'||category==='coffee'){
+    const presets=[['130','Niş 130 cm'],['180','Duvar 180 cm'],['240','Duvar 240 cm'],['320','Duvar 320 cm']];
+    for(const [wCm,lbl] of presets){
+      const pb=button('Temiz '+lbl,()=>{
+        const p=buildSingleWallCoffeeProject(Number(wCm),270,`Kahve Köşesi (${wCm} cm Tek Duvar)`);
+        if(p){store.loadProjectObject(p);app.setViewMode('split');setTimeout(()=>{app.canvas2d?.fitView?.();app.scene3d?.setCameraPreset?.('front');},80);app.toast(`Temiz ${wCm} cm duvar hazır — model seçin`);}
+      },'studio-cat-pill');
+      coffeeStartBar.append(pb);
+    }
+  }else{
+    coffeeStartBar.hidden=true;
+  }
+
+  sidebar.append(domainBar,coffeeSegBar,coffeeStartBar,searchRow,catPills,countNote,actions,listWrap);
   fill();
 }
 
@@ -1137,28 +1205,46 @@ function renderFlowBar(){
   const hasQuotes=(p.commercial?.quotes||[]).length>0;
 
   let nextAction={label:'Sıradaki: Alt Dolap Yerleştir →',fn:()=>{category='base';activate('furniture');}};
-  if(walls<3){
-    nextAction={label:'Sıradaki: Oda / Şablon Kur →',fn:()=>openEasyBlank()};
-  }else if(mods.length===0){
-    nextAction={label:'Sıradaki: Alt Dolap & Oto. Kurulum →',fn:()=>{category='base';activate('furniture');}};
-  }else if(hasBase&&!hasWallOrTall){
-    nextAction={label:'Sıradaki: Üst Dolap & Beyaz Eşya →',fn:()=>{category='wall';activate('furniture');}};
-  }else if(stage==='furniture'){
-    nextAction={label:'Sıradaki: Malzeme & 3D Kontrol →',fn:()=>{app.setViewMode('3d');activate('materials');}};
-  }else if(stage==='materials'){
-    nextAction={label:'Sıradaki: 3D Sunum & 360° Tur →',fn:()=>{app.setViewMode('3d');activate('presentation');}};
-  }else if(stage==='presentation'||!hasQuotes){
-    nextAction={label:'Sıradaki: Teklif & WhatsApp Gönder →',fn:()=>g.BudekaWhatsApp?.openDialog?.(app,store)};
+  let steps=[];
+  if(stage==='coffee'){
+    const hasWall=walls>=1;
+    const hasCoffee=mods.some(m=>m.category==='coffee'||String(m.id||'').startsWith('kk_')||String(m.catalogId||'').startsWith('kk_'));
+    if(!hasWall){
+      nextAction={label:'Sıradaki: Temiz Duvar (320 cm) Aç →',fn:()=>resetCanvasForStage('coffee')};
+    }else if(!hasCoffee){
+      nextAction={label:'Sıradaki: Ev / Ofis / Kurumsal Model Seç →',fn:()=>resetCanvasForStage('coffee')};
+    }else{
+      nextAction={label:'Sıradaki: A3 Plan PDF & WP Gönder →',fn:()=>g.BudekaWhatsApp?.openDialog?.(app,store)};
+    }
+    steps=[
+      {id:'c1',label:'1. Tek Duvar / Niş',done:hasWall,current:!hasWall,fn:()=>resetCanvasForStage('coffee')},
+      {id:'c2',label:'2. Segment & Model',done:hasCoffee,current:hasWall&&!hasCoffee,fn:()=>{domainFilter='coffee';category='coffee';}},
+      {id:'c3',label:'3. Renk & Aksesuar',done:false,current:hasCoffee&&stage==='materials',fn:()=>activate('materials')},
+      {id:'c4',label:'4. A3 Plan PDF & WP',done:hasQuotes,current:hasCoffee,fn:()=>g.BudekaWhatsApp?.openDialog?.(app,store)}
+    ];
+  }else{
+    if(walls<3){
+      nextAction={label:'Sıradaki: Oda / Şablon Kur →',fn:()=>openEasyBlank()};
+    }else if(mods.length===0){
+      nextAction={label:'Sıradaki: Alt Dolap & Oto. Kurulum →',fn:()=>{category='base';activate('furniture');}};
+    }else if(hasBase&&!hasWallOrTall){
+      nextAction={label:'Sıradaki: Üst Dolap & Beyaz Eşya →',fn:()=>{category='wall';activate('furniture');}};
+    }else if(stage==='furniture'){
+      nextAction={label:'Sıradaki: Malzeme & 3D Kontrol →',fn:()=>{app.setViewMode('3d');activate('materials');}};
+    }else if(stage==='materials'){
+      nextAction={label:'Sıradaki: 3D Sunum & 360° Tur →',fn:()=>{app.setViewMode('3d');activate('presentation');}};
+    }else if(stage==='presentation'||!hasQuotes){
+      nextAction={label:'Sıradaki: Teklif & WhatsApp Gönder →',fn:()=>g.BudekaWhatsApp?.openDialog?.(app,store)};
+    }
+    steps=[
+      {id:'s1',label:'1. Oda & Ölçü',done:walls>=3,current:walls<3,fn:()=>activate('space')},
+      {id:'s2',label:'2. Kapı & Tesisat',done:openings>0,current:walls>=3&&openings===0&&mods.length===0,fn:()=>{activate('space');app.setActiveTool('door');}},
+      {id:'s3',label:'3. Alt/Üst/Boy/Eşya',done:mods.length>0,current:walls>=3&&mods.length===0||stage==='furniture',fn:()=>activate('furniture')},
+      {id:'s4',label:'4. Malzeme & Renk',done:false,current:stage==='materials',fn:()=>activate('materials')},
+      {id:'s5',label:'5. 3D & 360°',done:false,current:stage==='presentation',fn:()=>{app.setViewMode('3d');activate('presentation');}},
+      {id:'s6',label:'6. Teklif & WP',done:hasQuotes,current:stage==='delivery'||stage==='work',fn:()=>g.BudekaWhatsApp?.openDialog?.(app,store)}
+    ];
   }
-
-  const steps=[
-    {id:'s1',label:'1. Oda & Ölçü',done:walls>=3,current:walls<3,fn:()=>activate('space')},
-    {id:'s2',label:'2. Kapı & Tesisat',done:openings>0,current:walls>=3&&openings===0&&mods.length===0,fn:()=>{activate('space');app.setActiveTool('door');}},
-    {id:'s3',label:'3. Alt/Üst/Boy/Eşya',done:mods.length>0,current:walls>=3&&mods.length===0||stage==='furniture',fn:()=>activate('furniture')},
-    {id:'s4',label:'4. Malzeme & Renk',done:false,current:stage==='materials',fn:()=>activate('materials')},
-    {id:'s5',label:'5. 3D & 360°',done:false,current:stage==='presentation',fn:()=>{app.setViewMode('3d');activate('presentation');}},
-    {id:'s6',label:'6. Teklif & WP',done:hasQuotes,current:stage==='delivery'||stage==='work',fn:()=>g.BudekaWhatsApp?.openDialog?.(app,store)}
-  ];
 
   const stepsWrap=el('div','studio-flow-steps');
   steps.forEach((st,idx)=>{

@@ -267,11 +267,18 @@ class HostedStudioHandler(StudioHandler, team.BudekaHandler):
         if path == '/api/ai/plan-from-image':
             if not (os.environ.get('GEMINI_API_KEY', '').strip() or os.environ.get('OPENAI_API_KEY', '').strip()):
                 return self._asset_json(200, {'ok': False, 'fallback': True, 'reason': 'vision_key_missing'})
-            try:
-                with team.db() as connection:
-                    self.user(connection)
-            except team.APIError as exc:
-                return self._asset_json(exc.code, {'error': 'Projeler menüsünden merkezi oturum açın.'})
+            import time as _t
+            now_ts = _t.monotonic()
+            ip = (self.headers.get('X-Forwarded-For') or self.client_address[0] or 'local').split(',')[0].strip()
+            hits = getattr(self.server, '_ai_hits', None)
+            if hits is None:
+                hits = {}
+                self.server._ai_hits = hits
+            window = [t for t in hits.get(ip, []) if now_ts - t < 60.0]
+            if len(window) >= 12:
+                return self._asset_json(429, {'ok': False, 'fallback': True, 'reason': 'rate_limit', 'error': 'Dakikada en fazla 12 çizim okutabilirsiniz.'})
+            window.append(now_ts)
+            hits[ip] = window
             return super().do_POST()
         if path in ('/api/cad/convert-dwg', '/api/render/cycles', '/api/assets/install', '/api/assets/catalog'):
             try:
