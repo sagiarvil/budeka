@@ -92,7 +92,8 @@
         { label: 'Geniş 440×340', wMm: 4400, dMm: 3400, hMm: 2750 },
         { label: 'Kompakt 300×240', wMm: 3000, dMm: 2400, hMm: 2650 },
         { label: 'Banyo 240×200', wMm: 2400, dMm: 2000, hMm: 2650 },
-        { label: 'Giyinme 320×240', wMm: 3200, dMm: 2400, hMm: 2700 }
+        { label: 'Giyinme 320×240', wMm: 3200, dMm: 2400, hMm: 2700 },
+        { label: 'Kahve Köşesi 320×220', wMm: 3200, dMm: 2200, hMm: 2700 }
       ];
 
       const stateMm = {

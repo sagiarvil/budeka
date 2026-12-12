@@ -393,7 +393,7 @@ function refreshRooms(){
 
 const sidebar=el('aside','studio-sidebar');q('.workspace-body').prepend(sidebar);
 const work=el('section','studio-workspace');work.hidden=true;q('.center-stage').prepend(work);
-const tabs=[['space','Mekân'],['furniture','Mobilya'],['materials','Malzeme'],['presentation','Sunum'],['delivery','Teknik teslim'],['work','İş takibi']];
+const tabs=[['space','Mekân'],['furniture','Mobilya'],['coffee','Kahve Köşesi'],['materials','Malzeme'],['presentation','Sunum'],['delivery','Teknik teslim'],['work','İş takibi']];
 let stage='space',category='all',search='',workDirty=true;
 const tabNodes=new Map();
 for(const [id,label] of tabs){
@@ -407,6 +407,7 @@ for(const [id,label] of tabs){
   path.setAttribute('d',({
     space:'M3 3h18v18H3z M3 12h9v9 M12 3v5',
     furniture:'M3 5h18v14H3z M12 5v14 M9 11v2 M15 11v2',
+    coffee:'M4 8h12v7a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8z M16 9h2a2 2 0 0 1 0 4h-2 M6 4v2 M10 4v2',
     materials:'M3 3h8v8H3z M13 3h8v8h-8z M3 13h8v8H3z M13 13h8v8h-8z',
     presentation:'M3 5h18v14H3z M7 15l4-5 3 3 3-4 3 6',
     delivery:'M6 3h9l3 3v15H6z M9 10h6 M9 14h6 M9 17h4',
@@ -452,6 +453,7 @@ function activate(id,fromBack){
   sidebar.replaceChildren();
   if(id==='space')space();
   if(id==='furniture')furniture();
+  if(id==='coffee'){domainFilter='coffee';category='coffee';furniture();}
   if(id==='materials')materials();
   if(id==='presentation')presentation();
   if(id==='delivery')delivery();
