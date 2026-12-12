@@ -1079,8 +1079,81 @@
     return null;
   }
 
+  function tryCoffeeModelCommand(raw, app, store) {
+    if (!store || !g.ADekoCatalog?.getAllModules) return null;
+    const n = norm(raw);
+    if (!n || n.length < 4) return null;
+    const models = g.ADekoCatalog.getAllModules().filter(m => m.category === 'coffee' && String(m.id || '').startsWith('kk_'));
+    if (!models.length) return null;
+    const sorted = models.slice().sort((a, b) => norm(b.code).length - norm(a.code).length);
+    let hit = null;
+    for (const m of sorted) {
+      const codeN = norm(m.code);
+      if (codeN && (n === codeN || n.includes(codeN))) { hit = m; break; }
+    }
+    if (!hit) return null;
+    const isBuildRoom = /\b(kur|tasarla|olustur|ac|hazirla|yap)\b/.test(n);
+    const cols = hit.defaultColors ? { ...hit.defaultColors } : {};
+    if (isBuildRoom && g.ADekoWizards?.buildEmptyRoomProject) {
+      const roomW = Math.max(2200, hit.w + 1000);
+      const roomD = Math.max(2000, hit.d + 1600);
+      const proj = g.ADekoWizards.buildEmptyRoomProject({ name: hit.name, width: roomW, depth: roomD, height: 2700, thickness: 150 });
+      const sx = Math.max(0, Math.round((roomW - hit.w) / 2));
+      const baseMod = { ...hit, id: g.ADekoWizards.uid('mod'), catalogId: hit.id, x: sx, y: 120, z: 0, rotDeg: 0, wallId: null, customColors: cols };
+      const mods = [baseMod];
+      const coffeeDecor = g.ADekoCatalog.getAllModules().find(x => x.id === 'decor_coffee');
+      if (coffeeDecor) {
+        const dz = hit.h <= 1200 ? hit.h : 900;
+        mods.push({ ...coffeeDecor, id: g.ADekoWizards.uid('mod'), catalogId: coffeeDecor.id, x: sx + Math.round(hit.w * 0.35), y: 200, z: dz, rotDeg: 0, wallId: null });
+      }
+      proj.modules = mods;
+      proj.globalStyle = { ...(proj.globalStyle || {}), customColors: { ...(proj.globalStyle?.customColors || {}), wall: '#F5F4F0', floor: '#E5DCCF', counter: '#D6D2CA' } };
+      store.loadProjectObject(proj);
+      app.setViewMode?.('split');
+      setTimeout(() => { app.canvas2d?.fitView?.(); app.scene3d?.setCameraPreset?.('front'); }, 90);
+      return {
+        badge: 'Kahve Köşesi',
+        title: `${hit.code} 3D sahnede kuruldu`,
+        answer: `${hit.name} (${hit.w / 10}×${hit.d / 10}×${hit.h / 10} cm) için ${roomW / 10}×${roomD / 10} cm oda oluşturulup merkeze yerleştirildi.`,
+        intentId: 'cmd:coffee_model_room',
+        actions: [
+          { label: '→ 3D Gör', run: () => app.setViewMode?.('3d') },
+          { label: '→ A3 Plan PDF', run: () => app.proUI?.openPdfExport?.() }
+        ]
+      };
+    }
+    const placed = store.addModuleFromCatalog?.(hit.id);
+    if (!placed) return null;
+    const roomW = store.project?.room?.width || 3600;
+    const existing = (store.project?.modules || []).filter(x => x.id !== placed.id);
+    const nx = findNextFreeX(existing, hit.w, 120, roomW);
+    store.mutate(p => {
+      const t = p.modules.find(x => x.id === placed.id);
+      if (t) {
+        t.x = nx;
+        t.y = 120;
+        t.z = 0;
+        if (Object.keys(cols).length) t.customColors = { ...(t.customColors || {}), ...cols };
+      }
+    }, { reason: 'chat_coffee_model_add' });
+    app.setViewMode?.('split');
+    setTimeout(() => { app.canvas2d?.fitView?.(); }, 60);
+    return {
+      badge: 'Eklendi',
+      title: `${hit.code} sahneye eklendi`,
+      answer: `${hit.name} (${hit.w / 10}×${hit.d / 10}×${hit.h / 10} cm) duvar boyunca hizalanarak yerleştirildi.`,
+      intentId: 'cmd:coffee_model_add',
+      actions: [
+        { label: '→ Geri Al (Ctrl+Z)', run: () => store.undo?.() },
+        { label: '→ 3D Gör', run: () => app.setViewMode?.('3d') }
+      ]
+    };
+  }
+
   function tryDirectCommand(raw, app, store) {
     if (isQuestionText(raw)) return null;
+    const coffeeRes = tryCoffeeModelCommand(raw, app, store);
+    if (coffeeRes) return coffeeRes;
     // Check full-sentence replace/remove BEFORE splitting on comma ("duşakabini kaldır, yerine küvet koy")
     const repRes = tryReplaceOrRemove(raw, app, store);
     if (repRes) return repRes;

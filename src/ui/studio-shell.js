@@ -453,7 +453,7 @@ function activate(id,fromBack){
   sidebar.replaceChildren();
   if(id==='space')space();
   if(id==='furniture')furniture();
-  if(id==='coffee'){domainFilter='coffee';category='coffee';furniture();}
+  if(id==='coffee'){domainFilter='coffee';category='coffee';coffeeSegment='all';furniture();}
   if(id==='materials')materials();
   if(id==='presentation')presentation();
   if(id==='delivery')delivery();
@@ -563,6 +563,7 @@ const catalogPreview=g.BudekaCatalogPreview(app),assetUI=g.BudekaAssetUI(app,sto
 
 /* 2. MOBİLYA — Kategorize Edilmiş Kütüphane (Alt, Üst, Boy, Beyaz Eşya…) + Arama Butonu + Kesintisiz Akış */
 let domainFilter='all';
+let coffeeSegment='all';
 const FURNITURE_GROUPS=[
   {id:'all',label:'Tümü',cats:null},
   {id:'base',label:'Alt Dolaplar',cats:['base']},
@@ -591,6 +592,9 @@ const CAT_TITLES={
 
 function furniture(){
   const domainBar=el('div','studio-domain-pills');
+  const coffeeSegBar=el('div','studio-cat-pills');
+  coffeeSegBar.style.marginTop='4px';
+  const coffeeSegs=[['all','Tümü'],['ev','Ev (90–170)'],['ofis','Ofis & Klinik (80–180)'],['kurumsal','Kurumsal (140–260)']];
   const domains=[['all','Tümü'],['kitchen','Mutfak'],['bath','Banyo'],['furniture','Dolap'],['coffee','Kahve Köşesi']];
   const domainCats={kitchen:['base','wall','tall','island','appliance'],bath:['bath'],furniture:['wardrobe','living','decor','custom'],coffee:['coffee']};
 
@@ -612,12 +616,24 @@ function furniture(){
   function syncDomainPills(){
     domainBar.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.dom===domainFilter));
     catPills.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.cat===category));
+    const showCoffeeSeg=domainFilter==='coffee'||category==='coffee';
+    coffeeSegBar.hidden=!showCoffeeSeg;
+    coffeeSegBar.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.seg===coffeeSegment));
   }
   function makeCard(m){
     const card=button('',()=>{
       const placed=store.addModuleFromCatalog(m.id);
-      if(placed)app.toast(m.name+' yerleştirildi');
-      else app.toast('Sahneye sürükleyerek yerleştirin');
+      if(placed){
+        if(m.defaultColors){
+          store.mutate(p=>{
+            const t=p.modules.find(x=>x.id===placed.id);
+            if(t)t.customColors={...(t.customColors||{}),...m.defaultColors};
+          },{reason:'coffee_model_color'});
+        }
+        app.toast(m.name+' yerleştirildi');
+      }else{
+        app.toast('Sahneye sürükleyerek yerleştirin');
+      }
     },'studio-product');
     card.draggable=true;
     card.addEventListener('dragstart',e=>e.dataTransfer.setData('text/adeko-module',m.id));
@@ -634,9 +650,10 @@ function furniture(){
       const catOk=category==='all'
         ?(domainFilter==='all'||(domainCats[domainFilter]||[]).includes(m.category))
         :(grp?.cats?grp.cats.includes(m.category):m.category===category);
+      const segOk=!(domainFilter==='coffee'||category==='coffee')||coffeeSegment==='all'||m.segment===coffeeSegment||(!m.segment&&coffeeSegment==='all');
       const catLabel=(CAT_TITLES[m.category]||'').toLocaleLowerCase('tr');
-      const srchOk=!needle||(m.name+' '+m.code+' '+(m.desc||'')+' '+catLabel).toLocaleLowerCase('tr').includes(needle);
-      return catOk&&srchOk;
+      const srchOk=!needle||(m.name+' '+m.code+' '+(m.desc||'')+' '+(m.segment||'')+' '+(m.family||'')+' '+catLabel).toLocaleLowerCase('tr').includes(needle);
+      return catOk&&segOk&&srchOk;
     });
     countNote.textContent=items.length+' modül listeleniyor';
     if(!items.length){listWrap.append(note('Aramaya uygun modül bulunamadı'));return;}
@@ -658,8 +675,13 @@ function furniture(){
       listWrap.append(gridEl);
     }
   }
+  for(const [sid,slbl] of coffeeSegs){
+    const sb=button(slbl,()=>{coffeeSegment=sid;syncDomainPills();fill();},'studio-cat-pill');
+    sb.dataset.seg=sid;
+    coffeeSegBar.append(sb);
+  }
   for(const [did,dlbl] of domains){
-    const db=button(dlbl,()=>{domainFilter=did;category='all';select.value='all';syncDomainPills();fill();},'studio-domain-pill');
+    const db=button(dlbl,()=>{domainFilter=did;category=did==='coffee'?'coffee':'all';if(did!=='coffee')coffeeSegment='all';select.value=category;syncDomainPills();fill();},'studio-domain-pill');
     db.dataset.dom=did;
     domainBar.append(db);
   }
@@ -715,7 +737,7 @@ function furniture(){
     tileBtn('library','3D Kütüphane',()=>realLibraryUI.open(),{cls:'studio-primary studio-icon-tile',aria:'Gerçek 3D kütüphane'})
   );
 
-  sidebar.append(domainBar,searchRow,catPills,countNote,actions,listWrap);
+  sidebar.append(domainBar,coffeeSegBar,searchRow,catPills,countNote,actions,listWrap);
   fill();
 }
 
