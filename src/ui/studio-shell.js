@@ -675,6 +675,24 @@ function furniture(){
   select.addEventListener('change',()=>{category=select.value;if(category!=='all')domainFilter='all';syncDomainPills();fill();});
 
   const openSmartForCurrentDomain=()=>{
+    if(domainFilter==='coffee'){
+      const p=g.ADekoWizards?.buildEmptyRoomProject?.({name:'Kahve Köşesi (320×220 cm)',width:3200,depth:2200,height:2700,thickness:150});
+      if(p){
+        const all=g.ADekoCatalog?.getAllModules?.()||[];
+        const mk=(id,x,y,z,rot=0,cols={})=>{const b=all.find(m=>m.id===id);if(!b)return null;return {...b,id:g.ADekoWizards.uid('mod'),catalogId:b.id,x,y,z:z??b.z??0,rotDeg:rot,wallId:null,customColors:cols};};
+        p.modules=[
+          mk('coffee_station_320',0,120,120,0,{door:'#374151',body:'#2F3437'}),
+          mk('coffee_panel_320',0,120,900,0,{door:'#24292E',body:'#24292E'}),
+          mk('decor_coffee',1100,260,900,0),
+          mk('acc_glasses_set',1650,240,900,0),
+          mk('acc_spice_jars',520,240,900,0)
+        ].filter(Boolean);
+        p.globalStyle={...(p.globalStyle||{}),customColors:{...(p.globalStyle?.customColors||{}),counter:'#C8C5BE',wall:'#F3F4F6',floor:'#E5DCCF'}};
+        store.loadProjectObject(p);app.setViewMode('split');setTimeout(()=>{app.canvas2d?.fitView?.();app.scene3d?.setCameraPreset?.('front');},90);
+        app.toast('Kahve Köşesi (320×220 cm) otomatik oluşturuldu');
+      }
+      return;
+    }
     const initTab=domainFilter==='bath'?'bath':(domainFilter==='furniture'?'furniture':'kitchen');
     if(proUI?.openSmartSetupHub)proUI.openSmartSetupHub(initTab);
     else if(proUI)proUI.openAutoKitchenDialog();

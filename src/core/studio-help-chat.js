@@ -1143,6 +1143,9 @@
     if (/\bbanyo\b/.test(n) && !/(\d+)\s*[x*]\s*(\d+)/.test(n)) {
       return { type: 'bath', label: 'Banyo', defaultSize: [240, 200], bedChoices: ['Duşakabinli', 'Küvetli'] };
     }
+    if (/\bkahve\s*(kosesi|istasyonu|bari)\b|\bkahve\b/.test(n) && !/(\d+)\s*[x*]\s*(\d+)/.test(n)) {
+      return { type: 'coffee', label: 'Kahve Köşesi', defaultSize: [320, 220], bedChoices: ['4 Bölmeli (320 cm)', 'Kurumsal (220 cm)', 'Kompakt (120 cm)'] };
+    }
     return null;
   }
 
@@ -1237,6 +1240,18 @@
       if (isL) mods.push(makeModFromCat('base_2d_80', wMm - 900, 920, 270, { customColors: cDoor }));
       if (isIsland && dMm >= 2800) mods.push(makeModFromCat('island_180', Math.round((wMm - 1800) / 2), Math.round(dMm * 0.52), 0, { customColors: cDoor }));
       proj.globalStyle.customColors.counter = '#EFECE6';
+    } else if (wiz.type === 'coffee') {
+      const is220 = /220|kurumsal/i.test(wiz.layout || '');
+      const is120 = /120|kompakt/i.test(wiz.layout || '');
+      const mainId = is220 ? 'coffee_station_220' : is120 ? 'coffee_bar_120' : 'coffee_station_320';
+      const panelId = is220 ? 'coffee_panel_160' : 'coffee_panel_320';
+      const mainW = is220 ? 2200 : is120 ? 1200 : 3200;
+      const sx = Math.max(0, Math.round((wMm - mainW) / 2));
+      mods.push(makeModFromCat(mainId, sx, 120, 0, { customColors: cDoor }));
+      if (!is120) mods.push(makeModFromCat(panelId, sx, 120, 0, { z: 900, customColors: { door: '#24292E', body: '#24292E' } }));
+      mods.push(makeModFromCat('decor_coffee', sx + Math.round(mainW * 0.3), 260, 0, { z: 900 }));
+      mods.push(makeModFromCat('acc_glasses_set', sx + Math.round(mainW * 0.6), 240, 0, { z: 900 }));
+      proj.globalStyle.customColors.counter = '#C8C5BE';
     } else if (wiz.type === 'bath') {
       const useTub = /k[üu]vet/i.test(wiz.layout || '');
       mods.push(makeModFromCat(useTub ? 'bath_170' : 'shower_90', 120, 120, 0, { customColors: cBody }));
