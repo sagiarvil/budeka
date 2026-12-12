@@ -770,6 +770,117 @@
     };
   }
 
+  /* ---------- 6C. GUIDED INTERACTIVE ROOM DESIGN WIZARD (IN-CHAT) ---------- */
+  const WIZARD_THEMES = [
+    { key: 'pudra', label: 'Pudra / Krem', wall: '#FBF4F5', door: '#E8B4BC', body: '#F4F4F0', rug: '#EDE6D6' },
+    { key: 'adacayi', label: 'Adaçayı / Meşe', wall: '#F3F6F2', door: '#7D9281', body: '#B89464', rug: '#D8CCB8' },
+    { key: 'mavi', label: 'Mavi / Beyaz', wall: '#F1F6FA', door: '#2563EB', body: '#F4F4F0', rug: '#D8E3EE' },
+    { key: 'hardal', label: 'Hardal / Beyaz', wall: '#FBF8EF', door: '#C69214', body: '#F4F4F0', rug: '#E8DFCA' },
+    { key: 'antrasit', label: 'Antrasit / Meşe', wall: '#F3F4F6', door: '#374151', body: '#B89464', rug: '#9CA3AF' },
+    { key: 'vizon', label: 'Vizon / Krem', wall: '#F7F4F0', door: '#8F7B6C', body: '#EDE6D6', rug: '#CFC6B8' }
+  ];
+
+  function detectRoomWizardType(raw) {
+    const n = norm(raw);
+    if (isQuestionText(raw)) return null;
+    if (!/\b(yap|tasarla|kur|olustur|hazirla|do[sş]e|diz)\b/.test(n)) return null;
+    if (/\b(vovuk|cocuk|bebek|genc|kiz|oglan)\s*odas?\w*/.test(n) || (/\b(vovuk|cocuk|bebek|genc)\b/.test(n) && /\b(oda\w*|yap|tasarla|kur)\b/.test(n))) {
+      return { type: 'kids', label: 'Çocuk / Genç Odası', defaultSize: [360, 300], bedChoices: ['Tek kişilik baza', 'Ranza'] };
+    }
+    if (/\byatak\s*odas?\w*/.test(n) || /\bebevyn\w*\s*odas?\w*/.test(n)) {
+      return { type: 'bedroom', label: 'Yatak Odası', defaultSize: [400, 360], bedChoices: ['Çift kişilik baza (160)'] };
+    }
+    if (/\bsalon\b|\boturma\s*odas?\w*/.test(n)) {
+      return { type: 'living', label: 'Salon / Oturma Odası', defaultSize: [480, 380], bedChoices: ['L-Koltuk', '3\'lü Kanepe'] };
+    }
+    return null;
+  }
+
+  function makeModFromCat(catId, x, y, rotDeg, overrides) {
+    const all = g.ADekoCatalog?.getAllModules?.() || [];
+    const base = all.find(m => m.id === catId || m.code === catId);
+    if (!base) return null;
+    const uid = g.ADekoWizards?.uid?.('mod') || ('mod_' + Math.random().toString(36).slice(2, 9));
+    return {
+      ...base,
+      id: uid,
+      catalogId: base.id,
+      x: Math.round(x),
+      y: Math.round(y),
+      z: overrides?.z ?? base.z ?? 0,
+      rotDeg: rotDeg || 0,
+      wallId: null,
+      ...(overrides || {})
+    };
+  }
+
+  function executeRoomWizard(wiz, app, store) {
+    const [wCm, dCm] = wiz.size || [360, 300];
+    const wMm = Math.max(2400, Math.round(wCm * 10));
+    const dMm = Math.max(2200, Math.round(dCm * 10));
+    const theme = wiz.theme || WIZARD_THEMES[1];
+
+    const proj = g.ADekoWizards?.buildEmptyRoomProject?.({
+      name: wiz.label + ' (' + wCm + '×' + dCm + ' cm)',
+      width: wMm,
+      depth: dMm,
+      height: 2700,
+      thickness: 150
+    });
+    if (!proj) return { ok: false, msg: 'Oda oluşturulamadı.' };
+
+    proj.globalStyle = {
+      ...(proj.globalStyle || {}),
+      wallColor: theme.wall,
+      customColors: {
+        ...(proj.globalStyle?.customColors || {}),
+        wall: theme.wall,
+        door: theme.door,
+        body: theme.body,
+        floor: '#E5DCCF'
+      }
+    };
+
+    const mods = [];
+    const cDoor = { door: theme.door, body: theme.body };
+    const cBody = { door: theme.body, body: theme.body };
+    const cRug = { door: theme.rug, body: theme.rug };
+
+    if (wiz.type === 'kids') {
+      const useBunk = /ranza/i.test(wiz.layout || '');
+      const bedId = useBunk ? 'bed_bunk_90' : 'bed_single_100';
+      mods.push(makeModFromCat(bedId, 250, 120, 0, { customColors: cDoor }));
+      mods.push(makeModFromCat('bed_nightstand_50', useBunk ? 1310 : 1360, 120, 0, { customColors: cBody }));
+      mods.push(makeModFromCat('wardrobe_hinged_100', wMm - 1100, 120, 0, { customColors: cDoor }));
+      mods.push(makeModFromCat('living_desk_120', 220, dMm - 720, 180, { customColors: cBody }));
+      mods.push(makeModFromCat('living_chair_48', 580, dMm - 1220, 0, { customColors: cDoor }));
+      mods.push(makeModFromCat('living_bookcase_80', Math.max(1500, wMm - 950), dMm - 500, 180, { customColors: cBody }));
+      mods.push(makeModFromCat('decor_rug_200', Math.round((wMm - Math.min(2000, wMm - 600)) / 2), Math.round(dMm * 0.42), 90, { w: Math.min(1800, dMm - 900), d: Math.min(2200, wMm - 900), z: 0, customColors: cRug }));
+    } else if (wiz.type === 'bedroom') {
+      const bedX = Math.round((wMm - 1680) / 2);
+      mods.push(makeModFromCat('bed_double_160', bedX, 120, 0, { customColors: cDoor }));
+      mods.push(makeModFromCat('bed_nightstand_50', Math.max(80, bedX - 540), 120, 0, { customColors: cBody }));
+      mods.push(makeModFromCat('bed_nightstand_50', Math.min(wMm - 580, bedX + 1720), 120, 0, { customColors: cBody }));
+      mods.push(makeModFromCat('wardrobe_slide_180', 180, dMm - 760, 180, { customColors: cDoor }));
+      mods.push(makeModFromCat('bed_dresser_100', Math.max(2060, wMm - 1150), dMm - 620, 180, { customColors: cBody }));
+      mods.push(makeModFromCat('decor_rug_200', Math.round((wMm - 2000) / 2), Math.round(dMm * 0.45), 90, { w: Math.min(1600, dMm - 1200), d: Math.min(2200, wMm - 800), z: 0, customColors: cRug }));
+    } else if (wiz.type === 'living') {
+      const useL = /l[\s-]?koltuk/i.test(wiz.layout || '');
+      mods.push(makeModFromCat(useL ? 'living_sofa_l' : 'living_sofa_3s', 350, 160, 0, { customColors: cDoor }));
+      mods.push(makeModFromCat('living_coffee_table', Math.round((wMm - 1100) / 2), 1450, 0, { customColors: cBody }));
+      mods.push(makeModFromCat('tv_console_200', Math.round((wMm - 2000) / 2), dMm - 560, 180, { customColors: cBody }));
+      mods.push(makeModFromCat('living_armchair_85', wMm - 1020, 1180, 270, { customColors: cDoor }));
+      mods.push(makeModFromCat('living_bookcase_80', 160, dMm - 500, 180, { customColors: cBody }));
+      mods.push(makeModFromCat('decor_rug_200', Math.round((wMm - 2000) / 2), 1080, 90, { w: Math.min(1800, dMm - 1300), d: Math.min(2600, wMm - 900), z: 0, customColors: cRug }));
+    }
+
+    proj.modules = mods.filter(Boolean);
+    store.loadProjectObject(proj);
+    app.setViewMode?.('split');
+    setTimeout(() => { app.canvas2d?.fitView?.(); app.scene3d?.setCameraPreset?.('iso'); }, 80);
+    return { ok: true, count: proj.modules.length, name: proj.meta?.name || wiz.label };
+  }
+
   /* ---------- 7. ENTERPRISE KNOWLEDGE BASE (56 INTENTS) ---------- */
   const KB = [
     {
@@ -1537,6 +1648,7 @@
     panel.append(head, menu, msgs, chips, form);
     document.body.append(fab, panel);
 
+    let wizard = null;
     let history = [];
     try { history = JSON.parse(sessionStorage.getItem(STORAGE_HISTORY) || '[]'); } catch (_) {}
     function persistHistory(entry) {
@@ -1634,7 +1746,106 @@
       if (!q) return;
       addUserMessage(q);
 
-      // 0) Direct imperative command execution (with question & safety guards)
+      // -1) Active interactive room design wizard
+      if (wizard) {
+        const n = norm(q);
+        if (/^(iptal|vazgec|cikis|dur|kapat)$/.test(n)) {
+          wizard = null;
+          addBotMessage({ badge: 'İptal', title: 'Oda sihirbazı kapatıldı', text: 'Başka bir şey sormak veya yeni oda başlatmak istersen yazabilirsin.' });
+          return;
+        }
+        if (wizard.step === 'size') {
+          const sm = n.match(/(\d{2,3}(?:[.,]\d+)?)\s*[x*]\s*(\d{2,3}(?:[.,]\d+)?)/);
+          if (sm) {
+            const w = parseFloat(sm[1].replace(',', '.'));
+            const d = parseFloat(sm[2].replace(',', '.'));
+            wizard.size = [w < 20 ? Math.round(w * 100) : Math.round(w), d < 20 ? Math.round(d * 100) : Math.round(d)];
+            wizard.step = 'theme';
+            addBotMessage({
+              badge: 'Adım 2 / 3',
+              title: `Ölçü alındı: ${wizard.size[0]} × ${wizard.size[1]} cm`,
+              text: 'Hangi renk temasını istersin? (Aşağıdan seçebilir veya kendi rengini yazabilirsin)',
+              actions: WIZARD_THEMES.map(t => ({ label: t.label, run: () => ask(t.label) }))
+            });
+            return;
+          }
+          addBotMessage({
+            badge: 'Adım 1 / 3',
+            title: 'Oda ölçüsünü 360x300 gibi yaz',
+            text: 'Örnek hazır ölçüler:',
+            actions: ['360x300', '400x320', '300x260', '450x350'].map(sz => ({ label: sz + ' cm', run: () => ask(sz) }))
+          });
+          return;
+        }
+        if (wizard.step === 'theme') {
+          const col = extractColor(q);
+          const preset = WIZARD_THEMES.find(t => norm(t.label).includes(n) || n.includes(t.key));
+          wizard.theme = preset || (col ? { key: 'custom', label: col.label, wall: '#F8F6F2', door: col.hex, body: '#F4F4F0', rug: '#E5DDD0' } : WIZARD_THEMES[1]);
+          wizard.step = 'layout';
+          addBotMessage({
+            badge: 'Adım 3 / 3',
+            title: `Renk seçildi: ${wizard.theme.label}`,
+            text: `${wizard.label} için hangi ana yerleşimi istersin?`,
+            actions: wizard.bedChoices.map(ch => ({ label: ch, run: () => ask(ch) }))
+          });
+          return;
+        }
+        if (wizard.step === 'layout') {
+          wizard.layout = q;
+          wizard.step = 'confirm';
+          addBotMessage({
+            badge: 'Onay',
+            title: `${wizard.label} Tasarım Özeti`,
+            text: `• Ölçü: ${wizard.size[0]} × ${wizard.size[1]} cm\n• Renk: ${wizard.theme.label}\n• Yerleşim: ${wizard.layout}\n\nHer şey hazırsa "TAMAM, Tasarla!" butonuna bas veya "tamam" yaz.`,
+            actions: [
+              { label: 'TAMAM, Tasarla!', run: () => ask('tamam') },
+              { label: 'İptal', run: () => ask('iptal') }
+            ]
+          });
+          return;
+        }
+        if (wizard.step === 'confirm') {
+          if (/^(tamam|evet|ok|olur|olustur|tasarla|yap|basla|onay)/.test(n)) {
+            const done = executeRoomWizard(wizard, app, store);
+            wizard = null;
+            if (done.ok) {
+              addBotMessage({
+                badge: 'Tasarlandı ✓',
+                title: `${done.name} hazır!`,
+                text: `${done.count} adet mobilya/modül seçtiğin renklerle yerleştirildi ve 2D+3D görünüm açıldı.\nİstersen devamında "duvarı krem yap", "EV80 koy" veya "3d aç" yazabilirsin.`,
+                actions: [
+                  { label: '3D Sahneye Geç', run: () => app.setViewMode?.('3d') },
+                  { label: 'Göz Hizası', run: () => { app.setViewMode?.('3d'); app.scene3d?.setCameraPreset?.('eye'); } },
+                  { label: 'Geri Al (Ctrl+Z)', run: () => store?.undo?.() }
+                ]
+              });
+            } else {
+              addBotMessage({ badge: 'Hata', title: 'Oda oluşturulamadı', text: done.msg });
+            }
+            return;
+          }
+        }
+      }
+
+      // 0A) Start guided room wizard if user asks "bana çocuk odası / vovuk odası / yatak odası / salon yap"
+      const wizStart = detectRoomWizardType(q);
+      if (wizStart) {
+        wizard = { ...wizStart, step: 'size', size: null, theme: null, layout: null };
+        addBotMessage({
+          badge: 'Adım 1 / 3',
+          title: `${wizStart.label} tasarlayalım!`,
+          text: 'Önce odanın ölçüsü nedir? (Örn: 360x300 yaz veya aşağıdan seç — iptal için "iptal" yaz)',
+          actions: [
+            { label: `${wizStart.defaultSize[0]}×${wizStart.defaultSize[1]} cm`, run: () => ask(`${wizStart.defaultSize[0]}x${wizStart.defaultSize[1]}`) },
+            { label: '300×260 cm', run: () => ask('300x260') },
+            { label: '420×340 cm', run: () => ask('420x340') },
+            { label: '480×380 cm', run: () => ask('480x380') }
+          ]
+        });
+        return;
+      }
+
+      // 0B) Direct imperative command execution (with question & safety guards)
       const cmdRes = tryDirectCommand(q, app, store);
       if (cmdRes) {
         addBotMessage({ ...cmdRes, text: cmdRes.answer, query: q });
