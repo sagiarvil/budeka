@@ -712,7 +712,34 @@
       app.saveProjectJSON?.();
       return { badge: 'Yapıldı ✓', title: 'Proje indirildi (.bdk.json)', answer: 'Dosya Windows İndirilenler klasörüne kaydedildi.', intentId: 'cmd:save', actions: [] };
     }
-    if (/^(ic\s*gorunum|kapaklari?\s*ac|kapaksiz)\s*(ac|goster)?$/.test(n)) {
+    if (/(?:tum\s+|butun\s+)?kapak\w*\s*(ac|arala|kapat)$|\b(kapaklari|kapklari|kapak)\s*(ac|kapat)\b/.test(n)) {
+      const wantOpen = !/\bkapat\b/.test(n);
+      const isBase = /\balt\s*dolap\w*/.test(n);
+      const isWall = /\bust\s*dolap\w*/.test(n);
+      const isSel = /\b(bunun|secili\w*)\b/.test(n);
+      if (isSel && sel && selType === 'module') {
+        store.mutate(p => { const m = p.modules.find(x => x.id === sel.id); if (m) m.openAngle = wantOpen ? 65 : 0; }, { reason: 'chat_door_sel' });
+        if (store.ui?.viewMode === '2d') app.setViewMode?.('3d');
+        return { badge: 'Yapıldı ✓', title: `${sel.code || 'Modül'} kapağı ${wantOpen ? 'açıldı (65°)' : 'kapatıldı'}`, answer: wantOpen ? 'Kapatmak için "kapağını kapat" yazabilirsin.' : 'Kapak kapalı konuma getirildi.', intentId: 'cmd:door_sel', actions: [{ label: wantOpen ? 'Kapat' : 'Aç', run: () => store.mutate(p => { const m = p.modules.find(x => x.id === sel.id); if (m) m.openAngle = wantOpen ? 0 : 65; }) }] };
+      }
+      if (isBase || isWall) {
+        const cat = isBase ? 'base' : 'wall';
+        let cnt = 0;
+        store.mutate(p => { for (const m of (p.modules || [])) { if (m.category === cat) { m.openAngle = wantOpen ? 65 : 0; cnt++; } } }, { reason: 'chat_door_cat' });
+        if (store.ui?.viewMode === '2d') app.setViewMode?.('3d');
+        return { badge: 'Yapıldı ✓', title: `${isBase ? 'Alt' : 'Üst'} dolap kapakları ${wantOpen ? 'açıldı (65°)' : 'kapatıldı'}`, answer: `${cnt} modül güncellendi.`, intentId: 'cmd:door_cat', actions: [{ label: wantOpen ? 'Tümünü Kapat' : 'Tümünü Aç', run: () => store.toggleDoorsGlobal?.(!wantOpen) }] };
+      }
+      store.toggleDoorsGlobal?.(wantOpen);
+      if (store.ui?.viewMode === '2d') app.setViewMode?.('3d');
+      return {
+        badge: 'Yapıldı ✓',
+        title: wantOpen ? 'Tüm dolap kapakları açıldı (65°)' : 'Tüm dolap kapakları kapatıldı',
+        answer: wantOpen ? 'Kapaklar açık konuma getirildi. Kapatmak için "kapakları kapat" yazabilirsin.' : 'Tüm kapaklar kapalı konuma (0°) getirildi.',
+        intentId: wantOpen ? 'cmd:doors_open' : 'cmd:doors_close',
+        actions: [{ label: wantOpen ? 'Kapakları Kapat' : 'Kapakları Aç', run: () => store.toggleDoorsGlobal?.(!wantOpen) }]
+      };
+    }
+    if (/^(ic\s*gorunum|kapaksiz)\s*(ac|goster)?$/.test(n)) {
       app.setViewMode?.('3d');
       app.setRenderMode?.('inside');
       return { badge: 'Yapıldı ✓', title: 'İç görünüm (kapaksız) açıldı', answer: 'Normal görünüme dönmek için "Katı" seç.', intentId: 'cmd:inside', actions: [{ label: 'Normal (Katı) Gösterim', run: () => app.setRenderMode?.('shaded') }] };
